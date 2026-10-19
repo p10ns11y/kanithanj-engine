@@ -1,11 +1,22 @@
 [package]
-name = "kanithanj"
+name = "kanithanj-cli"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[lib]
+name = "kanithanj_cli"
+path = "src/lib.rs"
 
 [[bin]]
 name = "kanithanj"
 path = "src/main.rs"
 
 [dependencies]
+kanithanj-core = { path = "../core" }
+serde_json.workspace = true
+clap.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

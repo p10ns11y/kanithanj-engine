@@ -1,0 +1,68 @@
+//! Ported from prototype tests/test_cli.py (3 of 4; validate+extract lands with the S1 trait).
+use kanithanj_cli::run;
+use kanithanj_core::contract::validate_event;
+use kanithanj_core::log::read_run;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+const NOW: &str = "2026-10-19T12:00:00+00:00";
+
+fn fix() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/n1")
+}
+
+fn k(home: &Path, args: &[&str]) -> Result<String, String> {
+    let mut a = vec!["kanithanj", "--home", home.to_str().unwrap(), "--now", NOW];
+    a.extend_from_slice(args);
+    run(&a)
+}
+
+#[test]
+fn demo_end_to_end_all_events_valid() {
+    let d = tempfile::tempdir().unwrap();
+    k(d.path(), &["demo", "--run", "run-e2e", "--fixtures", fix().to_str().unwrap()]).unwrap();
+    let evs = read_run(&d.path().join("runs/run-e2e.jsonl")).unwrap();
+    for e in &evs {
+        assert_eq!(validate_event(e), Ok(()), "{e}");
+    }
+    let last = evs.last().unwrap();
+    assert_eq!((last["step"].as_str(), last["status"].as_str()), (Some("followup"), Some("done")));
+    assert_eq!(last["data"]["due"], "2026-10-26");
+    for e in &evs {
+        if matches!((e["step"].as_str(), e["status"].as_str()), (Some("pick" | "confirm"), Some("done"))) {
+            assert_eq!(e["system"], "human");
+        }
+    }
+    assert!(!evs.iter().any(|e| e["si_used"] == true));
+    assert!(d.path().join("packs/run-e2e/PACK.md").exists());
+}
+
+#[test]
+fn step_by_step_and_illegal() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let run_ = ["--run", "run-s"];
+    k(h, &["steer", run_[0], run_[1], "--note", "x"]).unwrap();
+    assert!(k(h, &["confirm", "--run", "run-s"]).unwrap_err().contains("illegal_transition"));
+    let src = fix().join("sources.json");
+    k(h, &["sweep", "--run", "run-s", "--sources", src.to_str().unwrap()]).unwrap();
+    let (p, hi) = (fix().join("profile.json"), fix().join("history.json"));
+    k(h, &["today", "--run", "run-s", "--profile", p.to_str().unwrap(), "--history", hi.to_str().unwrap()]).unwrap();
+    assert!(k(h, &["approve", "--run", "run-s", "--id", "p-nope"]).unwrap_err().contains("not in today"));
+    assert!(k(h, &["pack", "--run", "run-s"]).unwrap_err().contains("illegal_transition"));
+    let evs = read_run(&h.join("runs/run-s.jsonl")).unwrap();
+    let last = evs.last().unwrap();
+    assert_eq!((last["status"].as_str(), last["data"]["error"].as_str()), (Some("failed"), Some("illegal_transition")));
+    let surv: Value = serde_json::from_str(&std::fs::read_to_string(h.join("store/run-s/survivors.json")).unwrap()).unwrap();
+    let sid = surv[0]["posting_id"].as_str().unwrap();
+    k(h, &["approve", "--run", "run-s", "--id", sid]).unwrap();
+    k(h, &["pack", "--run", "run-s"]).unwrap();
+    k(h, &["confirm", "--run", "run-s"]).unwrap();
+    assert!(k(h, &["status", "--run", "run-s"]).unwrap().contains("\"step\":\"followup\""));
+}
+
+#[test]
+fn bad_run_id() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(k(d.path(), &["status", "--run", "Bad_ID"]).is_err());
+}
