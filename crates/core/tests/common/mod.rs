@@ -12,19 +12,11 @@ pub fn golden_path() -> PathBuf {
 }
 
 pub fn jsonl(name: &str) -> Vec<Value> {
-    let path = if name == "events.jsonl" {
-        golden_path()
-    } else {
-        contract_dir().join("fixtures").join(name)
-    };
+    let path = if name == "events.jsonl" { golden_path() } else { contract_dir().join("fixtures").join(name) };
     let text = std::fs::read_to_string(path).unwrap();
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect()
+    text.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect()
 }
 
 pub fn json(name: &str) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(contract_dir().join("fixtures").join(name)).unwrap())
-        .unwrap()
+    serde_json::from_str(&std::fs::read_to_string(contract_dir().join("fixtures").join(name)).unwrap()).unwrap()
 }

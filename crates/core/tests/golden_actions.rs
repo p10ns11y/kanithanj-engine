@@ -55,8 +55,10 @@ fn act(s: &mut Session, a: Value) -> Result<Vec<Value>, String> {
 fn action_choose_pick_is_human() {
     let mut s = session_upto(idx(|i| i["action"]["target"] == "pick"));
     let out = act(&mut s, json!({"action": "approve", "target": "pick", "run_id": "run-0007", "id": "j1"})).unwrap();
-    assert_eq!((out[0]["step"].as_str(), out[0]["status"].as_str(), out[0]["system"].as_str()),
-        (Some("pick"), Some("done"), Some("human")));
+    assert_eq!(
+        (out[0]["step"].as_str(), out[0]["status"].as_str(), out[0]["system"].as_str()),
+        (Some("pick"), Some("done"), Some("human"))
+    );
     assert_eq!(out[0]["data"]["id"], "j1");
 }
 
@@ -71,7 +73,9 @@ fn action_approve_answer_closes_pack() {
     let mut s = session_upto(idx(|i| i["action"]["target"] == "answer"));
     let bad = act(&mut s, json!({"action": "approve", "target": "answer", "run_id": "run-0007", "answer_id": "nope"}));
     assert!(bad.is_err());
-    let out = act(&mut s, json!({"action": "approve", "target": "answer", "run_id": "run-0007", "answer_id": "incident"})).unwrap();
+    let out =
+        act(&mut s, json!({"action": "approve", "target": "answer", "run_id": "run-0007", "answer_id": "incident"}))
+            .unwrap();
     assert_eq!((out[0]["step"].as_str(), out[0]["status"].as_str()), (Some("pack"), Some("done")));
 }
 
@@ -102,7 +106,10 @@ fn action_undo_fill_compensates_without_rewriting_history() {
     assert_eq!(out[0]["data"]["phase"], "undo");
     assert_eq!(out[0]["data"]["field"], "phone");
     assert!(s.filled().iter().all(|f| f != "phone"));
-    assert!(act(&mut s, json!({"action": "undo_fill", "run_id": "run-0007", "field": "phone"})).is_err(), "double undo");
+    assert!(
+        act(&mut s, json!({"action": "undo_fill", "run_id": "run-0007", "field": "phone"})).is_err(),
+        "double undo"
+    );
 }
 
 #[test]
@@ -130,8 +137,53 @@ fn invalid_action_rejected() {
 #[test]
 fn core_emits_exact_confirm_needs_user() {
     let got = run_scenario(&json("scenario-run-0007.json")).unwrap();
-    let names: Vec<String> = got.iter().map(|e| format!("{}.{}", e["step"].as_str().unwrap(), e["status"].as_str().unwrap())).collect();
+    let names: Vec<String> =
+        got.iter().map(|e| format!("{}.{}", e["step"].as_str().unwrap(), e["status"].as_str().unwrap())).collect();
     assert!(names.iter().any(|n| n == "confirm.needs_user"), "lab expects confirm.needs_user");
     let c = got.iter().find(|e| e["step"] == "confirm" && e["status"] == "needs_user").unwrap();
     assert_eq!(c["data"]["awaits"], "confirm_submitted");
+}
+
+fn at_apply() -> Session {
+    session_upto(idx(|i| i["sub"] == "apply.field_match"))
+}
+
+#[test]
+fn field_match_fills_only_high_confidence_matches_with_values() {
+    let mut s = at_apply();
+    let item = json!({"sub": "apply.field_match", "status": "running", "data": {"phase": "hint"}, "s1": {"matches": [
+        {"field": "name", "label": "Name", "value": "Sam Okoro", "p": 0.95},
+        {"field": "city", "label": "City", "p": 0.99},
+        {"field": "notice", "label": "Notice", "value": "1 month", "p": 0.89}]}});
+    let e = s.step_item(&item).unwrap().remove(0);
+    assert_eq!(s.filled(), vec!["name".to_string()]);
+    assert_eq!(e["confidence"], 0.95);
+    let esc: Vec<&str> =
+        e["data"]["escalate"].as_array().unwrap().iter().map(|x| x["field"].as_str().unwrap()).collect();
+    assert_eq!(esc, ["city", "notice"]);
+}
+
+#[test]
+fn escalation_requires_prior_s1_handoff() {
+    let mut s = at_apply();
+    let item =
+        json!({"sub": "apply.field_escalation", "status": "running", "data": {"field": "name"}, "cache_key": "k"});
+    assert!(s.step_item(&item).is_err());
+}
+
+#[test]
+fn reversible_s1_below_threshold_does_not_act() {
+    let mut s = session_upto(3);
+    let item = json!({"sub": "pick.fit_rank", "status": "running", "data": {"ranked": []}, "s1": {"confidence": 0.5}});
+    let e = s.step_item(&item).unwrap().remove(0);
+    assert_eq!(e["data"]["mode"], "escalates");
+    assert!(e["data"].get("reversible").is_none());
+}
+
+#[test]
+fn s2_cache_hits_on_repeat_key() {
+    let mut s = session_upto(idx(|i| i["sub"] == "why.reasons"));
+    let item = json!({"sub": "why.reasons", "status": "running", "data": {"phase": "thinking"}, "cache_key": "same"});
+    assert_eq!(s.step_item(&item).unwrap()[0]["cache"], "miss");
+    assert_eq!(s.step_item(&item).unwrap()[0]["cache"], "hit");
 }

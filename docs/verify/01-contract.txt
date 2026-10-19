@@ -1,0 +1,10 @@
+$ cargo test -p kanithanj-core
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo mutants -p kanithanj-core   (cargo-mutants 27.1.0)
+156 mutants tested in 37s: 33 missed, 113 caught, 10 unviable
+Missed mutants are in machine::legal/replay; the ported Python machine tests (card 02) target them.
+rust-crap (craft/bin/rust-crap): builds single-file crates with plain rustc and no external crates,
+so it cannot score these crates (they use serde_json). Recorded as a tooling gap, not run.
