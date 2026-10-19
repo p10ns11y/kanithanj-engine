@@ -504,6 +504,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kanithanj-eval"
+version = "0.0.0"
+dependencies = [
+ "kanithanj-s1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kanithanj-s1"
 version = "0.0.0"
 dependencies = [
