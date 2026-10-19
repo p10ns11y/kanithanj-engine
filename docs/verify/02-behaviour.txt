@@ -1,0 +1,16 @@
+$ cargo test --workspace
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Ported prototype cases: log 9, machine 9, rules 9, sweep 6, cli 3 = 36 (S1 5 + CLI extract 1 land with card 04).
+ADD_DELETE edges: 7 tests. Deleted: dead confirm entry arm in machine::legal, an "eu" country row the prototype never had.
+IMPROVE (mutation score, cargo-mutants 27.1.0, workspace):
+  before edges: 266 mutants: 35 missed, 198 caught, 33 unviable (85.0%)
+  after edges:  264 mutants tested in 2m: 8 missed, 223 caught, 33 unviable (96.5%)
+  remaining: CLI wiring (action pre-check, default home, main), steer arm, two contract operators.
+REFACTOR: session emits through log::EventBuilder (one event constructor); golden unchanged and green.

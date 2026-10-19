@@ -2,8 +2,9 @@
 pub mod contract;
 pub mod golden;
 pub mod log;
-pub mod rules;
-pub mod sweep;
 pub mod machine;
 pub mod route;
+pub mod rules;
 pub mod session;
+pub mod sweep;
+pub mod time;

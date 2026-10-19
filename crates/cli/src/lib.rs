@@ -1,3 +1,319 @@
-pub fn run(_args: &[&str]) -> Result<String, String> {
-    todo!()
+//! kanithanj CLI over the core. Deterministic lanes only in N1; never submits.
+use chrono::{SecondsFormat, Utc};
+use clap::{Parser, Subcommand};
+use kanithanj_core::contract::{valid_run_id, validate_action, validate_event};
+use kanithanj_core::log::{append, event, read_run, EventBuilder};
+use kanithanj_core::machine::{apply_event, replay, Run};
+use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
+use kanithanj_core::sweep::{sweep_config, Posting};
+use kanithanj_core::time::parse_ts;
+use serde_json::{json, Value};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+#[derive(Parser)]
+#[command(name = "kanithanj")]
+struct Cli {
+    #[arg(long, global = true)]
+    home: Option<PathBuf>,
+    /// ISO clock override (tests)
+    #[arg(long, global = true)]
+    now: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    Sweep {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        sources: PathBuf,
+    },
+    Today {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        profile: PathBuf,
+        #[arg(long)]
+        history: Option<PathBuf>,
+    },
+    Approve {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        id: String,
+    },
+    Pack {
+        #[arg(long)]
+        run: String,
+    },
+    Confirm {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        not_yet: bool,
+        #[arg(long, default_value_t = 7)]
+        followup_days: i64,
+    },
+    Steer {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        note: String,
+        #[arg(long, default_value = "pick")]
+        target: String,
+    },
+    Status {
+        #[arg(long)]
+        run: String,
+    },
+    /// End to end on a fixture dir: sweep -> today -> steer -> approve top -> pack -> not yet -> confirm.
+    Demo {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        fixtures: PathBuf,
+    },
+}
+
+struct Ctx {
+    home: PathBuf,
+    now: String,
+    run_id: String,
+    log: PathBuf,
+    run: Run,
+    out: String,
+}
+
+fn read_json(p: &Path) -> Result<Value, String> {
+    serde_json::from_str(&std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?)
+        .map_err(|e| e.to_string())
+}
+
+impl Ctx {
+    fn open(home: &Path, now: &str, run_id: &str) -> Result<Self, String> {
+        if !valid_run_id(run_id) {
+            return Err(format!("bad run id {run_id:?}: must match ^run-[0-9a-z-]+$"));
+        }
+        let log = home.join("runs").join(format!("{run_id}.jsonl"));
+        let run = replay(run_id, &read_run(&log)?).map_err(|e| e.to_string())?;
+        Ok(Ctx { home: home.into(), now: now.into(), run_id: run_id.into(), log, run, out: String::new() })
+    }
+
+    fn ev(&self, step: &str, status: &str) -> EventBuilder {
+        event(&self.run_id, step, status).ts(&self.now)
+    }
+
+    /// Validate, advance the machine, append. A refused transition is recorded as `failed` when the contract allows it.
+    fn emit(&mut self, b: EventBuilder) -> Result<Value, String> {
+        let e = b.build();
+        validate_event(&e).map_err(|x| x.join("; "))?;
+        let (step, status) = (e["step"].as_str().unwrap_or_default(), e["status"].as_str().unwrap_or_default());
+        match apply_event(&self.run, &e) {
+            Ok(next) => {
+                append(&self.log, &e)?;
+                self.run = next;
+                let _ =
+                    writeln!(self.out, "{step}/{status} [{}] {}", e["system"].as_str().unwrap_or_default(), e["data"]);
+                Ok(e)
+            }
+            Err(x) => {
+                let from = format!("{}/{}", self.run.step, self.run.status);
+                let data = json!({"error": x.to_string(), "from": from, "to": format!("{step}/{status}")});
+                let fail = self.ev(step, "failed").data(data).build();
+                if validate_event(&fail).is_ok() {
+                    append(&self.log, &fail)?;
+                }
+                Err(format!("{x}: {from} -> {step}/{status}"))
+            }
+        }
+    }
+
+    fn store_path(&self, name: &str) -> PathBuf {
+        self.home.join("store").join(&self.run_id).join(name)
+    }
+    fn load(&self, name: &str) -> Result<Option<Value>, String> {
+        let p = self.store_path(name);
+        if p.exists() {
+            read_json(&p).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+    fn save(&self, name: &str, v: &Value) -> Result<(), String> {
+        let p = self.store_path(name);
+        std::fs::create_dir_all(p.parent().unwrap_or(&self.home)).map_err(|e| e.to_string())?;
+        std::fs::write(&p, serde_json::to_string_pretty(v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+    fn action(&self, a: Value) -> Result<(), String> {
+        validate_action(&a).map_err(|x| x.join("; "))
+    }
+}
+
+fn survivors(c: &Ctx) -> Result<Vec<Posting>, String> {
+    let v = c.load("survivors.json")?.unwrap_or(json!([]));
+    serde_json::from_value(v).map_err(|e| e.to_string())
+}
+
+fn cmd_sweep(c: &mut Ctx, sources: &Path) -> Result<(), String> {
+    let n = read_json(sources)?["sources"].as_array().map_or(0, Vec::len);
+    c.emit(c.ev("find", "running").model("det:sweep@1").data(json!({"sources": n})))?;
+    let r = sweep_config(sources, &c.now)?;
+    for p in &r.accepted {
+        let d = json!({"posting_id": p.posting_id, "firm": p.firm, "title": p.title});
+        c.emit(c.ev("find", "done").model("det:sweep@1").data(d))?;
+    }
+    let d = json!({"accepted": r.accepted.len(), "dropped": r.dropped});
+    c.emit(c.ev("find", "done").model("det:sweep@1").data(d))?;
+    c.save("postings.json", &json!(r.accepted))
+}
+
+fn cmd_today(c: &mut Ctx, profile: &Path, history: Option<&Path>) -> Result<(), String> {
+    let posts: Vec<Posting> =
+        serde_json::from_value(c.load("postings.json")?.unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+    c.emit(c.ev("pick", "running").model("det:rules@1").data(json!({"candidates_in": posts.len()})))?;
+    let prof: Profile = serde_json::from_value(read_json(profile)?).map_err(|e| e.to_string())?;
+    let hist: Vec<HistoryRow> = match history {
+        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
+        None => vec![],
+    };
+    let o = apply_hard_rules(&posts, &prof, &hist, &c.now)?;
+    c.save("survivors.json", &json!(o.survivors))?;
+    c.save("drops.json", &json!(o.drops))?;
+    if o.survivors.is_empty() {
+        let d = json!({"error": "no_survivors", "drops": o.drops});
+        c.emit(c.ev("pick", "failed").model("det:rules@1").data(d))?;
+        return Ok(());
+    }
+    let ids: Vec<&str> = o.survivors.iter().map(|p| p.posting_id.as_str()).collect();
+    let d = json!({"awaits": "approve", "fields": ids, "drops": o.drops, "notes": o.notes, "actions": ["approve", "steer"]});
+    c.emit(c.ev("pick", "needs_user").model("det:rules@1").data(d))?;
+    for p in &o.survivors {
+        let _ =
+            writeln!(c.out, "  {}  {} — {} ({})", p.posting_id, p.firm, p.title, p.location.as_deref().unwrap_or("-"));
+    }
+    for d in &o.drops {
+        let _ = writeln!(c.out, "  hidden by rules: {} {:?}: {}", d.posting_id, d.reason, d.detail);
+    }
+    Ok(())
+}
+
+fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
+    if !survivors(c)?.iter().any(|p| p.posting_id == id) {
+        return Err(format!("{id} not in today's pick queue"));
+    }
+    c.action(json!({"action": "approve", "target": "pick", "id": id, "step": "pick", "run_id": c.run_id}))?;
+    c.emit(c.ev("pick", "done").system("human").data(json!({"id": id})))?;
+    c.save("picked.json", &json!({"id": id}))?;
+    let d = json!({"phase": "stub", "reasons": [], "note": "S1/S2 why lands in N3"});
+    c.emit(c.ev("why", "done").model("det:why-stub@1").data(d))?;
+    Ok(())
+}
+
+fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
+    let Some(pid) = c.load("picked.json")?.and_then(|v| v["id"].as_str().map(String::from)) else {
+        c.emit(c.ev("pack", "running").model("det:pack@1").data(json!({"id": null})))?;
+        return Err("nothing picked".into());
+    };
+    let p = survivors(c)?.into_iter().find(|p| p.posting_id == pid).ok_or("picked posting missing")?;
+    c.emit(c.ev("pack", "running").model("det:pack@1").data(json!({"id": pid})))?;
+    let out = c.home.join("packs").join(&c.run_id).join("PACK.md");
+    std::fs::create_dir_all(out.parent().unwrap_or(&c.home)).map_err(|e| e.to_string())?;
+    let body = format!(
+        "# {} — {}\n\n- URL: {}\n- Location: {}\n- Source: {}\n- Published: {}\n\nDeterministic render only. Fill and submit yourself; kanithanj never submits.\n",
+        p.firm,
+        p.title,
+        p.url,
+        p.location.as_deref().unwrap_or("-"),
+        p.source,
+        p.published_at.as_deref().unwrap_or("-")
+    );
+    std::fs::write(&out, body).map_err(|e| e.to_string())?;
+    let files = json!([format!("packs/{}/PACK.md", c.run_id)]);
+    c.emit(c.ev("pack", "done").model("det:pack@1").data(json!({"id": pid, "files": files})))?;
+    c.emit(c.ev("apply", "needs_user").data(json!({"awaits": "confirm_submitted", "url": p.url})))?;
+    let d = json!({"awaits": "confirm_submitted", "actions": ["confirm_submitted", "not_yet"]});
+    c.emit(c.ev("confirm", "needs_user").data(d))?;
+    Ok(())
+}
+
+fn cmd_confirm(c: &mut Ctx, not_yet: bool, days: i64) -> Result<(), String> {
+    if not_yet {
+        c.action(json!({"action": "not_yet", "step": "confirm", "run_id": c.run_id}))?;
+        let d = json!({"awaits": "confirm_submitted", "phase": "not_yet"});
+        c.emit(c.ev("confirm", "needs_user").data(d))?;
+        return Ok(());
+    }
+    c.action(json!({"action": "confirm_submitted", "step": "confirm", "run_id": c.run_id}))?;
+    let id = c.load("picked.json")?.map(|v| v["id"].clone()).unwrap_or(Value::Null);
+    c.emit(c.ev("confirm", "done").system("human").data(json!({"id": id})))?;
+    let due = (parse_ts(&c.now)? + chrono::Duration::days(days)).date_naive().to_string();
+    c.emit(c.ev("followup", "done").model("det:followup@1").data(json!({"due": due, "after_days": days})))?;
+    Ok(())
+}
+
+fn cmd_steer(c: &mut Ctx, note: &str, target: &str) -> Result<(), String> {
+    c.action(json!({"action": "steer", "note": note, "step": target, "run_id": c.run_id}))?;
+    c.emit(c.ev("steer", "done").data(json!({"note": note, "target": target, "compiled": null})))?;
+    Ok(())
+}
+
+fn cmd_status(c: &mut Ctx) -> Result<(), String> {
+    let n = read_run(&c.log)?.len();
+    let s = json!({"run": c.run_id, "step": c.run.step, "status": c.run.status, "events": n, "notes": c.run.notes});
+    let _ = writeln!(c.out, "{s}");
+    Ok(())
+}
+
+fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, String> {
+    let mut c = Ctx::open(home, now, run)?;
+    cmd_sweep(&mut c, &f.join("sources.json"))?;
+    cmd_today(&mut c, &f.join("profile.json"), Some(&f.join("history.json")))?;
+    let top = survivors(&c)?.first().map(|p| p.posting_id.clone()).ok_or("no survivors")?;
+    cmd_steer(&mut c, "skip firms that rejected me in 90 days", "pick")?;
+    cmd_approve(&mut c, &top)?;
+    cmd_pack(&mut c)?;
+    cmd_confirm(&mut c, true, 7)?;
+    cmd_confirm(&mut c, false, 7)?;
+    cmd_status(&mut c)?;
+    Ok(c.out)
+}
+
+fn default_home() -> PathBuf {
+    if let Ok(h) = std::env::var("KANITHANJ_HOME") {
+        return h.into();
+    }
+    let base = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    Path::new(&base).join(".local/share/kanithanj")
+}
+
+/// Run one CLI invocation. Returns stdout text, or the error that ends the process.
+pub fn run(args: &[&str]) -> Result<String, String> {
+    let cli = Cli::try_parse_from(args).map_err(|e| e.to_string())?;
+    let home = cli.home.unwrap_or_else(default_home);
+    let now = cli.now.unwrap_or_else(|| Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
+    let open = |run: &str| Ctx::open(&home, &now, run);
+    let mut c = match &cli.cmd {
+        Cmd::Demo { run, fixtures } => return cmd_demo(&home, &now, run, fixtures),
+        Cmd::Sweep { run, .. }
+        | Cmd::Today { run, .. }
+        | Cmd::Approve { run, .. }
+        | Cmd::Pack { run }
+        | Cmd::Confirm { run, .. }
+        | Cmd::Steer { run, .. }
+        | Cmd::Status { run } => open(run)?,
+    };
+    match &cli.cmd {
+        Cmd::Sweep { sources, .. } => cmd_sweep(&mut c, sources)?,
+        Cmd::Today { profile, history, .. } => cmd_today(&mut c, profile, history.as_deref())?,
+        Cmd::Approve { id, .. } => cmd_approve(&mut c, id)?,
+        Cmd::Pack { .. } => cmd_pack(&mut c)?,
+        Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,
+        Cmd::Steer { note, target, .. } => cmd_steer(&mut c, note, target)?,
+        Cmd::Status { .. } => cmd_status(&mut c)?,
+        Cmd::Demo { .. } => unreachable!("handled above"),
+    }
+    Ok(c.out)
 }

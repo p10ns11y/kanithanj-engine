@@ -2,6 +2,7 @@
 //! Lane fields (system, si_used, confidence, model, escalated_from, cache) are always set here,
 //! from the routing table, never taken from the caller.
 use crate::contract::{validate_action, validate_event};
+use crate::log::event;
 use crate::machine::{apply_event, Run};
 use crate::route::{lookup, Effect, Lane};
 use serde_json::{json, Map, Value};
@@ -170,21 +171,15 @@ impl Session {
     }
 
     fn emit(&mut self, t: Option<f64>, step: &str, status: &str, l: Lanes, data: Value) -> Result<Value, String> {
-        let mut e = Map::new();
-        if let Some(t) = t {
-            e.insert("t".into(), json!(t));
-        }
-        e.insert("run_id".into(), json!(self.run.id));
-        e.insert("step".into(), json!(step));
-        e.insert("status".into(), json!(status));
-        e.insert("system".into(), json!(l.system));
-        e.insert("si_used".into(), json!(l.system == "s2"));
-        e.insert("confidence".into(), json!(l.confidence));
-        e.insert("model".into(), json!(l.model));
-        e.insert("escalated_from".into(), json!(l.escalated_from));
-        e.insert("cache".into(), json!(l.cache));
-        e.insert("data".into(), data);
-        let e = Value::Object(e);
+        let e = event(&self.run.id, step, status)
+            .t(t)
+            .system(l.system)
+            .confidence(l.confidence)
+            .model_opt(l.model)
+            .escalated_from(l.escalated_from)
+            .cache(l.cache)
+            .data(data)
+            .build();
         validate_event(&e).map_err(|x| x.join("; "))?;
         self.run = apply_event(&self.run, &e)
             .map_err(|x| format!("{x}: {}/{} -> {step}/{status}", self.run.step, self.run.status))?;

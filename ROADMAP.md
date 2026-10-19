@@ -6,8 +6,8 @@ Every feature runs the working graph (`WORKING-GRAPH.md`): START → SPEC → BU
 
 | # | Feature | START | SPEC | BUILD | VERIFY | ADD_DELETE | IMPROVE | REFACTOR | GATE | TRACK |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Event contract: 10 tests, golden run, six actions, focus_field | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | [ ] |
-| 2 | 42 behaviour tests ported test-first | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
+| 1 | Event contract: 10 tests, golden run, six actions, focus_field | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (e1aec0f) | [ ] |
+| 2 | Behaviour port: 36 of 42 prototype tests (6 land with #4) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | [ ] |
 | 3 | System 1 rules (failing tests first) | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 4 | S1 trait: decide() + extract(), mock provider | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 5 | Eval harness, 50 synthetic postings (Clef first; Jev pending key) | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |

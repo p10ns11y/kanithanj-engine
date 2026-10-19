@@ -53,7 +53,8 @@ fn step_by_step_and_illegal() {
     let evs = read_run(&h.join("runs/run-s.jsonl")).unwrap();
     let last = evs.last().unwrap();
     assert_eq!((last["status"].as_str(), last["data"]["error"].as_str()), (Some("failed"), Some("illegal_transition")));
-    let surv: Value = serde_json::from_str(&std::fs::read_to_string(h.join("store/run-s/survivors.json")).unwrap()).unwrap();
+    let surv: Value =
+        serde_json::from_str(&std::fs::read_to_string(h.join("store/run-s/survivors.json")).unwrap()).unwrap();
     let sid = surv[0]["posting_id"].as_str().unwrap();
     k(h, &["approve", "--run", "run-s", "--id", sid]).unwrap();
     k(h, &["pack", "--run", "run-s"]).unwrap();

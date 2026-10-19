@@ -1,7 +1,7 @@
 //! Ported from prototype tests/test_events.py (9 cases).
 mod common;
-use kanithanj_core::log::{append, event, read_run, validate_line};
 use kanithanj_core::contract::{validate_action, validate_event, REQUIRED};
+use kanithanj_core::log::{append, event, read_run, validate_line};
 use serde_json::{json, Value};
 
 #[test]
@@ -58,7 +58,10 @@ fn invalid_find_needs_user() {
 #[test]
 fn needs_user_must_name_what_is_needed() {
     assert!(validate_event(&event("run-1", "pick", "needs_user").data(json!({})).build()).is_err());
-    assert_eq!(validate_event(&event("run-1", "pick", "needs_user").data(json!({"awaits": "approve"})).build()), Ok(()));
+    assert_eq!(
+        validate_event(&event("run-1", "pick", "needs_user").data(json!({"awaits": "approve"})).build()),
+        Ok(())
+    );
     assert!(validate_line("{\"run_id\": 1}").is_err());
 }
 

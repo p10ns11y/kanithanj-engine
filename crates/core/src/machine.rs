@@ -81,10 +81,8 @@ pub fn legal(from: (&str, &str), to: (&str, &str)) -> bool {
         return fs == "pick" && to == ("find", "running");
     }
     let leaving = fst == "done" || (fs == "apply" && matches!(fst, "needs_user" | "focus_field.done"));
-    let entry_ok = match ts {
-        "confirm" => tst == "needs_user",
-        _ => matches!(tst, "running" | "needs_user" | "done") && !HUMAN_ONLY.contains(&to),
-    };
+    // Entering a step: never straight into a human-only `done` (confirm has no `running`).
+    let entry_ok = matches!(tst, "running" | "needs_user" | "done") && !HUMAN_ONLY.contains(&to);
     leaving && entry_ok && next_steps(fs).contains(&ts)
 }
 
