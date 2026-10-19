@@ -1,0 +1,188 @@
+{
+  "id": "kanithanj-working-graph",
+  "initial": "START",
+  "context": {
+    "model_family": "grok",
+    "never": [
+      "composer",
+      "force-push main"
+    ],
+    "fix_limit": 3
+  },
+  "states": {
+    "START": {
+      "on": {
+        "CARD_ADMITTED": "SPEC"
+      },
+      "meta": {
+        "tools": [
+          "/mission-map",
+          "/odysseus-core",
+          "/steer-log",
+          "pstack:session-pickup"
+        ],
+        "effort": "high"
+      }
+    },
+    "SPEC": {
+      "on": {
+        "TESTS_FAIL_CORRECTLY": "BUILD"
+      },
+      "meta": {
+        "tools": [
+          "pstack:tdd",
+          "pstack:feature",
+          "skill:bdd-strategizer"
+        ],
+        "effort": "xhigh-fast"
+      }
+    },
+    "BUILD": {
+      "on": {
+        "TARGET_TESTS_PASS": "VERIFY"
+      },
+      "meta": {
+        "tools": [
+          "/craft",
+          "skill:peram_deterministic_saas",
+          "skill:peram_si_service_harness",
+          "skill:tauri-agentic"
+        ],
+        "effort": "xhigh-fast"
+      }
+    },
+    "VERIFY": {
+      "on": {
+        "GREEN": "ADD_DELETE",
+        "RED": "FIX"
+      },
+      "meta": {
+        "tools": [
+          "pstack:prove-it-works",
+          "skill:verification-cockpit",
+          "skill:adversarial-audit",
+          "craft/bin/rust-crap",
+          "/layout-content-view"
+        ],
+        "effort": "high",
+        "optional_review": "claude-code@mac-mini (on hold)"
+      }
+    },
+    "ADD_DELETE": {
+      "on": {
+        "SCOPE_MATCHES_G": "IMPROVE"
+      },
+      "meta": {
+        "tools": [
+          "pstack:blast-radius",
+          "/dependency-harden",
+          "/eva"
+        ],
+        "effort": "medium"
+      }
+    },
+    "IMPROVE": {
+      "on": {
+        "METRIC_LOGGED": "REFACTOR"
+      },
+      "meta": {
+        "tools": [
+          "pstack:hillclimb",
+          "pstack:eval",
+          "/intelli-route"
+        ],
+        "effort": "xhigh-fast"
+      }
+    },
+    "REFACTOR": {
+      "on": {
+        "BEHAVIOUR_UNCHANGED": "GATE",
+        "RED": "FIX"
+      },
+      "meta": {
+        "tools": [
+          "pstack:refactoring",
+          "/arch-audit",
+          "/split-machine",
+          "skill:mvu-refactor-plan"
+        ],
+        "effort": "xhigh-fast"
+      }
+    },
+    "GATE": {
+      "on": {
+        "CI_GREEN": "TRACK",
+        "RED": "FIX"
+      },
+      "meta": {
+        "tools": [
+          "skill:tidy-commit-push",
+          "gitleaks",
+          "tstack/bin/merge-check"
+        ],
+        "effort": "low",
+        "gates": [
+          "gitleaks",
+          "fmt",
+          "clippy -D warnings",
+          "cargo test",
+          "golden events.jsonl",
+          "eval scoreboard (clairic, jev, clef)",
+          "views: xstate/vitest/lcv/tauri smoke",
+          "synthetic only, laptop-1, SI, no force-push",
+          "CI main green"
+        ]
+      }
+    },
+    "FIX": {
+      "on": {
+        "FIXED": "VERIFY",
+        "STUCK_OR_HITL": {
+          "target": "PAUSE",
+          "guard": "fixAttempts>=3 || needsHuman"
+        }
+      },
+      "meta": {
+        "tools": [
+          "pstack:bug-fix",
+          "pstack:trace-forensics",
+          "skill:looper"
+        ],
+        "effort": "xhigh-fast"
+      }
+    },
+    "TRACK": {
+      "on": {
+        "NEXT_FEATURE": "START",
+        "PHASE_G_REACHED": "done"
+      },
+      "meta": {
+        "tools": [
+          "premflow win",
+          "/pulse-memory",
+          "linear:save_comment"
+        ],
+        "linear": [
+          "KSP-49",
+          "KSP-51",
+          "KSP-55",
+          "KSP-56"
+        ],
+        "effort": "low"
+      }
+    },
+    "PAUSE": {
+      "on": {
+        "UNBLOCKED": "START"
+      },
+      "meta": {
+        "tools": [
+          "pstack:pause-safely"
+        ]
+      }
+    },
+    "done": {
+      "type": "final"
+    }
+  }
+}
