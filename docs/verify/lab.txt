@@ -1,4 +1,4 @@
 stryker 8.7.1 | xstate 5.20.1 (xstate/graph createTestModel) | cargo-mutants 27.1.0 | vitest vitest/2.1.9 linux-x64 node-v20.19.2
-vitest: 161 passed (36 snapshots), path tests: 34 shortest paths + 3 model checks
-stryker (inPlace, coverageAnalysis all): 90.24% (295 killed, 1 timeout, 32 survived; actions 100, view 95.68, flow 82.52, contract 60.00)
+vitest: 189 passed (36 snapshots), path tests: 34 shortest paths + 3 model checks
+stryker (inPlace, coverageAnalysis all): 92.07% (301 killed, 1 timeout, 26 survived; actions 100, contract 100, view 95.68, flow 82.52); CI job lab-mutation, break 85
 rust-crap (crap-score-rust): N/A for TypeScript
