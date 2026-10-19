@@ -107,6 +107,29 @@ exports[`golden view > t=2.3 1`] = `
 }
 `;
 
+exports[`golden view > t=2.3 with { action: '', run_id: 'run-0007', step: 'pick', id: 'j1' } 1`] = `
+{
+  "decider": "you",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "ranked",
+  "station": "pick",
+  "wait": "Choose one job",
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+    ],
+    "why": [],
+  },
+}
+`;
+
 exports[`golden view > t=2.3 with { action: 'choose', run_id: 'run-0007', step: 'pick', id: 'j1' } 1`] = `
 {
   "decider": "you",
@@ -1034,74 +1057,6 @@ exports[`golden view > t=20.2 with { action: 'show_field', run_id: 'run-0007', s
   "state": "focusing",
   "station": "apply",
   "wait": null,
-  "who": {
-    "apply": [
-      "s1",
-      "s2",
-    ],
-    "confirm": [],
-    "find": [],
-    "followup": [],
-    "pack": [
-      "s1",
-      "s2",
-    ],
-    "pick": [
-      "s1",
-      "you",
-    ],
-    "why": [
-      "s2",
-    ],
-  },
-}
-`;
-
-exports[`golden view > t=20.2 with {} 1`] = `
-{
-  "decider": "you",
-  "fields": {
-    "email": {
-      "by": "s1",
-      "p": 0.99,
-      "value": "sam@example.com",
-    },
-    "location": {
-      "by": "s1",
-      "p": 0.96,
-      "value": "Stockholm",
-    },
-    "name": {
-      "by": "s1",
-      "p": 0.99,
-      "value": "Sam Okoro",
-    },
-    "notice": {
-      "by": "s1",
-      "p": 0.92,
-      "value": "1 month",
-    },
-    "phone": {
-      "by": "s1",
-      "p": 0.97,
-      "value": "+46 70 000 00 00",
-    },
-    "profile": {
-      "by": "s1",
-      "p": 0.94,
-      "value": "example.com/sam",
-    },
-    "work_permit": {
-      "by": "s2esc",
-      "p": 0.64,
-      "value": "EU citizen",
-    },
-  },
-  "s2calls": 4,
-  "s2hits": 1,
-  "state": "fieldWaits",
-  "station": "apply",
-  "wait": "This field is yours",
   "who": {
     "apply": [
       "s1",

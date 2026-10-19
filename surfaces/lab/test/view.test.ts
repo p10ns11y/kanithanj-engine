@@ -1,9 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import type { CoreEvent } from '../src/contract';
+
 import { parseStream } from '../src/contract';
 import { selectView, eventType } from '../src/view';
 import { RAW } from './fixture';
 
-const ev = parseStream(RAW);
+// Parsed in beforeAll, not at module load, so a throwing parser fails tests (a mutant kill).
+let ev: CoreEvent[] = [];
+beforeAll(() => { ev = parseStream(RAW); });
 const at = (t: number) => ev.filter((e) => e.t <= t);
 
 describe('view follows the stream only', () => {

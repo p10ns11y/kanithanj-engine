@@ -1,9 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import type { CoreEvent } from '../src/contract';
+
 import { parseStream } from '../src/contract';
 import { RAW } from './fixture';
 
-const ev = parseStream(RAW);
-const s1 = ev.filter((e) => e.system === 's1');
+// Parsed in beforeAll, not at module load, so a throwing parser fails tests (a mutant kill).
+let ev: CoreEvent[] = [];
+beforeAll(() => { ev = parseStream(RAW); });
+let s1: CoreEvent[] = [];
+beforeAll(() => { s1 = ev.filter((e) => e.system === 's1'); });
 // Steps whose outcome reaches an employer: the pick, the answers, the submit, the follow-up text.
 const EMPLOYER_FACING = ['pick.done', 'pack.needs_user', 'pack.done', 'confirm.done', 'followup.done'];
 

@@ -1,9 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import type { CoreEvent } from '../src/contract';
+
 import { parseStream, SYSTEMS } from '../src/contract';
 import { LINES, RAW } from './fixture';
 
 const FIELDS = ['t', 'run_id', 'step', 'status', 'system', 'si_used', 'confidence', 'model', 'escalated_from', 'cache', 'data'];
-const events = parseStream(RAW);
+// Parsed in beforeAll, not at module load, so a throwing parser fails tests (a mutant kill).
+let events: CoreEvent[] = [];
+beforeAll(() => { events = parseStream(RAW); });
 
 describe('golden fixture, field for field', () => {
   it('parses every line', () => expect(events).toHaveLength(LINES.length));
