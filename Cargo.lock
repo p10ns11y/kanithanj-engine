@@ -504,6 +504,11 @@ dependencies = [
 [[package]]
 name = "kanithanj-s1"
 version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "libc"
