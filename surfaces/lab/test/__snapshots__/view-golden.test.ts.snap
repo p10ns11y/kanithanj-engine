@@ -1,0 +1,1686 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`golden view > t=0 1`] = `
+{
+  "decider": "det",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "idle",
+  "station": "find",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [],
+    "why": [],
+  },
+}
+`;
+
+exports[`golden view > t=0.4 1`] = `
+{
+  "decider": "det",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "finding",
+  "station": "find",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [],
+    "why": [],
+  },
+}
+`;
+
+exports[`golden view > t=1.2 1`] = `
+{
+  "decider": "det",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "finding",
+  "station": "find",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [],
+    "why": [],
+  },
+}
+`;
+
+exports[`golden view > t=2 1`] = `
+{
+  "decider": "det",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "found",
+  "station": "find",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [],
+    "why": [],
+  },
+}
+`;
+
+exports[`golden view > t=2.3 1`] = `
+{
+  "decider": "you",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "ranked",
+  "station": "pick",
+  "wait": "Choose one job",
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+    ],
+    "why": [],
+  },
+}
+`;
+
+exports[`golden view > t=2.3 with { action: 'choose', run_id: 'run-0007', step: 'pick', id: 'j1' } 1`] = `
+{
+  "decider": "you",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "chosenSent",
+  "station": "pick",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+    ],
+    "why": [],
+  },
+}
+`;
+
+exports[`golden view > t=4 1`] = `
+{
+  "decider": "you",
+  "fields": {},
+  "s2calls": 0,
+  "s2hits": 0,
+  "state": "chosen",
+  "station": "pick",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [],
+  },
+}
+`;
+
+exports[`golden view > t=4.4 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 1,
+  "s2hits": 0,
+  "state": "reasoning",
+  "station": "why",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=5.8 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 1,
+  "s2hits": 0,
+  "state": "reasoning",
+  "station": "why",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=6.9 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 1,
+  "s2hits": 0,
+  "state": "reasoning",
+  "station": "why",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=8 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 1,
+  "s2hits": 0,
+  "state": "reasoning",
+  "station": "why",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=8.8 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 1,
+  "s2hits": 0,
+  "state": "reasoned",
+  "station": "why",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=9.6 1`] = `
+{
+  "decider": "s1",
+  "fields": {},
+  "s2calls": 1,
+  "s2hits": 0,
+  "state": "packHinted",
+  "station": "pack",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=10.2 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 2,
+  "s2hits": 0,
+  "state": "drafting",
+  "station": "pack",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=11.6 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "drafting",
+  "station": "pack",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=12.5 1`] = `
+{
+  "decider": "s2",
+  "fields": {},
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "drafting",
+  "station": "pack",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=13.4 1`] = `
+{
+  "decider": "you",
+  "fields": {},
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "answerWaits",
+  "station": "pack",
+  "wait": "Approve or edit this answer",
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=13.4 with { action: 'approve_answer', run_id: 'run-0007', step: 'pack', answer_id: 'incident' } 1`] = `
+{
+  "decider": "you",
+  "fields": {},
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "answerSent",
+  "station": "pack",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=14.8 1`] = `
+{
+  "decider": "det",
+  "fields": {},
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "packed",
+  "station": "pack",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=15.6 1`] = `
+{
+  "decider": "det",
+  "fields": {},
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "applying",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=16 1`] = `
+{
+  "decider": "s1",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "escalated",
+      "p": 0.64,
+      "value": "",
+    },
+  },
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "prefilled",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=16 with { action: 'undo_fill', run_id: 'run-0007', step: 'apply', field: 'phone' } 1`] = `
+{
+  "decider": "s1",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "undone",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "escalated",
+      "p": 0.64,
+      "value": "",
+    },
+  },
+  "s2calls": 2,
+  "s2hits": 1,
+  "state": "prefilled",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=16.5 1`] = `
+{
+  "decider": "s2",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "escalated",
+      "p": 0.64,
+      "value": "",
+    },
+  },
+  "s2calls": 3,
+  "s2hits": 1,
+  "state": "escalating",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=17.4 1`] = `
+{
+  "decider": "s2",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 3,
+  "s2hits": 1,
+  "state": "resolved",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=17.8 1`] = `
+{
+  "decider": "s2",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "writing",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=19.6 1`] = `
+{
+  "decider": "s2",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "writing",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=20.2 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "fieldWaits",
+  "station": "apply",
+  "wait": "This field is yours",
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=20.2 with { action: 'show_field', run_id: 'run-0007', step: 'apply', field: 'start_date' } 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "focusing",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=20.2 with {} 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "fieldWaits",
+  "station": "apply",
+  "wait": "This field is yours",
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=21.6 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "focused",
+  "station": "apply",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=22.4 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "confirmWaits",
+  "station": "confirm",
+  "wait": "Only you can submit",
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=22.4 with { action: 'confirm_submitted', run_id: 'run-0007', step: 'confirm' } 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "confirmSent",
+  "station": "confirm",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=22.4 with { action: 'not_yet', run_id: 'run-0007', step: 'confirm' } 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "confirmWaits",
+  "station": "confirm",
+  "wait": "Only you can submit",
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=23.8 1`] = `
+{
+  "decider": "you",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "confirmed",
+  "station": "confirm",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [
+      "you",
+    ],
+    "find": [],
+    "followup": [],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=25 1`] = `
+{
+  "decider": "s1",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 4,
+  "s2hits": 1,
+  "state": "timed",
+  "station": "followup",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [
+      "you",
+    ],
+    "find": [],
+    "followup": [
+      "s1",
+    ],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=25.6 1`] = `
+{
+  "decider": "s2",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 5,
+  "s2hits": 1,
+  "state": "followDrafting",
+  "station": "followup",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [
+      "you",
+    ],
+    "find": [],
+    "followup": [
+      "s1",
+      "s2",
+    ],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;
+
+exports[`golden view > t=28 1`] = `
+{
+  "decider": "s2",
+  "fields": {
+    "email": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "sam@example.com",
+    },
+    "location": {
+      "by": "s1",
+      "p": 0.96,
+      "value": "Stockholm",
+    },
+    "name": {
+      "by": "s1",
+      "p": 0.99,
+      "value": "Sam Okoro",
+    },
+    "notice": {
+      "by": "s1",
+      "p": 0.92,
+      "value": "1 month",
+    },
+    "phone": {
+      "by": "s1",
+      "p": 0.97,
+      "value": "+46 70 000 00 00",
+    },
+    "profile": {
+      "by": "s1",
+      "p": 0.94,
+      "value": "example.com/sam",
+    },
+    "work_permit": {
+      "by": "s2esc",
+      "p": 0.64,
+      "value": "EU citizen",
+    },
+  },
+  "s2calls": 5,
+  "s2hits": 1,
+  "state": "followReady",
+  "station": "followup",
+  "wait": null,
+  "who": {
+    "apply": [
+      "s1",
+      "s2",
+    ],
+    "confirm": [
+      "you",
+    ],
+    "find": [],
+    "followup": [
+      "s1",
+      "s2",
+    ],
+    "pack": [
+      "s1",
+      "s2",
+    ],
+    "pick": [
+      "s1",
+      "you",
+    ],
+    "why": [
+      "s2",
+    ],
+  },
+}
+`;

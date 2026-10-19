@@ -14,7 +14,7 @@ export const COPY = {
   waits: { ranked: 'Choose one job', answerWaits: 'Approve or edit this answer', fieldWaits: 'This field is yours', confirmWaits: 'Only you can submit' },
 };
 
-const VIEW: Record<string, { station: Station; decider: Lane }> = {
+export const STATE_VIEW: Record<string, { station: Station; decider: Lane }> = {
   idle: { station: 'find', decider: 'det' }, finding: { station: 'find', decider: 'det' }, found: { station: 'find', decider: 'det' },
   ranked: { station: 'pick', decider: 'you' }, chosenSent: { station: 'pick', decider: 'you' }, chosen: { station: 'pick', decider: 'you' },
   reasoning: { station: 'why', decider: 's2' }, reasoned: { station: 'why', decider: 's2' },
@@ -37,7 +37,7 @@ export function selectView(events: CoreEvent[], actions: UserAction[]) {
   for (const e of events) actor.send({ type: eventType(e) });
   for (const a of actions) actor.send({ type: a.action, field: a.field });
   const snap = actor.getSnapshot(); actor.stop();
-  const state = snap.value as string, vw = VIEW[state];
+  const state = snap.value as string, vw = STATE_VIEW[state];
 
   const who = Object.fromEntries(STATIONS.map((s) => [s, [] as Lane[]])) as Record<Station, Lane[]>;
   const add = (s: string, k: Lane) => { const l = who[s as Station]; if (l && !l.includes(k)) l.push(k); };

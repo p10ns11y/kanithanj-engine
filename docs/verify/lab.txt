@@ -1,4 +1,4 @@
-      Tests  84 passed (84)
-   Start at  23:57:46
-   Duration  435ms (transform 207ms, setup 0ms, collect 453ms, tests 55ms, environment 1ms, prepare 203ms)
-
+stryker 8.7.1 | xstate 5.20.1 (xstate/graph createTestModel) | cargo-mutants 27.1.0 | vitest vitest/2.1.9 linux-x64 node-v20.19.2
+vitest: 161 passed (36 snapshots), path tests: 34 shortest paths + 3 model checks
+stryker (inPlace, coverageAnalysis all): 90.24% (295 killed, 1 timeout, 32 survived; actions 100, view 95.68, flow 82.52, contract 60.00)
+rust-crap (crap-score-rust): N/A for TypeScript
