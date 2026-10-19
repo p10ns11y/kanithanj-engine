@@ -1,0 +1,11 @@
+[package]
+name = "kanithanj"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kanithanj"
+path = "src/main.rs"
+
+[dependencies]
