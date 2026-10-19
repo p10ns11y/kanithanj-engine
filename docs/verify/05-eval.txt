@@ -1,0 +1,13 @@
+SPEC at b654b10: eval 0/5.
+$ cargo test -p kanithanj-eval
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+$ cargo run -p kanithanj-eval -- --check eval/scoreboard.json
+eval ok: no metric below eval/scoreboard.json
+IMPROVE (eval wall time, release, one run): before: 211 ms -> after: 6 ms; regexes compiled once, key lines scanned without regex. Scoreboard unchanged.
+Scoreboard (50 synthetic postings):
+  extract local:fallback@1  F1 0.6926  empty-when-absent 1.0
+  extract mock:clef@0       F1 0.8505  empty-when-absent 1.0
+  decide  mock:clef@0 after mock extract   acc 0.66  ECE 0.3275  p50 81.5 ms  cost 22.974 micro-USD/50
+  decide  mock:clef@0 after local extract  acc 0.24  ECE 0.51    p50 78.0 ms  cost 16.8 micro-USD/50
+  decide  local:fallback@1                 acc 0.0 (abstains on this task)
+  clef, clairic: pending-decision   jev: pending-key

@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum S1Error {
@@ -116,8 +117,27 @@ pub fn tokens(text: &str) -> f64 {
     (text.chars().count() as f64 / 4.0).ceil()
 }
 
-fn rx(p: &str) -> Regex {
-    Regex::new(p).expect("static regex")
+/// Compiled once per field type; extraction runs per posting.
+fn compiled(t: FieldType) -> Option<&'static Regex> {
+    static CELLS: [OnceLock<Option<Regex>>; 7] = [const { OnceLock::new() }; 7];
+    CELLS[t as usize].get_or_init(|| LocalFallback::pattern(t).map(|p| Regex::new(p).expect("static regex"))).as_ref()
+}
+
+/// `Key: value` line lookup (case-insensitive key) returning the value's byte span.
+fn key_line(text: &str, key: &str) -> Option<(usize, usize)> {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\n', '\r']);
+        if let Some((k, v)) = body.split_once(':') {
+            let v_trim = v.trim();
+            if k.trim().eq_ignore_ascii_case(key) && !v_trim.is_empty() {
+                let start = at + k.len() + 1 + (v.len() - v.trim_start().len());
+                return Some((start, start + v_trim.len()));
+            }
+        }
+        at += line.len();
+    }
+    None
 }
 
 fn check_task(task: &S1Task) -> Result<(), S1Error> {
@@ -174,7 +194,7 @@ impl S1Provider for LocalFallback {
         Ok(schema
             .iter()
             .map(|(name, t)| {
-                let hit = Self::pattern(*t).and_then(|p| rx(p).captures(text)).and_then(|c| c.get(1));
+                let hit = compiled(*t).and_then(|r| r.captures(text)).and_then(|c| c.get(1));
                 match hit {
                     Some(m) => {
                         let v = if *t == FieldType::BoolRemote { json!(true) } else { json!(m.as_str().trim()) };
@@ -252,18 +272,15 @@ impl S1Provider for MockClef {
         Ok(schema
             .iter()
             .zip(local)
-            .map(|((name, _), base)| {
-                let key = rx(&format!(r"(?im)^{}:\s*([^\n]+?)\s*$", regex::escape(name)));
-                match key.captures(text).and_then(|c| c.get(1)) {
-                    Some(m) => Extracted {
-                        name: name.to_string(),
-                        value: Some(json!(m.as_str())),
-                        span: Some((m.start(), m.end())),
-                        confidence: 0.9,
-                        p_null: 0.02,
-                    },
-                    None => base,
-                }
+            .map(|((name, _), base)| match key_line(text, name) {
+                Some((a, b)) => Extracted {
+                    name: name.to_string(),
+                    value: Some(json!(&text[a..b])),
+                    span: Some((a, b)),
+                    confidence: 0.9,
+                    p_null: 0.02,
+                },
+                None => base,
             })
             .collect())
     }

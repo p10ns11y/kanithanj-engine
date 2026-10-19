@@ -32,7 +32,7 @@ fn scoreboard_has_every_row_and_metric() {
     for r in sb.decide.iter().filter(|r| r.status == "ok") {
         let (a, e) = (r.accuracy.unwrap(), r.ece.unwrap());
         assert!((0.0..=1.0).contains(&a) && (0.0..=1.0).contains(&e), "{}", r.provider);
-        assert!(r.p50_latency_ms.is_some() && r.cost_usd_per_50.is_some());
+        assert!(r.p50_latency_ms.is_some() && r.cost_micro_usd_per_50.is_some());
     }
     for r in sb.extract.iter().filter(|r| r.status == "ok") {
         assert!((0.0..=1.0).contains(&r.field_f1.unwrap()));
@@ -59,7 +59,7 @@ fn check_flags_a_worse_metric() {
     assert!(check(&base, &worse).is_err());
     let mut costly = base.clone();
     let r = costly.decide.iter_mut().find(|r| r.provider == "mock:clef@0").unwrap();
-    r.cost_usd_per_50 = r.cost_usd_per_50.map(|c| c + 1.0);
+    r.cost_micro_usd_per_50 = r.cost_micro_usd_per_50.map(|c| c + 1.0);
     assert!(check(&base, &costly).is_err());
 }
 
