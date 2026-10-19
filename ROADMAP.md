@@ -7,9 +7,9 @@ Every feature runs the working graph (`WORKING-GRAPH.md`): START → SPEC → BU
 | # | Feature | START | SPEC | BUILD | VERIFY | ADD_DELETE | IMPROVE | REFACTOR | GATE | TRACK |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | Event contract: 10 tests, golden run, six actions, focus_field | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (e1aec0f) | [ ] |
-| 2 | Behaviour port: 36 of 42 prototype tests (6 land with #4) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (35e38b1) | [ ] |
-| 3 | System 1 rules (failing tests first) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | [ ] |
-| 4 | S1 trait: decide() + extract(), mock provider | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
+| 2 | Behaviour port: 36 of 42 prototype tests (6 more in #4, 42/42) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (35e38b1) | [ ] |
+| 3 | System 1 rules (failing tests first) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (7ca330a) | [ ] |
+| 4 | S1 trait: decide() + extract(), local + mock-clef, jev pending-key | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | [ ] |
 | 5 | Eval harness, 50 synthetic postings (Clef first; Jev pending key) | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
 | 6 | Shared-schema CI contract test | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
 

@@ -7,7 +7,9 @@ use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::sweep::{sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
+use kanithanj_s1::provider::{get, FieldType};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -68,6 +70,20 @@ enum Cmd {
     Status {
         #[arg(long)]
         run: String,
+    },
+    /// Validate a JSONL file against the contract (events, or actions with --actions).
+    Validate {
+        file: PathBuf,
+        #[arg(long)]
+        actions: bool,
+    },
+    /// S1 extract over a text file. Schema: {"name": "date|email|url|money|bool_remote|phone|text"}.
+    Extract {
+        file: PathBuf,
+        #[arg(long)]
+        schema: String,
+        #[arg(long, default_value = "local")]
+        provider: String,
     },
     /// End to end on a fixture dir: sweep -> today -> steer -> approve top -> pack -> not yet -> confirm.
     Demo {
@@ -281,6 +297,41 @@ fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, Strin
     Ok(c.out)
 }
 
+fn cmd_validate(file: &Path, actions: bool) -> Result<String, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    let mut bad = 0;
+    for (i, l) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+        let v: Value = serde_json::from_str(l).map_err(|e| format!("line {}: {e}", i + 1))?;
+        let r = if actions { validate_action(&v) } else { validate_event(&v) };
+        if let Err(errs) = r {
+            bad += 1;
+            let _ = writeln!(out, "line {}: {}", i + 1, errs.join("; "));
+        }
+    }
+    let _ = writeln!(out, "{}: {}", file.display(), if bad == 0 { "OK".to_string() } else { format!("{bad} invalid") });
+    if bad == 0 {
+        Ok(out)
+    } else {
+        Err(out)
+    }
+}
+
+fn cmd_extract(file: &Path, schema: &str, provider: &str) -> Result<String, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+    let spec: BTreeMap<String, String> = serde_json::from_str(schema).map_err(|e| e.to_string())?;
+    let mut fields = vec![];
+    for (k, v) in &spec {
+        fields.push((k.as_str(), FieldType::parse(v).map_err(|e| e.to_string())?));
+    }
+    let p = get(provider).map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    for x in p.extract(&text, &fields).map_err(|e| e.to_string())? {
+        let _ = writeln!(out, "{}", serde_json::to_string(&x).map_err(|e| e.to_string())?);
+    }
+    Ok(out)
+}
+
 fn default_home() -> PathBuf {
     if let Ok(h) = std::env::var("KANITHANJ_HOME") {
         return h.into();
@@ -297,6 +348,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     let open = |run: &str| Ctx::open(&home, &now, run);
     let mut c = match &cli.cmd {
         Cmd::Demo { run, fixtures } => return cmd_demo(&home, &now, run, fixtures),
+        Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
+        Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Sweep { run, .. }
         | Cmd::Today { run, .. }
         | Cmd::Approve { run, .. }
@@ -313,7 +366,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,
         Cmd::Steer { note, target, .. } => cmd_steer(&mut c, note, target)?,
         Cmd::Status { .. } => cmd_status(&mut c)?,
-        Cmd::Demo { .. } => unreachable!("handled above"),
+        Cmd::Demo { .. } | Cmd::Validate { .. } | Cmd::Extract { .. } => unreachable!("handled above"),
     }
     Ok(c.out)
 }

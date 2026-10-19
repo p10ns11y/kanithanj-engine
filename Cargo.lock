@@ -484,6 +484,7 @@ dependencies = [
  "chrono",
  "clap",
  "kanithanj-core",
+ "kanithanj-s1",
  "serde_json",
  "tempfile",
 ]
