@@ -4,15 +4,10 @@
 use crate::contract::{validate_action, validate_event};
 use crate::log::event;
 use crate::machine::{apply_event, Run};
-use crate::route::{lookup, Effect, Lane};
+use crate::route::{lookup, Effect, Lane as Route};
+use kanithanj_s1::policy::{lane, plan_fills, FieldMatch, FillLedger, Lane, Thresholds};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
-
-#[derive(Debug, Clone)]
-struct Fill {
-    field: String,
-    prev: Value,
-}
 
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -20,7 +15,7 @@ pub struct Session {
     host: String,
     events: Vec<Value>,
     cache: BTreeSet<String>,
-    fills: Vec<Fill>,
+    fills: FillLedger,
     escalated: BTreeSet<String>,
     pick_ids: Vec<String>,
     pending_answers: BTreeSet<String>,
@@ -46,7 +41,7 @@ impl Session {
             host: host.into(),
             events: vec![],
             cache: BTreeSet::new(),
-            fills: vec![],
+            fills: FillLedger::default(),
             escalated: BTreeSet::new(),
             pick_ids: vec![],
             pending_answers: BTreeSet::new(),
@@ -72,7 +67,7 @@ impl Session {
     }
     /// Fields S1 filled that are still in place (undo removes them).
     pub fn filled(&self) -> Vec<String> {
-        self.fills.iter().map(|f| f.field.clone()).collect()
+        self.fills.fields()
     }
 
     /// One scenario item: either `{action}` or a work item `{sub, status, data, s1?, cache_key?}`.
@@ -90,8 +85,8 @@ impl Session {
         let status = item["status"].as_str().ok_or("work item: status missing")?;
         let mut data = item["data"].as_object().cloned().unwrap_or_default();
         let lanes = match sub.lane {
-            Lane::Det => Lanes { model: sub.model, ..DET },
-            Lane::S1 => {
+            Route::Det => Lanes { model: sub.model, ..DET },
+            Route::S1 => {
                 let conf = if name == "apply.field_match" {
                     self.plan_fills(&item["s1"]["matches"], sub.accept_hi, &mut data)?
                 } else {
@@ -106,8 +101,8 @@ impl Session {
                     cache: Some("miss"),
                 }
             }
-            Lane::S2 | Lane::S2FromS1 => {
-                if sub.lane == Lane::S2FromS1 {
+            Route::S2 | Route::S2FromS1 => {
+                if sub.lane == Route::S2FromS1 {
                     let f = data.get("field").and_then(Value::as_str).unwrap_or_default();
                     if !self.escalated.contains(f) {
                         return Err(format!("{f} was not escalated by S1"));
@@ -119,7 +114,7 @@ impl Session {
                     system: "s2",
                     confidence: None,
                     model: sub.model,
-                    escalated_from: (sub.lane == Lane::S2FromS1).then_some("s1"),
+                    escalated_from: (sub.lane == Route::S2FromS1).then_some("s1"),
                     cache: Some(if hit { "hit" } else { "miss" }),
                 }
             }
@@ -128,21 +123,31 @@ impl Session {
         self.emit(t, sub.step, status, lanes, Value::Object(data))
     }
 
-    /// S1 field matches -> fills (reversible, at or above accept_hi) and escalations. Returns min filled p.
+    /// S1 field matches -> fills and escalations via the S1 policy. Returns the lowest filled p.
     fn plan_fills(&mut self, matches: &Value, hi: f64, data: &mut Map<String, Value>) -> Result<f64, String> {
-        let (mut filled, mut esc) = (vec![], vec![]);
+        let mut ms = vec![];
         for m in matches.as_array().ok_or("field_match: matches[] missing")? {
-            let p = m["p"].as_f64().ok_or("field_match: p missing")?;
-            let field = m["field"].as_str().ok_or("field_match: field missing")?.to_string();
-            if m.get("value").is_some() && p >= hi {
-                self.fills.push(Fill { field, prev: Value::Null });
-                filled.push(m.clone());
-            } else {
-                self.escalated.insert(field.clone());
-                esc.push(json!({"field": field, "label": m["label"], "p": p}));
-            }
+            ms.push(FieldMatch {
+                field: m["field"].as_str().ok_or("field_match: field missing")?.into(),
+                label: m["label"].as_str().unwrap_or_default().into(),
+                value: m["value"].as_str().map(String::from),
+                p: m["p"].as_f64().ok_or("field_match: p missing")?,
+                effect: Effect::Reversible,
+            });
         }
-        let conf = filled.iter().filter_map(|m| m["p"].as_f64()).fold(f64::NAN, f64::min);
+        let plan = plan_fills(&ms, Thresholds::hi(hi));
+        for f in &plan.filled {
+            self.fills.fill(&f.field, None, f.value.clone().unwrap_or_default())?;
+        }
+        self.escalated.extend(plan.escalate.iter().map(|f| f.field.clone()));
+        let filled: Vec<Value> = plan
+            .filled
+            .iter()
+            .map(|f| json!({"field": f.field, "label": f.label, "value": f.value, "p": f.p}))
+            .collect();
+        let esc: Vec<Value> =
+            plan.escalate.iter().map(|f| json!({"field": f.field, "label": f.label, "p": f.p})).collect();
+        let conf = plan.filled.iter().map(|f| f.p).fold(f64::NAN, f64::min);
         data.insert("accept_hi".into(), json!(hi));
         data.insert("filled".into(), Value::Array(filled));
         data.insert("escalate".into(), Value::Array(esc));
@@ -222,12 +227,14 @@ impl Session {
             }
             ("undo_fill", _) => {
                 let f = s("field");
-                let i =
-                    self.fills.iter().position(|x| x.field == f).ok_or_else(|| format!("{f} was not filled by S1"))?;
-                let prev = self.fills[i].prev.clone();
+                if !self.fills.fields().contains(&f) {
+                    return Err(format!("{f} was not filled by S1"));
+                }
+                let mut probe = self.fills.clone();
+                let prev = probe.undo(&f)?;
                 let e =
                     self.emit(t, "apply", "running", DET, json!({"phase": "undo", "field": f, "restored": prev}))?;
-                self.fills.remove(i);
+                self.fills = probe;
                 e
             }
             ("confirm_submitted", _) => self.emit(t, "confirm", "done", HUMAN, json!({"by": "you"}))?,
@@ -244,22 +251,19 @@ impl Session {
     }
 }
 
-/// S1 may act only on reversible effects at or above accept_hi; anything to an employer is a suggestion.
+/// Tag S1 output with what the policy lets it do.
 fn mark_mode(data: &mut Map<String, Value>, effect: Effect, conf: f64, hi: f64) {
-    match effect {
-        Effect::Reversible if conf >= hi => {
-            data.insert("mode".into(), json!("acts"));
+    let mode = match lane(effect, conf, Thresholds::hi(hi)) {
+        Lane::S1Acts => {
             data.insert("reversible".into(), json!(true));
+            "acts"
         }
-        Effect::ToEmployer => {
-            data.insert("mode".into(), json!("suggests"));
-            data.insert("reason".into(), json!("goes to employer"));
-        }
-        Effect::Advisory => {
-            data.insert("mode".into(), json!("suggests"));
-        }
-        Effect::Reversible | Effect::Irreversible => {
-            data.insert("mode".into(), json!("escalates"));
-        }
+        Lane::S1Suggests => "suggests",
+        Lane::EscalateS2 => "escalates",
+        Lane::Human => "human",
+    };
+    data.insert("mode".into(), json!(mode));
+    if effect == Effect::ToEmployer && mode == "suggests" {
+        data.insert("reason".into(), json!("goes to employer"));
     }
 }

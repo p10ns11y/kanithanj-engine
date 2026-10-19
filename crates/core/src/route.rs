@@ -9,18 +9,7 @@ pub enum Lane {
     S2FromS1,
 }
 
-/// What an S1 output touches. Drives whether S1 may act or only suggest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Effect {
-    /// Undoable before he submits (form fills, ranking order).
-    Reversible,
-    /// Content that reaches an employer (CV choice, notes, answers).
-    ToEmployer,
-    /// Advice only (timing hints).
-    Advisory,
-    /// Cannot be undone (submit, send).
-    Irreversible,
-}
+pub use kanithanj_s1::policy::Effect;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Sub {
