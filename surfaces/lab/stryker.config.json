@@ -10,9 +10,9 @@
   ],
   "coverageAnalysis": "all",
   "thresholds": {
-    "high": 90,
-    "low": 80,
-    "break": 85
+    "high": 97,
+    "low": 95,
+    "break": 95
   },
   "inPlace": true
 }
