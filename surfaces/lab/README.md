@@ -1,3 +1,12 @@
 # surfaces/lab
 
-Placeholder. Owned by Kanithanj Desk (design, KSP-55). Views render core events and send user actions; no decision logic here.
+Event-replay lab (Fernway port). Owned by Kanithanj Desk (design, KSP-55).
+
+- Reads only the core JSON event stream. Golden fixture: `../../core/tests/fixtures/events.jsonl` (single copy, owned by core).
+- Sends only six user actions: `choose`, `approve_answer`, `show_field`, `undo_fill`, `confirm_submitted`, `not_yet` (`src/actions.ts`).
+- `src/flow.ts` is a UI-only XState v5 machine; `src/view.ts` is a pure selector. No ranking, scoring, thresholds or wording decisions live here.
+- System 1 / System 2 rules are asserted on the stream in `test/s1-rules.test.ts`; the lab only displays them.
+
+```
+npm ci && npm test && npm run typecheck
+```
