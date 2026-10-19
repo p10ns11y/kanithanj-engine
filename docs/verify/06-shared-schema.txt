@@ -1,0 +1,6 @@
+$ python contract/check/validate.py   (jsonschema 4.23.0, Draft 2020-12)
+schemas 4, documents 57, disagreements 0
+$ cargo test -p kanithanj-core --test shared_schema
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Drift proof: renaming STATUSES "focus_field.failed" in contract.rs makes 1 of 5 fail (reverted).
+Golden fixture read in place from core/tests/fixtures/events.jsonl.

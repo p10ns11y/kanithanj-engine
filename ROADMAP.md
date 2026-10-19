@@ -10,8 +10,8 @@ Every feature runs the working graph (`WORKING-GRAPH.md`): START → SPEC → BU
 | 2 | Behaviour port: 36 of 42 prototype tests (6 more in #4, 42/42) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (35e38b1) | [ ] |
 | 3 | System 1 rules (failing tests first) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (7ca330a) | [ ] |
 | 4 | S1 trait: decide() + extract(), local + mock-clef, jev pending-key | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (808ec3b) | [ ] |
-| 5 | Eval harness, 50 synthetic postings (mock-clef first; live Clef pending-decision; Jev pending-key) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] | [ ] |
-| 6 | Shared-schema CI contract test | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] | [ ] |
+| 5 | Eval harness, 50 synthetic postings (mock-clef first; live Clef pending-decision; Jev pending-key) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] (e2554f2) | [ ] |
+| 6 | Shared-schema CI contract test (jsonschema job + Rust enum parity) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
 
 TRACK (Linear comments) is done by Fleet Desk from the reported SHAs; this repo does not edit Linear.
 
