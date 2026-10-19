@@ -67,3 +67,14 @@ fn bad_run_id() {
     let d = tempfile::tempdir().unwrap();
     assert!(k(d.path(), &["status", "--run", "Bad_ID"]).is_err());
 }
+
+#[test]
+fn validate_and_extract_commands() {
+    let d = tempfile::tempdir().unwrap();
+    k(d.path(), &["demo", "--run", "run-v", "--fixtures", fix().to_str().unwrap()]).unwrap();
+    let log = d.path().join("runs/run-v.jsonl");
+    assert!(k(d.path(), &["validate", log.to_str().unwrap()]).unwrap().contains("OK"));
+    let post = fix().join("posting.txt");
+    let out = k(d.path(), &["extract", post.to_str().unwrap(), "--schema", r#"{"deadline":"date"}"#]).unwrap();
+    assert!(out.contains("2026-11-15"));
+}
