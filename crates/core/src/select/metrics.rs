@@ -22,6 +22,10 @@ fn is_reply(o: &str) -> bool {
 fn is_positive(o: &str) -> bool {
     matches!(o, "interview" | "offer")
 }
+/// Reached interview or further: final outcome, or the labeled stage (a rejection after an interview still counts).
+fn reached(r: &Value) -> bool {
+    is_positive(r["outcome"].as_str().unwrap_or_default()) || is_positive(r["stage"].as_str().unwrap_or_default())
+}
 
 /// `eval` = output of `eval_outcomes`; `traces` = a select traces array (optional).
 pub fn metrics(eval: &Value, traces: Option<&Value>) -> Value {
@@ -29,7 +33,7 @@ pub fn metrics(eval: &Value, traces: Option<&Value>) -> Value {
     let out = |r: &Value| r["outcome"].as_str().unwrap_or("unknown").to_string();
     let sent = rows.len();
     let replied = rows.iter().filter(|r| is_reply(&out(r))).count();
-    let pos = rows.iter().filter(|r| is_positive(&out(r))).count();
+    let pos = rows.iter().filter(|r| reached(r)).count();
     let offers = rows.iter().filter(|r| out(r) == "offer").count();
     let mut v = vec![];
 
@@ -37,7 +41,7 @@ pub fn metrics(eval: &Value, traces: Option<&Value>) -> Value {
     let decided: Vec<(f64, f64)> = rows
         .iter()
         .filter(|r| is_reply(&out(r)))
-        .map(|r| (r["meets_criteria_pct"].as_f64().unwrap_or(0.0) / 100.0, f64::from(u8::from(is_positive(&out(r))))))
+        .map(|r| (r["meets_criteria_pct"].as_f64().unwrap_or(0.0) / 100.0, f64::from(u8::from(reached(r)))))
         .collect();
     let nd = decided.len();
     let brier = (nd > 0).then(|| decided.iter().map(|(p, y)| (p - y).powi(2)).sum::<f64>() / nd as f64);
@@ -54,9 +58,9 @@ pub fn metrics(eval: &Value, traces: Option<&Value>) -> Value {
     }
     let flat = nd > 0 && decided.iter().all(|(p, _)| *p == decided[0].0);
     let cb = if flat {
-        "meets-criteria % as p vs interview/offer, decided rows; DEGENERATE: every row has the same p, so this says nothing yet"
+        "meets-criteria % as p vs reached interview, decided rows; DEGENERATE: every row has the same p, so this says nothing yet"
     } else {
-        "meets-criteria % as p vs interview/offer, decided rows"
+        "meets-criteria % as p vs reached interview, decided rows"
     };
     v.push(m("calibration_brier", json!(brier), nd, cb));
     v.push(m(
@@ -82,7 +86,12 @@ pub fn metrics(eval: &Value, traces: Option<&Value>) -> Value {
     let interview = pos;
     v.push(m("funnel_applied", json!(sent), sent, "applications in the outcomes file"));
     v.push(m("funnel_reply", ratio(replied, sent), sent, "applied -> any reply"));
-    v.push(m("funnel_interview", ratio(interview, replied), replied, "reply -> interview or offer"));
+    v.push(m(
+        "funnel_interview",
+        ratio(interview, replied),
+        replied,
+        "reply -> reached interview (stage label or outcome)",
+    ));
     v.push(m("funnel_offer", ratio(offers, interview), interview, "interview -> offer"));
     v.push(m("time_to_response_days", Value::Null, 0, "no data: outcomes v2 has no submit and reply dates yet"));
     v.push(m("source_yield", Value::Null, 0, "no data: outcomes do not record the board a posting came from"));
@@ -160,6 +169,15 @@ mod tests {
         let empty = metrics(&json!({}), None);
         assert_eq!(get(&empty, "calibration_ece")["value"], Value::Null);
         assert_eq!(get(&empty, "attention_rate")["value"], Value::Null);
+    }
+
+    #[test]
+    fn rejection_after_interview_still_counts_as_reached() {
+        let e = json!({"rows": [{"outcome": "rejected", "stage": "interview", "meets_criteria_pct": 0.0}, {"outcome": "rejected", "stage": null, "meets_criteria_pct": 0.0}]});
+        let r = metrics(&e, None);
+        assert_eq!(get(&r, "funnel_interview")["value"], 0.5);
+        assert_eq!(get(&r, "funnel_offer")["n"], 1);
+        assert_eq!(get(&r, "calibration_brier")["value"], 0.5);
     }
 
     #[test]

@@ -504,7 +504,7 @@ pub fn eval_outcomes(s: &Scorer, outcomes: &Value, now: &str) -> Result<Value, S
             }
             _ => {}
         }
-        rows.push(json!({"company": p.firm, "role": p.title, "outcome": outcome, "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "gates_passed": t["gates_passed"], "gates": t["gates"], "factors": t["factors"]}));
+        rows.push(json!({"company": p.firm, "role": p.title, "outcome": outcome, "stage": o["stage"]["value"], "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "gates_passed": t["gates_passed"], "gates": t["gates"], "factors": t["factors"]}));
     }
     let rate = |a: usize, b: usize| if b == 0 { Value::Null } else { json!(a as f64 / b as f64) };
     // Outcome split by company origin: attention = any reply (interview/offer/rejected) over applications.
