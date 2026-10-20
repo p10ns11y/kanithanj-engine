@@ -93,3 +93,13 @@ fn each_required_field_is_checked_and_empty_location_is_none() {
     assert_eq!(r.postings[0].location, None);
     assert_eq!(r.postings[1].location.as_deref(), Some(p["roles"][1]["loc"].as_str().unwrap()));
 }
+
+#[test]
+fn ingest_keeps_description_text_without_html() {
+    let p: Value = serde_json::from_str(&std::fs::read_to_string(dir().join("pull_desc.json")).unwrap()).unwrap();
+    let r = ingest(&p, &rank()).unwrap();
+    assert!(r.postings.iter().all(|x| x.description.as_deref().is_some_and(|d| d.len() > 100)));
+    assert!(r.postings.iter().all(|x| !x.description.as_deref().unwrap().contains("<p>")));
+    let plain = ingest(&pull(), &rank()).unwrap();
+    assert!(plain.postings.iter().all(|x| x.description.is_none()));
+}

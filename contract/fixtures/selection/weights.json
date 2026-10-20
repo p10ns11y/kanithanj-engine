@@ -1,5 +1,5 @@
 {
- "note": "city_weights copied from ops weights.yaml (used upstream to build cities.csv weighted_total). factor_weights and thresholds are initial and uncalibrated (20 Oct 2026); the eval reports how far they are from real outcomes.",
+ "note": "city_weights copied from ops weights.yaml (used upstream to build cities.csv weighted_total). factor_weights and thresholds are initial and uncalibrated (20 Oct 2026); the eval reports how far they are from real outcomes. skill_vocab lists common stack terms outside his public core skills, so a posting can show skills he lacks.",
  "city_weights": {
   "quality_of_life": 0.15,
   "purchasing_power": 0.15,
@@ -66,5 +66,62 @@
   "high": 0.75,
   "med": 0.5,
   "low": 0.25
+ },
+ "skill_vocab": {
+  "vocab:go": [
+   "go",
+   "golang"
+  ],
+  "vocab:java": [
+   "java"
+  ],
+  "vocab:kotlin": [
+   "kotlin"
+  ],
+  "vocab:scala": [
+   "scala"
+  ],
+  "vocab:ruby": [
+   "ruby",
+   "rails"
+  ],
+  "vocab:cpp": [
+   "c++"
+  ],
+  "vocab:csharp": [
+   "c#",
+   ".net"
+  ],
+  "vocab:swift": [
+   "swift"
+  ],
+  "vocab:php": [
+   "php"
+  ],
+  "vocab:node": [
+   "node",
+   "node.js",
+   "nodejs"
+  ],
+  "vocab:kubernetes": [
+   "kubernetes",
+   "k8s"
+  ],
+  "vocab:postgres": [
+   "postgres",
+   "postgresql"
+  ],
+  "vocab:graphql": [
+   "graphql"
+  ],
+  "vocab:aws": [
+   "aws"
+  ],
+  "vocab:gcp": [
+   "gcp"
+  ],
+  "vocab:terraform": [
+   "terraform"
+  ]
  }
 }

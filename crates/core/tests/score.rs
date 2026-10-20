@@ -218,3 +218,48 @@ fn rank_breaks_ties_by_score_then_id() {
     let r = s.rank(&[c, c2], NOW).unwrap();
     assert_eq!(r[0]["posting_id"], "aaa");
 }
+
+fn with_desc(firm: &str, title: &str, desc: &str) -> Posting {
+    let mut p = post(firm, title, "Stockholm", None, 1);
+    p.description = Some(desc.into());
+    p
+}
+
+#[test]
+fn role_fit_reads_description_skills_he_has_over_all_mentioned() {
+    let s = scorer();
+    let t = s.score(&with_desc("acme", "Software Engineer", "<p>We use TypeScript, React and Rust.</p>"), NOW).unwrap();
+    assert_eq!(factor(&t, "role_fit")["value"], 1.0);
+    let t = s.score(&with_desc("acme", "Software Engineer", "Stack: TypeScript, Go, Kubernetes and React."), NOW).unwrap();
+    let f = factor(&t, "role_fit");
+    assert_eq!(f["value"], 0.5);
+    let basis = f["basis"].as_str().unwrap();
+    assert!(basis.contains("description"), "{basis}");
+    assert!(basis.contains("vocab:go") && basis.contains("vocab:kubernetes"), "{basis}");
+    assert!(basis.contains("skill:typescript"), "{basis}");
+}
+
+#[test]
+fn role_fit_falls_back_to_title_when_description_names_no_skill() {
+    let t = scorer().score(&with_desc("acme", "Frontend Engineer", "Great benefits and a good team. Let's go!"), NOW).unwrap();
+    let f = factor(&t, "role_fit");
+    assert_eq!(f["value"], 1.0);
+    assert!(f["basis"].as_str().unwrap().starts_with("title family"), "{f}");
+}
+
+#[test]
+fn skill_match_is_whole_word_and_handles_symbols() {
+    let s = scorer();
+    // "reactive" is not React, "good" is not Go; C++ is matched with its symbols.
+    let t = s.score(&with_desc("acme", "Software Engineer", "Reactive systems in C++ and TypeScript, good vibes."), NOW).unwrap();
+    let f = factor(&t, "role_fit");
+    assert_eq!(f["value"], 0.5, "{f}");
+    let b = f["basis"].as_str().unwrap();
+    assert!(b.contains("vocab:cpp") && !b.contains("skill:react") && !b.contains("vocab:go"), "{b}");
+}
+
+#[test]
+fn no_description_keeps_title_rule() {
+    let t = scorer().score(&post("acme", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert!(factor(&t, "role_fit")["basis"].as_str().unwrap().starts_with("title family"));
+}
