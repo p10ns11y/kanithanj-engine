@@ -296,3 +296,71 @@ fn remote_words_only_map_to_home_region() {
     let t = s.score(&post("acme", "Software Engineer", "Korea", Some(true), 1), NOW).unwrap();
     assert_eq!(t["location_status"], "unknown");
 }
+
+#[test]
+fn country_table_maps_named_countries_and_their_rights() {
+    let s = scorer();
+    let t = s.score(&post("cursor", "Forward Deployed Engineer - Japan", "Japan", Some(true), 1), NOW).unwrap();
+    assert_eq!((t["region"].as_str(), t["location_status"].as_str()), (Some("AS"), Some("known")));
+    let g = t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "work_rights").unwrap().clone();
+    assert_eq!(g["pass"], false);
+    assert!(g["detail"].as_str().unwrap().contains("sponsor"), "{g}");
+    let t = s.score(&post("acme", "Software Engineer", "Munich area, Germany", None, 1), NOW).unwrap();
+    assert_eq!(t["region"], "EU");
+    let t = s.score(&post("acme", "Software Engineer", "Berlin or anywhere in Germany", None, 1), NOW).unwrap();
+    assert_eq!(t["city"], "Berlin", "city table wins over country");
+    let t = s.score(&post("acme", "Software Engineer", "Atlantis", None, 1), NOW).unwrap();
+    assert_eq!(t["location_status"], "unknown");
+}
+
+#[test]
+fn every_field_carries_source_and_confidence() {
+    let mut p = post("elevenlabs", "Full-Stack Engineer", "Germany", None, 3);
+    p.description = Some("We use TypeScript.".into());
+    let t = scorer().score(&p, NOW).unwrap();
+    let f = &t["fields"];
+    assert_eq!(f["location"]["confidence"], "stated");
+    assert_eq!(f["location"]["source"], "posting");
+    assert_eq!(f["region"]["confidence"], "inferred");
+    assert_eq!(f["region"]["source"], "country table");
+    assert_eq!(f["published_at"]["confidence"], "stated");
+    assert_eq!(f["description"]["confidence"], "stated");
+    assert_eq!(f["work_rights"]["source"], "private box file");
+    let t = scorer().score(&post("acme", "Software Engineer", "Remote", Some(true), 1), NOW).unwrap();
+    assert_eq!(t["fields"]["region"]["source"], "remote rule (home region)");
+    assert_eq!(t["fields"]["description"]["confidence"], "missing");
+}
+
+#[test]
+fn required_and_nice_to_have_skills_are_split() {
+    let mut p = post("acme", "Software Engineer", "Stockholm", None, 1);
+    p.description = Some("Requirements: TypeScript and Kubernetes. Nice to have: Kotlin, React.".into());
+    let t = scorer().score(&p, NOW).unwrap();
+    let f = factor(&t, "role_fit");
+    assert_eq!(f["value"], 0.5, "required only: ts yes, k8s no");
+    assert_eq!(f["skills"]["required"]["has"], json!(["skill:typescript"]));
+    assert_eq!(f["skills"]["required"]["lacks"], json!(["vocab:kubernetes"]));
+    assert_eq!(f["skills"]["nice"]["has"], json!(["skill:react"]));
+    assert_eq!(f["skills"]["nice"]["lacks"], json!(["vocab:kotlin"]));
+    // no nice-to-have marker: everything counts as required
+    p.description = Some("Stack: TypeScript, Kotlin.".into());
+    let t = scorer().score(&p, NOW).unwrap();
+    assert_eq!(factor(&t, "role_fit")["skills"]["nice"]["has"], json!([]));
+    assert_eq!(factor(&t, "role_fit")["value"], 0.5);
+}
+
+#[test]
+fn company_factors_show_provenance_and_unknown_is_explicit() {
+    let s = scorer();
+    let t = s.score(&post("elevenlabs", "Full-Stack Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(factor(&t, "flow")["provenance"], "estimated");
+    assert_eq!(factor(&t, "city")["provenance"], "sourced");
+    assert_eq!(factor(&t, "freshness")["provenance"], "sourced");
+    assert_eq!(t["criteria_complete"], true);
+    let t = s.score(&post("truecaller", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(factor(&t, "flow")["provenance"], "unknown");
+    assert_eq!(t["unknown_factors"], json!(["flow", "si_wave", "spacex_path"]));
+    assert_eq!(t["criteria_complete"], false);
+    assert_eq!(t["meets_known_criteria_pct"], 100.0);
+    assert_eq!(t["meets_criteria_pct"], 50.0);
+}

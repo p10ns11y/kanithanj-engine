@@ -27,5 +27,24 @@
    "outcome": "waiting",
    "at": "2026-10-10"
   }
- ]
+ ],
+ "countries": {
+  "japan": {
+   "region": "AS",
+   "work_rights": "sponsor"
+  },
+  "germany": {
+   "region": "EU"
+  },
+  "france": {
+   "region": "EU"
+  },
+  "korea": {
+   "region": "AS",
+   "work_rights": "sponsor"
+  },
+  "canada": {
+   "region": "AM"
+  }
+ }
 }
