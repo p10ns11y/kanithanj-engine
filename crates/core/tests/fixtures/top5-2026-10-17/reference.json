@@ -1,0 +1,15 @@
+{
+ "note": "17 Oct 2026 shortlist as picked (public posting data only). published_at is Ashby publishedAt date at 00:00 UTC (time of day unknown). content_hash unknown (empty).",
+ "checked_at": "2026-10-17T19:47:00+00:00",
+ "top5": [
+  "resend",
+  "legora",
+  "elevenlabs",
+  "pleo",
+  "lovable"
+ ],
+ "reserves": [
+  "modal",
+  "enode"
+ ]
+}
