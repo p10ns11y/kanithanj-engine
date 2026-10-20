@@ -269,3 +269,30 @@ fn no_description_keeps_title_rule() {
     let t = scorer().score(&post("acme", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
     assert!(factor(&t, "role_fit")["basis"].as_str().unwrap().starts_with("title family"));
 }
+
+#[test]
+fn unknown_country_is_not_home_and_fails_work_rights() {
+    // Real public posting shape (cursor, 20 Oct): title "Forward Deployed Engineer - Japan", location "Japan", remote true.
+    let t = scorer().score(&post("cursor", "Forward Deployed Engineer - Japan", "Japan", Some(true), 1), NOW).unwrap();
+    assert_eq!(t["region"], Value::Null);
+    assert_eq!(t["city"], Value::Null);
+    assert_eq!(t["location_status"], "unknown");
+    let g = t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "work_rights").unwrap();
+    assert_eq!(g["pass"], false);
+    assert!(g["detail"].as_str().unwrap().contains("unknown"), "{g}");
+    assert_eq!(t["meets_criteria_pct"], 0.0);
+}
+
+#[test]
+fn remote_words_only_map_to_home_region() {
+    let s = scorer();
+    for loc in ["Remote", "Worldwide", "Global - Remote", ""] {
+        let t = s.score(&post("acme", "Software Engineer", loc, Some(true), 1), NOW).unwrap();
+        assert_eq!(t["region"], "SE", "{loc}");
+        assert_eq!(t["location_status"], "remote", "{loc}");
+    }
+    let t = s.score(&post("acme", "Software Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(t["location_status"], "known");
+    let t = s.score(&post("acme", "Software Engineer", "Korea", Some(true), 1), NOW).unwrap();
+    assert_eq!(t["location_status"], "unknown");
+}
