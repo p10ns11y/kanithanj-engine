@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 use kanithanj_core::contract::{valid_run_id, validate_action, validate_event};
 use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
+use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::session::Session;
 use kanithanj_core::sweep::{sweep_config, Posting};
@@ -42,6 +43,14 @@ enum Cmd {
         profile: PathBuf,
         #[arg(long)]
         history: Option<PathBuf>,
+        /// Postings file instead of the last sweep (e.g. a fixture).
+        #[arg(long)]
+        postings: Option<PathBuf>,
+        /// Scores file {"scores": {id: {"score", "kind"}}}: rank survivors with the det ranker.
+        #[arg(long)]
+        scores: Option<PathBuf>,
+        #[arg(long, default_value_t = 5)]
+        top: usize,
     },
     Approve {
         #[arg(long)]
@@ -194,16 +203,41 @@ fn cmd_sweep(c: &mut Ctx, sources: &Path) -> Result<(), String> {
     c.save("postings.json", &json!(r.accepted))
 }
 
-fn cmd_today(c: &mut Ctx, profile: &Path, history: Option<&Path>) -> Result<(), String> {
-    let posts: Vec<Posting> =
-        serde_json::from_value(c.load("postings.json")?.unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+struct TodayOpts<'a> {
+    history: Option<&'a Path>,
+    postings: Option<&'a Path>,
+    scores: Option<&'a Path>,
+    top: usize,
+}
+
+fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
+    let history = t.history;
+    let raw = match t.postings {
+        Some(p) => {
+            let v = read_json(p)?;
+            let n = v.as_array().map_or(0, Vec::len);
+            c.emit(c.ev("find", "running").model("det:file@1").data(json!({"source": "file"})))?;
+            c.emit(c.ev("find", "done").model("det:file@1").data(json!({"accepted": n, "dropped": []})))?;
+            v
+        }
+        None => c.load("postings.json")?.unwrap_or(json!([])),
+    };
+    let posts: Vec<Posting> = serde_json::from_value(raw).map_err(|e| e.to_string())?;
     c.emit(c.ev("pick", "running").model("det:rules@1").data(json!({"candidates_in": posts.len()})))?;
     let prof: Profile = serde_json::from_value(read_json(profile)?).map_err(|e| e.to_string())?;
     let hist: Vec<HistoryRow> = match history {
         Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
         None => vec![],
     };
-    let o = apply_hard_rules(&posts, &prof, &hist, &c.now)?;
+    let mut o = apply_hard_rules(&posts, &prof, &hist, &c.now)?;
+    let mut ranked = None;
+    if let Some(sp) = t.scores {
+        let r = rank_shortlist(&o.survivors, &read_json(sp)?, t.top)?;
+        let keep: Vec<Posting> =
+            r.iter().filter_map(|x| o.survivors.iter().find(|p| p.posting_id == x.posting_id).cloned()).collect();
+        o.survivors = keep;
+        ranked = Some(json!(r));
+    }
     c.save("survivors.json", &json!(o.survivors))?;
     c.save("drops.json", &json!(o.drops))?;
     if o.survivors.is_empty() {
@@ -212,7 +246,12 @@ fn cmd_today(c: &mut Ctx, profile: &Path, history: Option<&Path>) -> Result<(), 
         return Ok(());
     }
     let ids: Vec<&str> = o.survivors.iter().map(|p| p.posting_id.as_str()).collect();
-    let d = json!({"awaits": "approve", "fields": ids, "drops": o.drops, "notes": o.notes, "actions": ["approve", "steer"]});
+    let mut d = json!({"awaits": "approve", "fields": ids, "drops": o.drops, "notes": o.notes, "actions": ["approve", "steer"]});
+    if let Some(r) = ranked {
+        d["ranked"] = r;
+        d["basis"] =
+            json!("det:rank@1: known score high to low, then unknown by freshness; scores are labelled by kind");
+    }
     c.emit(c.ev("pick", "needs_user").model("det:rules@1").data(d))?;
     for p in &o.survivors {
         let _ =
@@ -294,7 +333,8 @@ fn cmd_status(c: &mut Ctx) -> Result<(), String> {
 fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, String> {
     let mut c = Ctx::open(home, now, run)?;
     cmd_sweep(&mut c, &f.join("sources.json"))?;
-    cmd_today(&mut c, &f.join("profile.json"), Some(&f.join("history.json")))?;
+    let h = f.join("history.json");
+    cmd_today(&mut c, &f.join("profile.json"), &TodayOpts { history: Some(&h), postings: None, scores: None, top: 5 })?;
     let top = survivors(&c)?.first().map(|p| p.posting_id.clone()).ok_or("no survivors")?;
     cmd_steer(&mut c, "skip firms that rejected me in 90 days", "pick")?;
     cmd_approve(&mut c, &top)?;
@@ -374,7 +414,15 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     };
     match &cli.cmd {
         Cmd::Sweep { sources, .. } => cmd_sweep(&mut c, sources)?,
-        Cmd::Today { profile, history, .. } => cmd_today(&mut c, profile, history.as_deref())?,
+        Cmd::Today { profile, history, postings, scores, top, .. } => {
+            let o = TodayOpts {
+                history: history.as_deref(),
+                postings: postings.as_deref(),
+                scores: scores.as_deref(),
+                top: *top,
+            };
+            cmd_today(&mut c, profile, &o)?
+        }
         Cmd::Approve { id, .. } => cmd_approve(&mut c, id)?,
         Cmd::Pack { .. } => cmd_pack(&mut c)?,
         Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,

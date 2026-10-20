@@ -1,0 +1,15 @@
+$ cargo test -p kanithanj-core --test rank
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+$ cargo test -p kanithanj-cli --test cli
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+$ kanithanj --now 2026-10-17T19:47:00+00:00 today --run run-top5x --profile crates/core/tests/fixtures/top5-2026-10-17/profile.json --postings crates/core/tests/fixtures/top5-2026-10-17/postings.json --scores crates/core/tests/fixtures/top5-2026-10-17/scores.json
+  resend  Resend — Software Engineer, Developer Tools (Remote (Americas or European timezones))
+  pleo  Pleo — Staff Front End Engineer (Web Core) (Hybrid: Copenhagen, Lisbon, London, Madrid)
+  elevenlabs  ElevenLabs — Full-Stack Engineer (Frontend Leaning), Studio (Remote)
+  modal  Modal — Member of Technical Staff, SDK (Stockholm or New York, in person)
+  legora  Legora — Senior Software Engineer, Platform Teams (Backend/Fullstack) (Stockholm, on-site)
+  hidden by rules: enode Stale: published_at older than 21d
+$ cargo mutants -p kanithanj-core --file crates/core/src/rank.rs
+4 mutants tested in 10s: 3 caught, 1 unviable
+
+Result: det baseline matches 4 of 5 of the 17 Oct top 5. Missing: lovable (unknown score, same publish date as legora, id tie-break). Extra: modal (64, picked as reserve on 17 Oct for fit reasons not in public data). Full reproduction needs the S2 shortlist judgment (c10/c12), not a tuned det rule.

@@ -78,3 +78,38 @@ fn validate_and_extract_commands() {
     let out = k(d.path(), &["extract", post.to_str().unwrap(), "--schema", r#"{"deadline":"date"}"#]).unwrap();
     assert!(out.contains("2026-11-15"));
 }
+
+#[test]
+fn today_ranks_the_17_oct_fixture_and_labels_scores() {
+    let d = tempfile::tempdir().unwrap();
+    let f = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/top5-2026-10-17");
+    let p = |n: &str| f.join(n).to_str().unwrap().to_string();
+    let (prof, posts, scores) = (p("profile.json"), p("postings.json"), p("scores.json"));
+    let a = vec![
+        "kanithanj",
+        "--home",
+        d.path().to_str().unwrap(),
+        "--now",
+        "2026-10-17T19:47:00+00:00",
+        "today",
+        "--run",
+        "run-top5",
+        "--profile",
+        &prof,
+        "--postings",
+        &posts,
+        "--scores",
+        &scores,
+    ];
+    let out = run(&a).unwrap();
+    assert!(out.contains("resend"), "{out}");
+    let evs = read_run(&d.path().join("runs/run-top5.jsonl")).unwrap();
+    let last = evs.last().unwrap();
+    assert_eq!(last["status"], "needs_user");
+    let ids: Vec<&str> =
+        last["data"]["ranked"].as_array().unwrap().iter().map(|r| r["posting_id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["resend", "pleo", "elevenlabs", "modal", "legora"]);
+    assert_eq!(last["data"]["fields"].as_array().unwrap().len(), 5);
+    assert_eq!(last["data"]["ranked"][0]["score_kind"], "rubric_estimate");
+    assert_eq!(validate_event(last), Ok(()));
+}

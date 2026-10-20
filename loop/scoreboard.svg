@@ -34,8 +34,10 @@
 <rect x="455.0" y="208" width="236.8" height="18" fill="#3a9a5b"/>
 <text x="695.8" y="222">96.7%</text>
 <text x="8" y="250">c08-serve</text>
-<text x="150" y="250" fill="#999">n/a</text>
-<text x="455.0" y="250" fill="#999">n/a</text>
+<rect x="150" y="236" width="9.5" height="18" fill="#4a7bd0"/>
+<text x="163.5" y="250">2.0</text>
+<rect x="455.0" y="236" width="245.0" height="18" fill="#3a9a5b"/>
+<text x="704.0" y="250">100.0%</text>
 <text x="8" y="278">c11-today</text>
 <text x="150" y="278" fill="#999">n/a</text>
 <text x="455.0" y="278" fill="#999">n/a</text>

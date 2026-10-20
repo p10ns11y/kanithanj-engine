@@ -3,6 +3,7 @@ pub mod contract;
 pub mod golden;
 pub mod log;
 pub mod machine;
+pub mod rank;
 pub mod route;
 pub mod rules;
 pub mod session;
