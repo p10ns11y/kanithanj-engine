@@ -1,0 +1,7 @@
+$ cargo test -p kanithanj-cli --test a2a   (3 tests: fixture handoff returns PACK.md + no submit; deny by default/errors; HTTP card + RPC over TCP)
+
+$ kanithanj --now 2026-10-17T08:00:00+00:00 serve --a2a 127.0.0.1:47812 --fixtures crates/core/tests/fixtures/top5-2026-10-17 --allow prepare_pick
+  GET /.well-known/agent.json -> kanithanj, skills find_today, prepare_pick
+  POST message/send "find and prepare today's pick" -> state input-required,
+    "run-a2a-1: pack for pleo ready. Open the posting and submit it yourself; nothing was submitted."
+    artifact PACK.md: "# Pleo — Staff Front End Engineer (Web Core)" ...; run log ends at confirm/needs_user

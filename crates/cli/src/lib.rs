@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub mod a2a;
 pub mod acp;
 pub mod agui;
 pub mod mcp;
@@ -184,8 +185,17 @@ enum Cmd {
     /// Long-running JSON-line service on stdin/stdout over a scenario session.
     /// Ops: {"op":"replay"|"step"|"status"|"quit"} and {"op":"act","action":{..},"t":n}.
     Serve {
-        #[arg(long, required_unless_present = "agui")]
+        #[arg(long, required_unless_present_any = ["agui", "a2a"])]
         scenario: Option<PathBuf>,
+        /// Serve A2A at this address: agent card + JSON-RPC tasks. Needs --fixtures.
+        #[arg(long, requires = "fixtures")]
+        a2a: Option<String>,
+        /// Handoff input dir (profile.json, postings.json) for --a2a.
+        #[arg(long)]
+        fixtures: Option<PathBuf>,
+        /// A2A skills beyond read-only find_today (e.g. prepare_pick).
+        #[arg(long)]
+        allow: Vec<String>,
         /// Serve AG-UI over SSE at this address instead: GET /runs/<run_id> replays that run as AG-UI events.
         #[arg(long)]
         agui: Option<String>,
@@ -694,6 +704,11 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     let open = |run: &str| Ctx::open(&home, &now, run);
     let mut c = match &cli.cmd {
         Cmd::Demo { run, fixtures } => return cmd_demo(&home, &now, run, fixtures),
+        Cmd::Serve { a2a: Some(addr), fixtures: Some(f), allow, .. } => {
+            let mut a = a2a::A2a::new(&home, f, &now, allow)?;
+            a2a::serve_a2a(&mut a, addr, None, |x| eprintln!("A2A on http://{x}/ (card at /.well-known/agent.json)"))?;
+            return Ok(String::new());
+        }
         Cmd::Serve { agui: Some(addr), .. } => {
             agui::serve_agui(&home, addr, None, |a| eprintln!("AG-UI SSE on http://{a}/runs/<run_id>"))?;
             return Ok(String::new());

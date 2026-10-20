@@ -146,5 +146,6 @@ fn acp_stdio_loop_round_trips_permission() {
         ]
     );
     assert_eq!(lines[3]["result"]["stopReason"], "end_turn");
+    assert_eq!(lines[6]["error"]["code"], -32700);
     assert!(acp_loop(d.path(), &["bogus".into()], "".as_bytes(), &mut vec![]).is_err());
 }
