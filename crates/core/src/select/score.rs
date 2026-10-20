@@ -22,6 +22,8 @@ pub struct Company {
 
 pub struct Config {
     pub weights: Value,
+    /// (skill id, aliases, he has it): his public profile skills plus skill_vocab terms he does not list.
+    pub skills: Vec<(String, Vec<String>, bool)>,
     pub cities: Vec<City>,
     pub companies: BTreeMap<String, Company>,
     pub profile_ids: BTreeSet<String>,
@@ -45,6 +47,7 @@ impl Config {
     ) -> Result<Self, String> {
         let mut c = Config {
             weights: weights.clone(),
+            skills: vec![],
             cities: vec![],
             companies: BTreeMap::new(),
             profile_ids: BTreeSet::new(),
@@ -76,7 +79,24 @@ impl Config {
             if v["visibility"] != "public" {
                 return Err(format!("profile: non-public node {} must not be loaded from the repo", v["id"]));
             }
-            c.profile_ids.insert(v["id"].as_str().unwrap_or_default().into());
+            let id = v["id"].as_str().unwrap_or_default().to_string();
+            if v["type"] == "Skill" {
+                let mut al: Vec<String> = v["aliases"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|a| a.as_str().map(str::to_lowercase))
+                    .collect();
+                al.push(v["label"].as_str().unwrap_or_default().to_lowercase());
+                al.sort();
+                al.dedup();
+                c.skills.push((id.clone(), al, true));
+            }
+            c.profile_ids.insert(id);
+        }
+        for (id, al) in weights["skill_vocab"].as_object().into_iter().flatten() {
+            let al = al.as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_lowercase)).collect();
+            c.skills.push((id.clone(), al, false));
         }
         let fam = weights["title_families"].as_object().ok_or("weights: title_families missing")?;
         for name in FAMILY_ORDER {
@@ -165,14 +185,7 @@ impl Scorer {
         }
         let gates_passed = gates.iter().all(|g| g["pass"] == true);
 
-        let fam_skills: Vec<String> = family
-            .as_ref()
-            .and_then(|f| w["family_skills"][f].as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-            .unwrap_or_default();
-        let role_fit = (!fam_skills.is_empty()).then(|| {
-            fam_skills.iter().filter(|s| self.cfg.profile_ids.contains(*s)).count() as f64 / fam_skills.len() as f64
-        });
+        let (role_fit, skills_basis) = self.role_fit(p, family.as_deref());
         let city_v = city.as_ref().and_then(|c| self.cfg.cities.iter().find(|x| &x.name == c)).and_then(|c| c.total);
         let co = self.cfg.companies.get(&p.firm.to_lowercase());
         let si = co.and_then(|c| w["si_wave"][&c.si_native].as_f64());
@@ -181,7 +194,6 @@ impl Scorer {
             Mode::Eval => Some(1.0),
             Mode::Live => age.map(|a| (1.0 - a as f64 / max_age as f64).clamp(0.0, 1.0)),
         };
-        let skills_basis = format!("title family {family:?} -> profile nodes {fam_skills:?} (public graph)");
         let fresh_basis =
             if mode == Mode::Eval { "assumed fresh at application time".into() } else { format!("1 - age/{max_age}") };
         let rows: [(&str, Option<f64>, String, bool); 6] = [
@@ -219,6 +231,37 @@ impl Scorer {
         t.insert("known_weight".into(), json!(den));
         t.insert("meets_criteria_pct".into(), json!(pct));
         Ok(Value::Object(t))
+    }
+
+    /// With a description that names skills: share of named skills that are in his public profile.
+    /// Otherwise: share of the title family's profile nodes he has.
+    fn role_fit(&self, p: &Posting, family: Option<&str>) -> (Option<f64>, String) {
+        if let Some(d) = p.description.as_deref() {
+            let text = format!(" {} {} ", p.title, d).to_lowercase();
+            let (mut has, mut lacks) = (vec![], vec![]);
+            for (id, aliases, mine) in &self.cfg.skills {
+                if aliases.iter().any(|a| has_word(&text, a)) {
+                    if *mine {
+                        has.push(id.as_str());
+                    } else {
+                        lacks.push(id.as_str());
+                    }
+                }
+            }
+            let n = has.len() + lacks.len();
+            if n > 0 {
+                let basis = format!("description: has {has:?}, lacks {lacks:?} (public graph + skill_vocab)");
+                return (Some(has.len() as f64 / n as f64), basis);
+            }
+        }
+        let w = &self.cfg.weights;
+        let fam: Vec<String> = family
+            .and_then(|f| w["family_skills"][f].as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+            .unwrap_or_default();
+        let v = (!fam.is_empty())
+            .then(|| fam.iter().filter(|s| self.cfg.profile_ids.contains(*s)).count() as f64 / fam.len() as f64);
+        (v, format!("title family {family:?} -> profile nodes {fam:?} (public graph)"))
     }
 
     fn history(&self, p: &Posting, now: &str) -> Result<(bool, String), String> {
@@ -309,4 +352,17 @@ pub fn eval_outcomes(s: &Scorer, outcomes: &Value, now: &str) -> Result<Value, S
         "success_rate_measurable": positives > 0,
         "rows": rows,
     }))
+}
+
+/// `needle` occurs in `hay` with no letter, digit, `+` or `#` touching either side.
+fn has_word(hay: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return false;
+    }
+    let edge = |c: Option<char>| c.is_none_or(|c| !(c.is_alphanumeric() || c == '+' || c == '#'));
+    hay.match_indices(needle).any(|(i, _)| {
+        let before = hay[..i].chars().next_back();
+        let after = hay[i + needle.len()..].chars().next();
+        edge(before) && edge(after)
+    })
 }

@@ -1,0 +1,18 @@
+$ cargo test -p kanithanj-core --test score --test ingest
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+$ cargo mutants --file select/score.rs --file select/ingest.rs
+168 mutants tested in 3m: 4 missed, 158 caught, 6 unviable (97.5%); 2 strip_html survivors then covered by strip_html_keeps_text_and_bare_angle_brackets
+
+$ kanithanj ingest + select on a fresh box pull with descriptions (20 Oct, pull_desc.py, 1,112 rows)
+  elevenlabs-7313a779ad  elevenlabs — Full-Stack Engineer - ElevenMusic  criteria 100.0%  score 0.849
+  elevenlabs-af0e9b8a11  elevenlabs — Full-Stack Engineer (Backend Leaning) - CoreMusic  criteria 100.0%  score 0.849
+  elevenlabs-bb3998df64  elevenlabs — Full-Stack Engineer - Productions  criteria 100.0%  score 0.820
+  elevenlabs-0c9542f69d  elevenlabs — Full-Stack Engineer - Creative Agents  criteria 100.0%  score 0.791
+  elevenlabs-3aa107fe2a  elevenlabs — Full-Stack Engineer (Backend Leaning) - Creative Agents  criteria 100.0%  score 0.791
+  cursor-955539c512  cursor — Forward Deployed Engineer - Japan  criteria 100.0%  score 0.791
+  cohere-75a481b90f  cohere — Forward Deployed Engineer, Agentic Platform (Korea)  criteria 100.0%  score 0.780
+  elevenlabs-34e28247e8  elevenlabs — Full-Stack Engineer (Backend Leaning) - Payments Engineering  criteria 100.0%  score 0.675
+1101 scored, 17 passed gates, 9 meet 100% of criteria
+
+select-eval (past applications, location assumed Stockholm): unchanged, the past postings have no saved description so role fit falls back to the title rule.

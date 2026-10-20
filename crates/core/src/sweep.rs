@@ -24,6 +24,9 @@ pub struct Posting {
     pub remote: Option<bool>,
     /// "yes" | "no" | "unknown"
     pub work_permit: Option<String>,
+    /// Plain posting text when the source gives it (public employer text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -255,6 +258,7 @@ pub fn sweep(docs: &[(Source, Value)], fetched_at: &str, permit: &BTreeMap<Strin
                 country: c,
                 remote: d.remote,
                 work_permit: Some(wp.unwrap_or_else(|| "unknown".into())),
+                description: None,
             });
         }
     }

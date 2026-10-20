@@ -126,6 +126,7 @@ pub fn ingest(pull: &Value, source_rank_csv: &str) -> Result<IngestReport, Strin
             country: None,
             remote: r["remote"].as_bool(),
             work_permit: None,
+            description: r["desc"].as_str().map(strip_html).filter(|d| !d.is_empty()),
         });
     }
     out.failed_boards = boards.iter().filter(|(_, v)| v.as_bool() == Some(false)).map(|(k, _)| k.clone()).collect();
@@ -153,4 +154,22 @@ pub fn ingest(pull: &Value, source_rank_csv: &str) -> Result<IngestReport, Strin
         });
     }
     Ok(out)
+}
+
+/// Drop HTML tags and collapse whitespace (Greenhouse `content` is HTML; Ashby `descriptionPlain` is text).
+pub fn strip_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => {
+                tag = false;
+                out.push(' ');
+            }
+            _ if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }

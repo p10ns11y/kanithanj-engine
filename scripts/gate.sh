@@ -20,9 +20,9 @@ echo "n/a here: surfaces/lab is owned by Kanithanj Desk and runs in its own CI j
 step 6b "loop scoreboard"
 python3 -m unittest discover -s loop
 python3 loop/scoreboard.py --check
-# pull.json is verbatim third-party job titles (public data), so the SI wording rule does not apply to it.
+# pull.json and pull_desc.json are verbatim third-party job titles (public data), so the SI wording rule does not apply to it.
 step 8 hygiene
-bad=$(git ls-files -z | grep -zv -e '^surfaces/' -e '^scripts/gate.sh$' -e '^contract/fixtures/selection/pull.json$' | xargs -0 grep -nIE 'mzapan|/home/[a-z]|/Users/[a-z]|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|\bAI\b' | grep -v '"AI"' || true)
+bad=$(git ls-files -z | grep -zv -e '^surfaces/' -e '^scripts/gate.sh$' -e '^contract/fixtures/selection/pull.json$' -e '^contract/fixtures/selection/pull_desc.json$' | xargs -0 grep -nIE 'mzapan|/home/[a-z]|/Users/[a-z]|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|\bAI\b' | grep -v '"AI"' || true)
 if [ -n "$bad" ]; then echo "$bad"; exit 1; fi
 echo ok
 step 9 "CI on main"

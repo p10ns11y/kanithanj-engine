@@ -39,6 +39,7 @@ fn post(firm: &str, title: &str, loc: &str, remote: Option<bool>, days_old: i64)
         country: None,
         remote,
         work_permit: None,
+        description: None,
     }
 }
 fn factor<'a>(t: &'a Value, name: &str) -> &'a Value {
@@ -230,7 +231,8 @@ fn role_fit_reads_description_skills_he_has_over_all_mentioned() {
     let s = scorer();
     let t = s.score(&with_desc("acme", "Software Engineer", "<p>We use TypeScript, React and Rust.</p>"), NOW).unwrap();
     assert_eq!(factor(&t, "role_fit")["value"], 1.0);
-    let t = s.score(&with_desc("acme", "Software Engineer", "Stack: TypeScript, Go, Kubernetes and React."), NOW).unwrap();
+    let t =
+        s.score(&with_desc("acme", "Software Engineer", "Stack: TypeScript, Go, Kubernetes and React."), NOW).unwrap();
     let f = factor(&t, "role_fit");
     assert_eq!(f["value"], 0.5);
     let basis = f["basis"].as_str().unwrap();
@@ -241,7 +243,9 @@ fn role_fit_reads_description_skills_he_has_over_all_mentioned() {
 
 #[test]
 fn role_fit_falls_back_to_title_when_description_names_no_skill() {
-    let t = scorer().score(&with_desc("acme", "Frontend Engineer", "Great benefits and a good team. Let's go!"), NOW).unwrap();
+    let t = scorer()
+        .score(&with_desc("acme", "Frontend Engineer", "Great benefits and a good team. Let's go!"), NOW)
+        .unwrap();
     let f = factor(&t, "role_fit");
     assert_eq!(f["value"], 1.0);
     assert!(f["basis"].as_str().unwrap().starts_with("title family"), "{f}");
@@ -251,7 +255,9 @@ fn role_fit_falls_back_to_title_when_description_names_no_skill() {
 fn skill_match_is_whole_word_and_handles_symbols() {
     let s = scorer();
     // "reactive" is not React, "good" is not Go; C++ is matched with its symbols.
-    let t = s.score(&with_desc("acme", "Software Engineer", "Reactive systems in C++ and TypeScript, good vibes."), NOW).unwrap();
+    let t = s
+        .score(&with_desc("acme", "Software Engineer", "Reactive systems in C++ and TypeScript, good vibes."), NOW)
+        .unwrap();
     let f = factor(&t, "role_fit");
     assert_eq!(f["value"], 0.5, "{f}");
     let b = f["basis"].as_str().unwrap();

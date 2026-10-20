@@ -69,8 +69,12 @@
  },
  "skill_vocab": {
   "vocab:go": [
-   "go",
-   "golang"
+   "golang",
+   "go,",
+   "go/",
+   "(go)",
+   "go and",
+   "in go"
   ],
   "vocab:java": [
    "java"

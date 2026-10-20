@@ -103,3 +103,10 @@ fn ingest_keeps_description_text_without_html() {
     let plain = ingest(&pull(), &rank()).unwrap();
     assert!(plain.postings.iter().all(|x| x.description.is_none()));
 }
+
+#[test]
+fn strip_html_keeps_text_and_bare_angle_brackets() {
+    use kanithanj_core::select::ingest::strip_html;
+    assert_eq!(strip_html("<p>Rust</p><b>and</b>  Go"), "Rust and Go");
+    assert_eq!(strip_html("a > b"), "a > b");
+}
