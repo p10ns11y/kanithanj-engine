@@ -272,8 +272,9 @@ fn no_description_keeps_title_rule() {
 
 #[test]
 fn unknown_country_is_not_home_and_fails_work_rights() {
-    // Real public posting shape (cursor, 20 Oct): title "Forward Deployed Engineer - Japan", location "Japan", remote true.
-    let t = scorer().score(&post("cursor", "Forward Deployed Engineer - Japan", "Japan", Some(true), 1), NOW).unwrap();
+    // Real posting shape (cursor, 20 Oct: "Japan", remote true) but with a place in no table. Japan itself is now
+    // in the country table (see country_table_maps_named_countries_and_their_rights).
+    let t = scorer().score(&post("cursor", "Forward Deployed Engineer - Narnia", "Narnia", Some(true), 1), NOW).unwrap();
     assert_eq!(t["region"], Value::Null);
     assert_eq!(t["city"], Value::Null);
     assert_eq!(t["location_status"], "unknown");
@@ -293,7 +294,7 @@ fn remote_words_only_map_to_home_region() {
     }
     let t = s.score(&post("acme", "Software Engineer", "Stockholm", None, 1), NOW).unwrap();
     assert_eq!(t["location_status"], "known");
-    let t = s.score(&post("acme", "Software Engineer", "Korea", Some(true), 1), NOW).unwrap();
+    let t = s.score(&post("acme", "Software Engineer", "Narnia", Some(true), 1), NOW).unwrap();
     assert_eq!(t["location_status"], "unknown");
 }
 

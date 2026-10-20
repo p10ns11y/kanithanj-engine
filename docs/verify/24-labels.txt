@@ -1,0 +1,15 @@
+$ cargo test -p kanithanj-core --test score
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+$ cargo mutants --file crates/core/src/select/score.rs
+166 mutants tested in 3m: 5 missed, 156 caught, 5 unviable (96.9%)
+
+$ kanithanj select on the 20 Oct box pull with the box country table
+  elevenlabs-7313a779ad  elevenlabs — Full-Stack Engineer - ElevenMusic  criteria 100.0% (0 unknown)  score 0.849
+  elevenlabs-af0e9b8a11  elevenlabs — Full-Stack Engineer (Backend Leaning) - CoreMusic  criteria 100.0% (0 unknown)  score 0.849
+  elevenlabs-34e28247e8  elevenlabs — Full-Stack Engineer (Backend Leaning) - Payments Engineering  criteria 100.0% (0 unknown)  score 0.825
+  elevenlabs-60beb6e092  elevenlabs — Full-Stack Engineer (Backend Leaning) - Platform Engineering  criteria 100.0% (0 unknown)  score 0.825
+  elevenlabs-bb3998df64  elevenlabs — Full-Stack Engineer - Productions  criteria 100.0% (0 unknown)  score 0.820
+  elevenlabs-0c9542f69d  elevenlabs — Full-Stack Engineer - Creative Agents  criteria 100.0% (0 unknown)  score 0.791
+1101 scored, 15 passed gates, 8 meet 100% of criteria
+location_status: known 983, unknown 103, remote 15 (c23: unknown 156). region source: city table 614, region keywords 303, country table 66, remote rule 15, none 103.
+criteria complete (no unknown factor) among gate passers: 9 of 15

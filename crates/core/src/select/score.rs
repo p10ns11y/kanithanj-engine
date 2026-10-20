@@ -15,6 +15,8 @@ pub struct City {
 }
 
 pub struct Company {
+    /// "estimated" (hand estimate) or "sourced" (checked against a cited source).
+    pub provenance: String,
     pub si_native: String,
     pub flow: Option<f64>,
     pub spacex_path: String,
@@ -68,6 +70,7 @@ impl Config {
         for r in parse_csv(companies)? {
             c.company_basis = r["basis"].clone();
             let co = Company {
+                provenance: r.get("provenance").cloned().unwrap_or_else(|| "estimated".into()),
                 si_native: r["si_native"].clone(),
                 flow: r["flow_est_0_5"].parse::<f64>().ok().map(|x| x / 5.0),
                 spacex_path: r["spacex_path"].clone(),
@@ -129,12 +132,17 @@ impl Scorer {
 
     /// Named city first, then a named country or area, then remote. Remote maps to the home region only
     /// when the location holds nothing but remote words; any other unmatched place is "unknown" (no default).
-    fn place(&self, p: &Posting) -> (Option<String>, Option<String>, &'static str) {
+    fn place(&self, p: &Posting) -> (Option<String>, Option<String>, &'static str, &'static str) {
         let loc = p.location.as_deref().unwrap_or_default().to_lowercase();
         let pv = &self.cfg.private;
         for c in &self.cfg.cities {
             if c.matches.iter().any(|m| !m.is_empty() && loc.contains(m.as_str())) {
-                return (Some(c.region.clone()), Some(c.name.clone()), "known");
+                return (Some(c.region.clone()), Some(c.name.clone()), "known", "city table");
+            }
+        }
+        for (name, c) in pv["countries"].as_object().into_iter().flatten() {
+            if has_word(&format!(" {loc} "), name) {
+                return (c["region"].as_str().map(String::from), None, "known", "country table");
             }
         }
         let us = Regex::new(r"united states|\busa?\b|, [a-z]{2}$").expect("static regex");
@@ -148,7 +156,7 @@ impl Scorer {
             None
         };
         if let Some(r) = region {
-            return (Some(r.into()), None, "known");
+            return (Some(r.into()), None, "known", "region keywords");
         }
         const REMOTE_WORDS: [&str; 5] = ["remote", "anywhere", "worldwide", "global", "hybrid"];
         let words: Vec<&str> = loc.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
@@ -156,9 +164,9 @@ impl Scorer {
         let says_remote = p.remote == Some(true) || words.contains(&"remote");
         if says_remote && only_remote {
             let home = pv["home_city"].as_str().map(String::from);
-            return (pv["remote_region"].as_str().map(String::from), home, "remote");
+            return (pv["remote_region"].as_str().map(String::from), home, "remote", "remote rule (home region)");
         }
-        (None, None, "unknown")
+        (None, None, "unknown", "none")
     }
 
     pub fn score(&self, p: &Posting, now: &str) -> Result<Value, String> {
@@ -172,9 +180,18 @@ impl Scorer {
             Some(t) => Some((parse_ts(now)? - parse_ts(t)?).num_days()),
             None => None,
         };
-        let (region, city, loc_status) = self.place(p);
+        let (region, city, loc_status, region_src) = self.place(p);
+        let loc_lc = p.location.as_deref().unwrap_or_default().to_lowercase();
+        let country_rights = self.cfg.private["countries"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .find(|(n, _)| has_word(&format!(" {loc_lc} "), n))
+            .and_then(|(_, c)| c["work_rights"].as_str());
         let family = self.cfg.families.iter().find(|(_, r)| r.is_match(&p.title)).map(|(n, _)| n.clone());
-        let rights = region.as_ref().and_then(|r| self.cfg.private["work_rights"][r].as_str()).unwrap_or("unknown");
+        let rights = country_rights
+            .or_else(|| region.as_ref().and_then(|r| self.cfg.private["work_rights"][r].as_str()))
+            .unwrap_or("unknown");
         let mut gates = vec![];
         let mut gate =
             |name: &str, pass: bool, detail: String| gates.push(json!({"name": name, "pass": pass, "detail": detail}));
@@ -195,7 +212,7 @@ impl Scorer {
         }
         let gates_passed = gates.iter().all(|g| g["pass"] == true);
 
-        let (role_fit, skills_basis) = self.role_fit(p, family.as_deref());
+        let (role_fit, skills_basis, skills) = self.role_fit(p, family.as_deref());
         let city_v = city.as_ref().and_then(|c| self.cfg.cities.iter().find(|x| &x.name == c)).and_then(|c| c.total);
         let co = self.cfg.companies.get(&p.firm.to_lowercase());
         let si = co.and_then(|c| w["si_wave"][&c.si_native].as_f64());
@@ -206,17 +223,29 @@ impl Scorer {
         };
         let fresh_basis =
             if mode == Mode::Eval { "assumed fresh at application time".into() } else { format!("1 - age/{max_age}") };
-        let rows: [(&str, Option<f64>, String, bool); 6] = [
-            ("role_fit", role_fit, skills_basis, false),
-            ("city", city_v, format!("{city:?}: {}", self.cfg.city_basis), true),
-            ("flow", co.and_then(|c| c.flow), self.cfg.company_basis.clone(), true),
-            ("si_wave", si, self.cfg.company_basis.clone(), true),
-            ("spacex_path", sx, self.cfg.company_basis.clone(), true),
-            ("freshness", fresh, fresh_basis, false),
+        let co_prov = co.map_or("unknown", |c| c.provenance.as_str()).to_string();
+        let prov = |v: Option<f64>, known: &str| if v.is_some() { known.to_string() } else { "unknown".into() };
+        let rows: [(&str, Option<f64>, String, bool, String); 6] = [
+            ("role_fit", role_fit, skills_basis, false, prov(role_fit, "inferred")),
+            ("city", city_v, format!("{city:?}: {}", self.cfg.city_basis), true, prov(city_v, "sourced")),
+            (
+                "flow",
+                co.and_then(|c| c.flow),
+                self.cfg.company_basis.clone(),
+                true,
+                prov(co.and_then(|c| c.flow), &co_prov),
+            ),
+            ("si_wave", si, self.cfg.company_basis.clone(), true, prov(si, &co_prov)),
+            ("spacex_path", sx, self.cfg.company_basis.clone(), true, prov(sx, &co_prov)),
+            ("freshness", fresh, fresh_basis, false, prov(fresh, "sourced")),
         ];
         let (mut num, mut den, mut met_n) = (0.0, 0.0, 0);
         let mut factors = vec![];
-        for (name, v, basis, est) in rows {
+        let mut unknown = vec![];
+        for (name, v, basis, est, provenance) in rows {
+            if v.is_none() {
+                unknown.push(name);
+            }
             let weight = w["factor_weights"][name].as_f64().unwrap_or(0.0);
             let th = w["thresholds"][name].as_f64().unwrap_or(1.0);
             let met = v.is_some_and(|x| x >= th);
@@ -225,9 +254,32 @@ impl Scorer {
                 den += weight;
             }
             met_n += usize::from(met);
-            factors.push(json!({"name": name, "value": v, "weight": weight, "threshold": th, "met": met, "basis": basis, "estimate": est}));
+            let mut f = json!({"name": name, "value": v, "weight": weight, "threshold": th, "met": met, "basis": basis, "estimate": est, "provenance": provenance});
+            if name == "role_fit" {
+                f["skills"] = skills.clone();
+            }
+            factors.push(f);
         }
         let pct = if gates_passed { met_n as f64 * 100.0 / FACTORS.len() as f64 } else { 0.0 };
+        let known_n = FACTORS.len() - unknown.len();
+        let known_pct = if gates_passed && known_n > 0 {
+            Some(met_n as f64 * 100.0 / known_n as f64)
+        } else if gates_passed {
+            None
+        } else {
+            Some(0.0)
+        };
+        let lbl =
+            |v: Value, source: &str, confidence: &str| json!({"value": v, "source": source, "confidence": confidence});
+        let fields = json!({
+            "location": lbl(json!(p.location), "posting", if p.location.as_deref().is_some_and(|l| !l.is_empty()) { "stated" } else { "missing" }),
+            "remote": lbl(json!(p.remote), "posting", if p.remote.is_some() { "stated" } else { "missing" }),
+            "region": lbl(json!(region), region_src, if region.is_some() { "inferred" } else { "missing" }),
+            "work_rights": lbl(json!(rights), "private box file", if rights == "unknown" { "missing" } else { "stated" }),
+            "published_at": lbl(json!(p.published_at), "board publishedAt (day precision)", if p.published_at.is_some() { "stated" } else { "missing" }),
+            "description": lbl(json!(p.description.as_ref().map(|d| d.len())), "posting (length shown)", if p.description.is_some() { "stated" } else { "missing" }),
+            "company_factors": lbl(json!(co.is_some()), "companies.csv", co.map_or("missing", |_| "estimated")),
+        });
         let mut t = Map::new();
         t.insert("posting_id".into(), json!(p.posting_id));
         t.insert("firm".into(), json!(p.firm));
@@ -241,28 +293,44 @@ impl Scorer {
         t.insert("score".into(), json!(if den > 0.0 { Some(num / den) } else { None }));
         t.insert("known_weight".into(), json!(den));
         t.insert("meets_criteria_pct".into(), json!(pct));
+        t.insert("meets_known_criteria_pct".into(), json!(known_pct));
+        t.insert("unknown_factors".into(), json!(unknown));
+        t.insert("criteria_complete".into(), json!(unknown.is_empty()));
+        t.insert("fields".into(), fields);
         Ok(Value::Object(t))
     }
 
-    /// With a description that names skills: share of named skills that are in his public profile.
+    /// With a description that names skills: share of required skills (text before a nice-to-have marker)
+    /// that are in his public profile. Nice-to-have skills are listed but do not lower the value.
     /// Otherwise: share of the title family's profile nodes he has.
-    fn role_fit(&self, p: &Posting, family: Option<&str>) -> (Option<f64>, String) {
+    fn role_fit(&self, p: &Posting, family: Option<&str>) -> (Option<f64>, String, Value) {
+        let empty = json!({"required": {"has": [], "lacks": []}, "nice": {"has": [], "lacks": []}});
         if let Some(d) = p.description.as_deref() {
             let text = format!(" {} {} ", p.title, d).to_lowercase();
-            let (mut has, mut lacks) = (vec![], vec![]);
-            for (id, aliases, mine) in &self.cfg.skills {
-                if aliases.iter().any(|a| has_word(&text, a)) {
-                    if *mine {
-                        has.push(id.as_str());
-                    } else {
-                        lacks.push(id.as_str());
+            let marker = Regex::new(r"nice[- ]to[- ]have|bonus points|\bbonus\b|preferred qualifications|would be a plus|is a plus|\bplus if\b").expect("static regex");
+            let cut = marker.find(&text).map_or(text.len(), |m| m.start());
+            let (req, nice) = (format!("{} ", &text[..cut]), format!(" {}", &text[cut..]));
+            let split = |part: &str, other: Option<&str>| {
+                let (mut has, mut lacks) = (vec![], vec![]);
+                for (id, aliases, mine) in &self.cfg.skills {
+                    let hit = |t: &str| aliases.iter().any(|a| has_word(t, a));
+                    if hit(part) && !other.is_some_and(hit) {
+                        if *mine {
+                            has.push(id.clone())
+                        } else {
+                            lacks.push(id.clone())
+                        }
                     }
                 }
-            }
-            let n = has.len() + lacks.len();
-            if n > 0 {
-                let basis = format!("description: has {has:?}, lacks {lacks:?} (public graph + skill_vocab)");
-                return (Some(has.len() as f64 / n as f64), basis);
+                (has, lacks)
+            };
+            let (rh, rl) = split(&req, None);
+            let (nh, nl) = split(&nice, Some(&req));
+            if !(rh.is_empty() && rl.is_empty()) {
+                let v = rh.len() as f64 / (rh.len() + rl.len()) as f64;
+                let basis = format!("description: required has {rh:?}, lacks {rl:?}; nice has {nh:?}, lacks {nl:?} (public graph + skill_vocab)");
+                let sk = json!({"required": {"has": rh, "lacks": rl}, "nice": {"has": nh, "lacks": nl}});
+                return (Some(v), basis, sk);
             }
         }
         let w = &self.cfg.weights;
@@ -272,7 +340,7 @@ impl Scorer {
             .unwrap_or_default();
         let v = (!fam.is_empty())
             .then(|| fam.iter().filter(|s| self.cfg.profile_ids.contains(*s)).count() as f64 / fam.len() as f64);
-        (v, format!("title family {family:?} -> profile nodes {fam:?} (public graph)"))
+        (v, format!("title family {family:?} -> profile nodes {fam:?} (public graph)"), empty)
     }
 
     fn history(&self, p: &Posting, now: &str) -> Result<(bool, String), String> {

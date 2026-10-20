@@ -326,11 +326,12 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize) -> Result<(),
     for t in &shown {
         let _ = writeln!(
             c.out,
-            "  {}  {} — {}  criteria {}%  score {:.3}",
+            "  {}  {} — {}  criteria {}% ({} unknown)  score {:.3}",
             t["posting_id"].as_str().unwrap_or_default(),
             t["firm"].as_str().unwrap_or_default(),
             t["title"].as_str().unwrap_or_default(),
             t["meets_criteria_pct"],
+            t["unknown_factors"].as_array().map_or(0, Vec::len),
             t["score"].as_f64().unwrap_or(0.0)
         );
     }
