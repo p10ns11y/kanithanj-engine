@@ -1,0 +1,312 @@
+//! Score lane (det): hard gates, then weighted factors, then a meets-criteria %, with a per-factor trace.
+//! Factor weights and thresholds come from weights.json; values flagged `estimate` come from hand estimates.
+use super::ingest::parse_csv;
+use crate::sweep::{title_family, Posting};
+use crate::time::parse_ts;
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub struct City {
+    pub name: String,
+    pub region: String,
+    pub matches: Vec<String>,
+    pub total: Option<f64>,
+}
+
+pub struct Company {
+    pub si_native: String,
+    pub flow: Option<f64>,
+    pub spacex_path: String,
+}
+
+pub struct Config {
+    pub weights: Value,
+    pub cities: Vec<City>,
+    pub companies: BTreeMap<String, Company>,
+    pub profile_ids: BTreeSet<String>,
+    pub families: Vec<(String, Regex)>,
+    pub private: Value,
+    pub company_basis: String,
+    pub city_basis: String,
+}
+
+const FACTORS: [&str; 6] = ["role_fit", "city", "flow", "si_wave", "spacex_path", "freshness"];
+const FAMILY_ORDER: [&str; 5] = ["fullstack", "frontend", "product", "agentic", "general"];
+
+impl Config {
+    /// `private` = runtime box file (work rights, home city, history). Never committed except a synthetic fixture.
+    pub fn load(
+        weights: &Value,
+        cities: &str,
+        companies: &str,
+        profile: &str,
+        private: &Value,
+    ) -> Result<Self, String> {
+        let mut c = Config {
+            weights: weights.clone(),
+            cities: vec![],
+            companies: BTreeMap::new(),
+            profile_ids: BTreeSet::new(),
+            families: vec![],
+            private: private.clone(),
+            company_basis: String::new(),
+            city_basis: String::new(),
+        };
+        for r in parse_csv(cities)? {
+            c.city_basis = r["basis"].clone();
+            c.cities.push(City {
+                name: r["city"].clone(),
+                region: r["region"].clone(),
+                matches: r["match"].split('|').map(str::to_string).collect(),
+                total: r["weighted_total_0_100"].parse::<f64>().ok().map(|x| x / 100.0),
+            });
+        }
+        for r in parse_csv(companies)? {
+            c.company_basis = r["basis"].clone();
+            let co = Company {
+                si_native: r["si_native"].clone(),
+                flow: r["flow_est_0_5"].parse::<f64>().ok().map(|x| x / 5.0),
+                spacex_path: r["spacex_path"].clone(),
+            };
+            c.companies.insert(r["co"].to_lowercase(), co);
+        }
+        for l in profile.lines().filter(|l| !l.trim().is_empty()) {
+            let v: Value = serde_json::from_str(l).map_err(|e| format!("profile: {e}"))?;
+            if v["visibility"] != "public" {
+                return Err(format!("profile: non-public node {} must not be loaded from the repo", v["id"]));
+            }
+            c.profile_ids.insert(v["id"].as_str().unwrap_or_default().into());
+        }
+        let fam = weights["title_families"].as_object().ok_or("weights: title_families missing")?;
+        for name in FAMILY_ORDER {
+            let pat = fam.get(name).and_then(Value::as_str).ok_or(format!("weights: family {name} missing"))?;
+            c.families.push((name.into(), Regex::new(&format!("(?i){pat}")).map_err(|e| e.to_string())?));
+        }
+        for f in FACTORS {
+            weights["factor_weights"][f].as_f64().ok_or(format!("weights: factor_weights.{f} missing"))?;
+            weights["thresholds"][f].as_f64().ok_or(format!("weights: thresholds.{f} missing"))?;
+        }
+        Ok(c)
+    }
+}
+
+pub struct Scorer {
+    cfg: Config,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Live,
+    /// Historical application: posting age and its own history row are not applicable.
+    Eval,
+}
+
+impl Scorer {
+    pub fn new(cfg: Config) -> Self {
+        Scorer { cfg }
+    }
+
+    /// Named city first, then a named country or area, then remote (taken as the remote region). A role
+    /// that names a country is located there even when it is marked remote.
+    fn place(&self, p: &Posting) -> (Option<String>, Option<String>) {
+        let loc = p.location.as_deref().unwrap_or_default().to_lowercase();
+        let pv = &self.cfg.private;
+        for c in &self.cfg.cities {
+            if c.matches.iter().any(|m| !m.is_empty() && loc.contains(m.as_str())) {
+                return (Some(c.region.clone()), Some(c.name.clone()));
+            }
+        }
+        let us = Regex::new(r"united states|\busa?\b|, [a-z]{2}$").expect("static regex");
+        let region = if loc.contains("united kingdom") || loc.contains("england") {
+            Some("UK")
+        } else if us.is_match(&loc) {
+            Some("US")
+        } else if loc.contains("europe") || loc.contains("emea") {
+            Some("EU")
+        } else {
+            None
+        };
+        if let Some(r) = region {
+            return (Some(r.into()), None);
+        }
+        if p.remote == Some(true) || loc.contains("remote") {
+            return (pv["remote_region"].as_str().map(String::from), pv["home_city"].as_str().map(String::from));
+        }
+        (None, None)
+    }
+
+    pub fn score(&self, p: &Posting, now: &str) -> Result<Value, String> {
+        self.score_mode(p, now, Mode::Live)
+    }
+
+    fn score_mode(&self, p: &Posting, now: &str, mode: Mode) -> Result<Value, String> {
+        let w = &self.cfg.weights;
+        let max_age = w["max_age_days"].as_i64().unwrap_or(21);
+        let age = match &p.published_at {
+            Some(t) => Some((parse_ts(now)? - parse_ts(t)?).num_days()),
+            None => None,
+        };
+        let (region, city) = self.place(p);
+        let family = self.cfg.families.iter().find(|(_, r)| r.is_match(&p.title)).map(|(n, _)| n.clone());
+        let rights = region.as_ref().and_then(|r| self.cfg.private["work_rights"][r].as_str()).unwrap_or("unknown");
+        let mut gates = vec![];
+        let mut gate =
+            |name: &str, pass: bool, detail: String| gates.push(json!({"name": name, "pass": pass, "detail": detail}));
+        if mode == Mode::Live {
+            gate("open", p.open, "listed on a reachable board at last pull".into());
+            gate("fresh", age.is_some_and(|a| a <= max_age), format!("age {age:?} days, max {max_age}"));
+        }
+        gate("title_family", family.is_some(), format!("family {family:?}"));
+        gate("work_rights", rights == "yes", format!("region {region:?}: {rights}"));
+        if mode == Mode::Live {
+            let (pass, detail) = self.history(p, now)?;
+            gate("history", pass, detail);
+        }
+        let gates_passed = gates.iter().all(|g| g["pass"] == true);
+
+        let fam_skills: Vec<String> = family
+            .as_ref()
+            .and_then(|f| w["family_skills"][f].as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+            .unwrap_or_default();
+        let role_fit = (!fam_skills.is_empty()).then(|| {
+            fam_skills.iter().filter(|s| self.cfg.profile_ids.contains(*s)).count() as f64 / fam_skills.len() as f64
+        });
+        let city_v = city.as_ref().and_then(|c| self.cfg.cities.iter().find(|x| &x.name == c)).and_then(|c| c.total);
+        let co = self.cfg.companies.get(&p.firm.to_lowercase());
+        let si = co.and_then(|c| w["si_wave"][&c.si_native].as_f64());
+        let sx = co.and_then(|c| w["spacex_path"][&c.spacex_path].as_f64());
+        let fresh = match mode {
+            Mode::Eval => Some(1.0),
+            Mode::Live => age.map(|a| (1.0 - a as f64 / max_age as f64).clamp(0.0, 1.0)),
+        };
+        let skills_basis = format!("title family {family:?} -> profile nodes {fam_skills:?} (public graph)");
+        let fresh_basis =
+            if mode == Mode::Eval { "assumed fresh at application time".into() } else { format!("1 - age/{max_age}") };
+        let rows: [(&str, Option<f64>, String, bool); 6] = [
+            ("role_fit", role_fit, skills_basis, false),
+            ("city", city_v, format!("{city:?}: {}", self.cfg.city_basis), true),
+            ("flow", co.and_then(|c| c.flow), self.cfg.company_basis.clone(), true),
+            ("si_wave", si, self.cfg.company_basis.clone(), true),
+            ("spacex_path", sx, self.cfg.company_basis.clone(), true),
+            ("freshness", fresh, fresh_basis, false),
+        ];
+        let (mut num, mut den, mut met_n) = (0.0, 0.0, 0);
+        let mut factors = vec![];
+        for (name, v, basis, est) in rows {
+            let weight = w["factor_weights"][name].as_f64().unwrap_or(0.0);
+            let th = w["thresholds"][name].as_f64().unwrap_or(1.0);
+            let met = v.is_some_and(|x| x >= th);
+            if let Some(x) = v {
+                num += weight * x;
+                den += weight;
+            }
+            met_n += usize::from(met);
+            factors.push(json!({"name": name, "value": v, "weight": weight, "threshold": th, "met": met, "basis": basis, "estimate": est}));
+        }
+        let pct = if gates_passed { met_n as f64 * 100.0 / FACTORS.len() as f64 } else { 0.0 };
+        let mut t = Map::new();
+        t.insert("posting_id".into(), json!(p.posting_id));
+        t.insert("firm".into(), json!(p.firm));
+        t.insert("title".into(), json!(p.title));
+        t.insert("region".into(), json!(region));
+        t.insert("city".into(), json!(city));
+        t.insert("gates".into(), json!(gates));
+        t.insert("gates_passed".into(), json!(gates_passed));
+        t.insert("factors".into(), json!(factors));
+        t.insert("score".into(), json!(if den > 0.0 { Some(num / den) } else { None }));
+        t.insert("known_weight".into(), json!(den));
+        t.insert("meets_criteria_pct".into(), json!(pct));
+        Ok(Value::Object(t))
+    }
+
+    fn history(&self, p: &Posting, now: &str) -> Result<(bool, String), String> {
+        let window = self.cfg.private["reject_window_days"].as_i64().unwrap_or(90);
+        let (firm, fam) = (p.firm.to_lowercase(), title_family(&p.title));
+        for h in self.cfg.private["history"].as_array().into_iter().flatten() {
+            let same = h["company"].as_str().unwrap_or_default().to_lowercase() == firm
+                && title_family(h["role"].as_str().unwrap_or_default()) == fam;
+            if !same {
+                continue;
+            }
+            let outcome = h["outcome"].as_str().unwrap_or("unknown");
+            if outcome == "rejected" {
+                let at = h["at"].as_str().map(|d| format!("{d}T00:00:00+00:00")).unwrap_or_default();
+                if (parse_ts(now)? - parse_ts(&at)?).num_days() <= window {
+                    return Ok((false, format!("same firm and role family rejected within {window}d")));
+                }
+            } else {
+                return Ok((false, format!("already applied ({outcome})")));
+            }
+        }
+        Ok((true, "no matching history".into()))
+    }
+
+    /// Passing postings first, then criteria %, then score, then id.
+    pub fn rank(&self, posts: &[Posting], now: &str) -> Result<Vec<Value>, String> {
+        let mut v: Vec<Value> = posts.iter().map(|p| self.score(p, now)).collect::<Result<_, _>>()?;
+        let f = |t: &Value, k: &str| t[k].as_f64().unwrap_or(0.0);
+        v.sort_by(|a, b| {
+            (a["gates_passed"] != true)
+                .cmp(&(b["gates_passed"] != true))
+                .then(f(b, "meets_criteria_pct").total_cmp(&f(a, "meets_criteria_pct")))
+                .then(f(b, "score").total_cmp(&f(a, "score")))
+                .then(a["posting_id"].as_str().cmp(&b["posting_id"].as_str()))
+        });
+        Ok(v)
+    }
+}
+
+/// Score past applications (company, role, location, remote, outcome) as the pipeline would have, and compare with outcomes.
+/// positives = interview or offer. Without positives, a success rate cannot be measured; only rejections can be checked.
+pub fn eval_outcomes(s: &Scorer, outcomes: &Value, now: &str) -> Result<Value, String> {
+    let mut rows = vec![];
+    let (mut decided, mut positives, mut rejected, mut flagged, mut pos_passed) = (0, 0, 0, 0, 0);
+    let (mut full_decided, mut full_pos) = (0, 0);
+    for o in outcomes.as_array().ok_or("outcomes: array expected")? {
+        let g = |k: &str| o[k].as_str().unwrap_or_default().to_string();
+        let p = Posting {
+            firm: g("company"),
+            title: g("role"),
+            location: o["location"].as_str().map(String::from),
+            remote: o["remote"].as_bool(),
+            ..Posting::default()
+        };
+        let t = s.score_mode(&p, now, Mode::Eval)?;
+        let full = t["meets_criteria_pct"].as_f64() == Some(100.0);
+        let outcome = g("outcome");
+        if full && matches!(outcome.as_str(), "rejected" | "interview" | "offer") {
+            full_decided += 1;
+            full_pos += usize::from(outcome != "rejected");
+        }
+        match outcome.as_str() {
+            "rejected" => {
+                decided += 1;
+                rejected += 1;
+                flagged += usize::from(!full);
+            }
+            "interview" | "offer" => {
+                decided += 1;
+                positives += 1;
+                pos_passed += usize::from(full);
+            }
+            _ => {}
+        }
+        rows.push(json!({"company": p.firm, "role": p.title, "outcome": outcome, "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "gates_passed": t["gates_passed"], "gates": t["gates"], "factors": t["factors"]}));
+    }
+    let rate = |a: usize, b: usize| if b == 0 { Value::Null } else { json!(a as f64 / b as f64) };
+    Ok(json!({
+        "n": rows.len(),
+        "decided": decided,
+        "positives": positives,
+        "rejected": rejected,
+        "rejected_flagged_by_pipeline": flagged,
+        "rejected_flag_rate": rate(flagged, rejected),
+        "positives_meeting_100pct": rate(pos_passed, positives),
+        "full_criteria_decided": full_decided,
+        "precision_at_100pct": rate(full_pos, full_decided),
+        "success_rate_measurable": positives > 0,
+        "rows": rows,
+    }))
+}

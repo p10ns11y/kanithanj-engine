@@ -120,3 +120,62 @@ fn ingest_then_today_on_the_public_pull() {
     .unwrap();
     assert!(t.contains("hidden by rules"), "{t}");
 }
+
+#[test]
+fn ingest_select_and_eval_on_public_fixtures() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path().to_str().unwrap();
+    let sel = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/selection");
+    let s = |n: &str| sel.join(n).to_str().unwrap().to_string();
+    let now = "2026-10-20T00:00:00+00:00";
+    let (pull, rank, private) = (s("pull.json"), s("source_rank.csv"), s("private.synthetic.json"));
+    let cfg = sel.to_str().unwrap();
+    run(&["kanithanj", "--home", h, "--now", now, "ingest", "--run", "run-s", "--pull", &pull, "--source-rank", &rank])
+        .unwrap();
+    let out = run(&[
+        "kanithanj",
+        "--home",
+        h,
+        "--now",
+        now,
+        "select",
+        "--run",
+        "run-s",
+        "--config",
+        cfg,
+        "--private",
+        &private,
+    ])
+    .unwrap();
+    assert!(out.contains("35 scored"), "{out}");
+    let evs = read_run(&d.path().join("runs/run-s.jsonl")).unwrap();
+    let last = evs.last().unwrap();
+    assert_eq!(validate_event(last), Ok(()));
+    assert_eq!(last["status"], "needs_user", "{last}");
+    let traces: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(d.path().join("store/run-s/traces.json")).unwrap()).unwrap();
+    assert_eq!(traces.as_array().unwrap().len(), 35);
+    assert_eq!(traces[0]["factors"].as_array().unwrap().len(), 6);
+    let oc = d.path().join("outcomes.json");
+    std::fs::write(
+        &oc,
+        r#"[{"company":"acme","role":"Product Engineer","location":"Stockholm","outcome":"rejected"}]"#,
+    )
+    .unwrap();
+    let e = run(&[
+        "kanithanj",
+        "--now",
+        now,
+        "select-eval",
+        "--config",
+        cfg,
+        "--private",
+        &private,
+        "--outcomes",
+        oc.to_str().unwrap(),
+    ])
+    .unwrap();
+    let e: serde_json::Value = serde_json::from_str(&e).unwrap();
+    assert_eq!(e["rejected"], 1);
+    assert_eq!(e["success_rate_measurable"], false);
+}

@@ -16,6 +16,7 @@ Every feature runs the working graph (`WORKING-GRAPH.md`): START → SPEC → BU
 | 8 | today: det ranker over the 17 Oct fixture (4 of 5 reproduced; full G needs S2) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
 | 9 | CLI loop: why, prepare, apply (URL only), submitted, followups | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
 | 10 | ingest: public pull -> postings, dedupe, open check, source reliability (measured) + yield (estimate) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
+| 11 | select: gates, weighted factors, criteria %, per-factor trace, outcome eval (docs/SELECTION.md) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
 
 TRACK (Linear comments) is done by Fleet Desk from the reported SHAs; this repo does not edit Linear.
 

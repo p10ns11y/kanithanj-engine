@@ -7,6 +7,7 @@ use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::select::ingest::ingest;
+use kanithanj_core::select::score::{eval_outcomes, Config, Scorer};
 use kanithanj_core::session::Session;
 use kanithanj_core::sweep::{sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
@@ -45,6 +46,26 @@ enum Cmd {
         pull: PathBuf,
         #[arg(long)]
         source_rank: PathBuf,
+    },
+    /// Gate, score and explain the ingested postings. --private is a box path (work rights, history); config is public.
+    Select {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        private: PathBuf,
+        #[arg(long, default_value_t = 5)]
+        top: usize,
+    },
+    /// Score past applications as the pipeline would have and compare with their outcomes. Prints JSON.
+    SelectEval {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        private: PathBuf,
+        #[arg(long)]
+        outcomes: PathBuf,
     },
     Today {
         #[arg(long)]
@@ -261,6 +282,59 @@ fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: &Path) -> Result<(), String> {
         r.duplicates.len(),
         r.failed_boards.join(", ")
     );
+    Ok(())
+}
+
+fn load_scorer(dir: &Path, private: &Path) -> Result<Scorer, String> {
+    let rd = |n: &str| std::fs::read_to_string(dir.join(n)).map_err(|e| format!("{}: {e}", dir.join(n).display()));
+    let cfg = Config::load(
+        &read_json(&dir.join("weights.json"))?,
+        &rd("cities.csv")?,
+        &rd("companies.csv")?,
+        &rd("profile.public.jsonl")?,
+        &read_json(private)?,
+    )?;
+    Ok(Scorer::new(cfg))
+}
+
+fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize) -> Result<(), String> {
+    let sc = load_scorer(dir, private)?;
+    let posts: Vec<Posting> =
+        serde_json::from_value(c.load("postings.json")?.unwrap_or(json!([]))).map_err(|e| e.to_string())?;
+    c.emit(c.ev("pick", "running").model("det:select@1").data(json!({"candidates_in": posts.len()})))?;
+    let traces = sc.rank(&posts, &c.now)?;
+    c.save("traces.json", &json!(traces))?;
+    let pass: Vec<&Value> = traces.iter().filter(|t| t["gates_passed"] == true).collect();
+    let full = pass.iter().filter(|t| t["meets_criteria_pct"].as_f64() == Some(100.0)).count();
+    let shown: Vec<&Value> = pass.iter().take(top).copied().collect();
+    let keep: Vec<Posting> =
+        shown.iter().filter_map(|t| posts.iter().find(|p| p.posting_id == t["posting_id"]).cloned()).collect();
+    c.save("survivors.json", &json!(keep))?;
+    if keep.is_empty() {
+        c.emit(
+            c.ev("pick", "failed").model("det:select@1").data(json!({"error": "no_survivors", "scored": traces.len()})),
+        )?;
+        return Ok(());
+    }
+    let ranked: Vec<Value> = shown
+        .iter()
+        .map(|t| json!({"id": t["posting_id"], "firm": t["firm"], "role": t["title"], "where": t["city"], "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"]}))
+        .collect();
+    let ids: Vec<&Value> = shown.iter().map(|t| &t["posting_id"]).collect();
+    let d = json!({"awaits": "approve", "fields": ids, "ranked": ranked, "gates_passed": pass.len(), "meets_100pct": full, "scored": traces.len(), "actions": ["approve", "steer"], "trace": "store/<run>/traces.json"});
+    c.emit(c.ev("pick", "needs_user").model("det:select@1").data(d))?;
+    for t in &shown {
+        let _ = writeln!(
+            c.out,
+            "  {}  {} — {}  criteria {}%  score {:.3}",
+            t["posting_id"].as_str().unwrap_or_default(),
+            t["firm"].as_str().unwrap_or_default(),
+            t["title"].as_str().unwrap_or_default(),
+            t["meets_criteria_pct"],
+            t["score"].as_f64().unwrap_or(0.0)
+        );
+    }
+    let _ = writeln!(c.out, "{} scored, {} passed gates, {} meet 100% of criteria", traces.len(), pass.len(), full);
     Ok(())
 }
 
@@ -533,7 +607,13 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
+        Cmd::SelectEval { config, private, outcomes } => {
+            let sc = load_scorer(config, private)?;
+            let e = eval_outcomes(&sc, &read_json(outcomes)?, &now)?;
+            return serde_json::to_string_pretty(&e).map(|x| x + "\n").map_err(|e| e.to_string());
+        }
         Cmd::Sweep { run, .. }
+        | Cmd::Select { run, .. }
         | Cmd::Ingest { run, .. }
         | Cmd::Today { run, .. }
         | Cmd::Approve { run, .. }
@@ -546,6 +626,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     };
     match &cli.cmd {
         Cmd::Sweep { sources, .. } => cmd_sweep(&mut c, sources)?,
+        Cmd::Select { config, private, top, .. } => cmd_select(&mut c, config, private, *top)?,
         Cmd::Ingest { pull, source_rank, .. } => cmd_ingest(&mut c, pull, source_rank)?,
         Cmd::Today { profile, history, postings, scores, top, .. } => {
             let o = TodayOpts {
@@ -563,7 +644,12 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Status { .. } => cmd_status(&mut c)?,
         Cmd::Why { id, .. } => cmd_why(&mut c, id)?,
         Cmd::Apply { .. } => cmd_apply(&mut c)?,
-        Cmd::Demo { .. } | Cmd::Serve { .. } | Cmd::Followups { .. } | Cmd::Validate { .. } | Cmd::Extract { .. } => {
+        Cmd::Demo { .. }
+        | Cmd::Serve { .. }
+        | Cmd::Followups { .. }
+        | Cmd::SelectEval { .. }
+        | Cmd::Validate { .. }
+        | Cmd::Extract { .. } => {
             unreachable!("handled above")
         }
     }

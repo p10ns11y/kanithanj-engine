@@ -1,0 +1,75 @@
+# How kanithanj selects postings
+
+This is the internal selection pipeline in the core (`crates/core/src/select/`). Every step is deterministic and leaves a trace. A posting is shown only after it passes the hard gates. It is then scored, and each factor is explained.
+
+```mermaid
+flowchart TD
+    subgraph SRC["1. Sources (ingest)"]
+        A["Ashby and Greenhouse public board APIs<br/>(pull.py shape: firm, title, location, remote, age, url)"]
+        R["source_rank.csv<br/>tier: official / verified_commercial / crowd_sourced<br/>yield = estimate + basis"]
+    end
+    A --> N["Normalise to contract postings<br/>published_at = fetched - age"]
+    N --> D{"Duplicate?<br/>same normalised URL, or same firm + title + location"}
+    D -->|yes| DD["duplicates.json"]
+    D -->|no| O["Open = listed on a board that answered this pull"]
+    R --> REL["Source table: reliability measured (boards answered / boards pulled),<br/>hire-rate yield copied as an estimate"]
+    O --> G
+    subgraph GATES["2. Hard gates (any fail = not shown)"]
+        G["open"] --> F["fresh: age <= 21 days"] --> T["title family: fullstack, frontend, product, agentic, general"] --> W["work rights in the role's region<br/>(city, then named country, then remote = home region)"] --> H["history: no same firm + role family rejection in 90 days, not already applied"]
+    end
+    H --> S
+    subgraph SCORE["3. Factors (0..1, weight, threshold, basis, estimate flag)"]
+        S["role_fit 0.30: share of the title family's profile nodes in his public profile graph"]
+        C["city 0.15: cities.csv weighted total (Numbeo factors with weights.yaml city weights)"]
+        FL["flow 0.20: hiring-flow clarity and length, estimate 0..5"]
+        SI["si_wave 0.15: SI-native yes / partial / no"]
+        SX["spacex_path 0.10: direct / high / med / low"]
+        FR["freshness 0.10: 1 - age / 21"]
+    end
+    S --> M
+    C --> M
+    FL --> M
+    SI --> M
+    SX --> M
+    FR --> M
+    M["score = weighted mean over known factors<br/>meets_criteria_pct = factors at or over threshold / 6<br/>(unknown counts as not met)"] --> RK["Rank: gates passed, criteria %, score, id"]
+    RK --> P["pick / needs_user event + traces.json (every gate and factor)"]
+    P --> E["select-eval: score past applications, compare with real outcomes"]
+```
+
+## Inputs and where they live
+
+| Input | In the repo | On the box only (loaded at runtime) |
+|---|---|---|
+| Job-board pull | `contract/fixtures/selection/pull.json` (38-row public subset) | the full pull (1,117 rows, 19 Oct) |
+| Source ranking | `source_rank.csv` (personal references removed) | — |
+| Weights and thresholds | `weights.json` (city weights from weights.yaml; factor weights are new and uncalibrated) | — |
+| Cities | `cities.csv` (27 cities, Numbeo-derived total, basis) | — |
+| Companies | `companies.csv` (10 firms: flow, SI-native, SpaceXAI path; all estimates) | — |
+| Profile | `profile.public.jsonl` (public core skills, niches, goal only; the loader refuses non-public nodes) | full graph |
+| Work rights, history, outcomes | `private.synthetic.json` (synthetic) | `private.json`, `outcomes.json` (--private, --outcomes) |
+
+## Commands
+
+```
+kanithanj ingest --run <id> --pull <pull.json> --source-rank <source_rank.csv>
+kanithanj select --run <id> --config contract/fixtures/selection --private <box private.json> [--top 5]
+kanithanj select-eval --config contract/fixtures/selection --private <box private.json> --outcomes <box outcomes.json>
+```
+
+`select` writes `store/<run>/traces.json` with every gate (pass, detail) and every factor (value, weight, threshold, met, basis, estimate). The `why` command reads the same store.
+
+## How good is it (20 Oct 2026)
+
+- The eval uses his past applications: 15 rows, 11 decided, 1 interview, 10 rejections, 0 offers. That is too few to calibrate weights; the numbers below are a baseline, not a success rate.
+- With locations as recorded (none recorded): every row fails the work-rights gate, so the eval says nothing.
+- With location assumed to be Stockholm: the pipeline would have held back 9 of 10 rejections (below 100% of criteria). It also held back the one interview (50%, since its company has no flow, SI or SpaceXAI data). Only one past application met 100%, and it was rejected (precision at 100% = 0 of 1).
+- So the gap from the 99–100% target is large. The thresholds mostly flag missing company data, not real fit. Company factors exist for only 10 firms, and they are hand estimates.
+
+## Known gaps
+
+- Role fit reads the title only, not the posting text. Posting-text extraction (S1) is the next step.
+- Countries outside the city list and the UK/US/EU keywords (for example "Japan") fall back to remote = home region.
+- City politics, family and the tech-jobs and SI-ecosystem columns are empty upstream (see SOURCES.md on the box), so the city factor rests on 7 crowd-sourced Numbeo factors.
+- Open means "listed in the latest pull". There is no per-posting HTTP check in the core; a re-pull closes postings that are gone.
+- Hire-rate yields per source are industry estimates, not measured from his outcomes. There are no referral or DM rows yet.

@@ -47,7 +47,9 @@ fn factor<'a>(t: &'a Value, name: &str) -> &'a Value {
 
 #[test]
 fn remote_eu_fullstack_at_si_native_firm_passes_gates_with_full_trace() {
-    let t = scorer().score(&post("elevenlabs", "Full-Stack Engineer (Backend Leaning)", "United Kingdom", Some(true), 7), NOW).unwrap();
+    let t = scorer()
+        .score(&post("elevenlabs", "Full-Stack Engineer (Backend Leaning)", "Remote", Some(true), 7), NOW)
+        .unwrap();
     assert_eq!(t["gates_passed"], true, "{t}");
     assert_eq!(t["region"], "SE");
     assert_eq!(t["city"], "Stockholm");
@@ -63,7 +65,7 @@ fn remote_eu_fullstack_at_si_native_firm_passes_gates_with_full_trace() {
     assert_eq!(factor(&t, "si_wave")["value"], 1.0);
     assert_eq!(factor(&t, "city")["value"], 0.622);
     assert_eq!(factor(&t, "city")["met"], true);
-    assert_eq!(factor(&t, "freshness")["value"], 2.0 / 3.0);
+    assert!((factor(&t, "freshness")["value"].as_f64().unwrap() - 2.0 / 3.0).abs() < 1e-12);
     // spacex_path med = 0.5 meets 0.5; all six met
     assert_eq!(t["meets_criteria_pct"], 100.0);
 }
@@ -73,7 +75,13 @@ fn us_onsite_role_fails_work_rights_gate() {
     let t = scorer().score(&post("spacex", "Full Stack Software Engineer", "Hawthorne, CA", None, 3), NOW).unwrap();
     assert_eq!(t["gates_passed"], false);
     assert_eq!(t["region"], "US");
-    let g: Vec<&str> = t["gates"].as_array().unwrap().iter().filter(|g| g["pass"] == false).map(|g| g["name"].as_str().unwrap()).collect();
+    let g: Vec<&str> = t["gates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["pass"] == false)
+        .map(|g| g["name"].as_str().unwrap())
+        .collect();
     assert_eq!(g, ["work_rights"]);
     assert_eq!(t["meets_criteria_pct"], 0.0);
 }
@@ -83,7 +91,13 @@ fn stale_unmatched_title_unknown_location_each_fail_their_gate() {
     let s = scorer();
     let fails = |p: Posting| -> Vec<String> {
         let t = s.score(&p, NOW).unwrap();
-        t["gates"].as_array().unwrap().iter().filter(|g| g["pass"] == false).map(|g| g["name"].as_str().unwrap().to_string()).collect()
+        t["gates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["pass"] == false)
+            .map(|g| g["name"].as_str().unwrap().to_string())
+            .collect()
     };
     assert_eq!(fails(post("cursor", "Software Engineer", "Stockholm", None, 30)), ["fresh"]);
     assert_eq!(fails(post("cursor", "Account Executive", "Stockholm", None, 1)), ["title_family"]);
@@ -99,7 +113,10 @@ fn history_gates_same_firm_reject_and_already_applied() {
     let t = s.score(&post("Fabrikam", "Senior Product Engineer", "Stockholm", None, 1), NOW).unwrap();
     assert_eq!(t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "history").unwrap()["pass"], false);
     let t = s.score(&post("contoso", "Frontend Engineer", "Berlin", None, 1), NOW).unwrap();
-    assert!(t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "history").unwrap()["detail"].as_str().unwrap().contains("waiting"));
+    assert!(t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "history").unwrap()["detail"]
+        .as_str()
+        .unwrap()
+        .contains("waiting"));
 }
 
 #[test]
@@ -132,16 +149,72 @@ fn rank_orders_passing_postings_by_criteria_then_score() {
 fn eval_reports_rejections_flagged_and_success_unmeasurable_without_positives() {
     let s = scorer();
     let outcomes = json!([
-        {"company": "elevenlabs", "role": "Full-Stack Engineer", "location": "Remote", "remote": true, "outcome": "rejected"},
+        {"company": "elevenlabs", "role": "Full-Stack Engineer", "location": "Anywhere", "remote": true, "outcome": "rejected"},
         {"company": "spacex", "role": "Software Engineer", "location": "Hawthorne, CA", "outcome": "rejected"},
+        {"company": "acme", "role": "Software Engineer", "location": "Berlin", "outcome": "rejected"},
         {"company": "acme", "role": "Product Engineer", "location": "Stockholm", "outcome": "waiting"}
     ]);
+    let pos = json!([
+        {"company": "elevenlabs", "role": "Full-Stack Engineer", "location": "Remote", "remote": true, "outcome": "interview"},
+        {"company": "acme", "role": "Software Engineer", "location": "Stockholm", "outcome": "offer"}
+    ]);
+    let p = eval_outcomes(&s, &pos, NOW).unwrap();
+    assert_eq!((p["positives"].as_u64(), p["decided"].as_u64()), (Some(2), Some(2)));
+    assert_eq!(p["positives_meeting_100pct"], 0.5);
+    assert_eq!(p["precision_at_100pct"], 1.0);
+    assert_eq!(p["success_rate_measurable"], true);
     let e = eval_outcomes(&s, &outcomes, NOW).unwrap();
-    assert_eq!(e["n"], 3);
-    assert_eq!(e["decided"], 2);
+    assert_eq!(e["n"], 4);
+    assert_eq!(e["decided"], 3);
     assert_eq!(e["positives"], 0);
-    assert_eq!(e["rejected_flagged_by_pipeline"], 1);
-    assert_eq!(e["rejected_flag_rate"], 0.5);
+    assert_eq!(e["rejected_flagged_by_pipeline"], 2);
+    assert!((e["rejected_flag_rate"].as_f64().unwrap() - 2.0 / 3.0).abs() < 1e-12);
+    let rows = e["rows"].as_array().unwrap();
+    assert_eq!(rows[0]["meets_criteria_pct"], 100.0);
+    assert_eq!(rows[2]["gates_passed"], true, "Berlin is EU");
+    assert_eq!(rows[3]["gates_passed"], true, "Stockholm");
+    let fresh = rows[0]["factors"].as_array().unwrap().iter().find(|f| f["name"] == "freshness").unwrap();
+    assert_eq!(fresh["basis"], "assumed fresh at application time");
     assert_eq!(e["success_rate_measurable"], false);
-    assert_eq!(e["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(e["full_criteria_decided"], 1);
+    assert_eq!(e["precision_at_100pct"], 0.0);
+    assert_eq!(e["positives_meeting_100pct"], Value::Null);
+    assert_eq!(e["rows"].as_array().unwrap().len(), 4);
+}
+
+#[test]
+fn location_words_map_to_regions() {
+    let s = scorer();
+    let region = |loc: &str, remote: Option<bool>| {
+        s.score(&post("acme", "Software Engineer", loc, remote, 1), NOW).unwrap()["region"].clone()
+    };
+    assert_eq!(region("Remote", None), "SE");
+    assert_eq!(region("Anywhere", Some(true)), "SE");
+    assert_eq!(region("Forward Deployed - USA", Some(true)), "US");
+    assert_eq!(region("Remote, US", None), "US");
+    assert_eq!(region("United Kingdom", Some(true)), "UK");
+    assert_eq!(region("Manchester, England", None), "UK");
+    assert_eq!(region("Leeds, United Kingdom", None), "UK");
+    assert_eq!(region("Europe", None), "EU");
+    assert_eq!(region("EMEA", None), "EU");
+    assert_eq!(region("Denver, CO", None), "US");
+    assert_eq!(region("Atlantis", None), Value::Null);
+}
+
+#[test]
+fn rank_breaks_ties_by_score_then_id() {
+    let s = scorer();
+    // both 100%: cursor (flow .6, spacex .75) vs elevenlabs (flow .8, spacex .5): compare weighted scores
+    let a = post("cursor", "Software Engineer", "Stockholm", None, 1);
+    let b = post("elevenlabs", "Software Engineer", "Stockholm", None, 1);
+    let (ta, tb) = (s.score(&a, NOW).unwrap(), s.score(&b, NOW).unwrap());
+    let r = s.rank(&[a, b], NOW).unwrap();
+    let want = if ta["score"].as_f64() > tb["score"].as_f64() { "cursor-x" } else { "elevenlabs-x" };
+    assert_eq!(r[0]["posting_id"], want);
+    assert_ne!(ta["score"], tb["score"]);
+    let c = post("cohere", "Software Engineer", "Stockholm", None, 1);
+    let mut c2 = c.clone();
+    c2.posting_id = "aaa".into();
+    let r = s.rank(&[c, c2], NOW).unwrap();
+    assert_eq!(r[0]["posting_id"], "aaa");
 }

@@ -1,0 +1,24 @@
+$ cargo test -p kanithanj-core --test score
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+$ cargo mutants -p kanithanj-core --file crates/core/src/select/score.rs
+first run: 104 mutants, 13 missed (86.9%) -> IMPROVE: rank comparator rewritten (total_cmp), region tests, eval row tests; final: 97 mutants tested: 1 missed, 91 caught, 5 unviable (98.9%). Survivor: gates_passed != true -> == in rank (covered only by mixed pass/fail ordering).
+
+$ kanithanj ingest + select on the full box pull (19 Oct, 1,117 rows) with box private.json
+1106 postings, 11 duplicates, failed boards: mistral, sana, clay, tines, spotify, klarna, epidemicsound, voi, einride
+  elevenlabs-7313a779ad  elevenlabs — Full-Stack Engineer - ElevenMusic  criteria 100.0%  score 0.853
+  elevenlabs-af0e9b8a11  elevenlabs — Full-Stack Engineer (Backend Leaning) - CoreMusic  criteria 100.0%  score 0.853
+  elevenlabs-34e28247e8  elevenlabs — Full-Stack Engineer (Backend Leaning) - Payments Engineering  criteria 100.0%  score 0.829
+  elevenlabs-60beb6e092  elevenlabs — Full-Stack Engineer (Backend Leaning) - Platform Engineering  criteria 100.0%  score 0.829
+  elevenlabs-bb3998df64  elevenlabs — Full-Stack Engineer - Productions  criteria 100.0%  score 0.825
+  elevenlabs-0c9542f69d  elevenlabs — Full-Stack Engineer - Creative Agents  criteria 100.0%  score 0.796
+  elevenlabs-3aa107fe2a  elevenlabs — Full-Stack Engineer (Backend Leaning) - Creative Agents  criteria 100.0%  score 0.796
+  lovable-3aa77786f4  lovable — Forward Deployed Engineering Lead  criteria 100.0%  score 0.796
+  cohere-cd3222d1e6  cohere — Senior/Staff Software Engineer (Back-End), Inference  criteria 100.0%  score 0.794
+  cursor-955539c512  cursor — Forward Deployed Engineer - Japan  criteria 100.0%  score 0.791
+1106 scored, 18 passed gates, 11 meet 100% of criteria
+gate fails: work_rights 1033, fresh 930, history 5
+
+$ kanithanj select-eval --outcomes <box outcomes.json> (locations not recorded)
+{'n': 15, 'decided': 11, 'positives': 1, 'rejected': 10, 'rejected_flagged_by_pipeline': 10, 'rejected_flag_rate': 1.0, 'positives_meeting_100pct': 0.0, 'full_criteria_decided': 0, 'precision_at_100pct': None, 'success_rate_measurable': True}
+$ kanithanj select-eval --outcomes <box outcomes, location assumed Stockholm>
+{'n': 15, 'decided': 11, 'positives': 1, 'rejected': 10, 'rejected_flagged_by_pipeline': 9, 'rejected_flag_rate': 0.9, 'positives_meeting_100pct': 0.0, 'full_criteria_decided': 1, 'precision_at_100pct': 0.0, 'success_rate_measurable': True}
