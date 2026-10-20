@@ -17,6 +17,9 @@ step 6 "eval scoreboard"
 if [ -f eval/scoreboard.json ]; then cargo run -q -p kanithanj-eval -- --check eval/scoreboard.json; else echo "n/a (no scoreboard yet)"; fi
 step 7 views
 echo "n/a here: surfaces/lab is owned by Kanithanj Desk and runs in its own CI job"
+step 6b "loop scoreboard"
+python3 -m unittest discover -s loop
+python3 loop/scoreboard.py --check
 step 8 hygiene
 bad=$(git ls-files -z | grep -zv -e '^surfaces/' -e '^scripts/gate.sh$' | xargs -0 grep -nIE 'mzapan|/home/[a-z]|/Users/[a-z]|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|\bAI\b' | grep -v '"AI"' || true)
 if [ -n "$bad" ]; then echo "$bad"; exit 1; fi

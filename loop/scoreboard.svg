@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="312" font-family="sans-serif" font-size="12">
+<rect width="760" height="312" fill="#fff"/>
+<text x="150" y="20" font-weight="bold">Minutes per chunk (max 60)</text>
+<text x="455.0" y="20" font-weight="bold">Mutation score</text>
+<text x="8" y="54">c01-contract</text>
+<rect x="150" y="40" width="33.7" height="18" fill="#4a7bd0"/>
+<text x="187.7" y="54">7.1</text>
+<rect x="455.0" y="40" width="189.6" height="18" fill="#d08a2a"/>
+<text x="648.6" y="54">77.4%</text>
+<text x="8" y="82">c02-behaviour</text>
+<rect x="150" y="68" width="32.3" height="18" fill="#4a7bd0"/>
+<text x="186.3" y="82">6.8</text>
+<rect x="455.0" y="68" width="236.4" height="18" fill="#3a9a5b"/>
+<text x="695.4" y="82">96.5%</text>
+<text x="8" y="110">c03-s1-rules</text>
+<rect x="150" y="96" width="7.1" height="18" fill="#4a7bd0"/>
+<text x="161.1" y="110">1.5</text>
+<rect x="455.0" y="96" width="245.0" height="18" fill="#3a9a5b"/>
+<text x="704.0" y="110">100.0%</text>
+<text x="8" y="138">c04-s1-trait</text>
+<rect x="150" y="124" width="10.4" height="18" fill="#4a7bd0"/>
+<text x="164.4" y="138">2.2</text>
+<text x="455.0" y="138" fill="#999">n/a</text>
+<text x="8" y="166">c05-eval</text>
+<rect x="150" y="152" width="8.6" height="18" fill="#4a7bd0"/>
+<text x="162.6" y="166">1.8</text>
+<text x="455.0" y="166" fill="#999">n/a</text>
+<text x="8" y="194">c06-shared-schema</text>
+<text x="150" y="194" fill="#999">n/a</text>
+<text x="455.0" y="194" fill="#999">n/a</text>
+<text x="8" y="222">c07-lab</text>
+<rect x="150" y="208" width="274.1" height="18" fill="#4a7bd0"/>
+<text x="428.1" y="222">57.7</text>
+<rect x="455.0" y="208" width="236.8" height="18" fill="#3a9a5b"/>
+<text x="695.8" y="222">96.7%</text>
+<text x="8" y="250">c08-serve</text>
+<text x="150" y="250" fill="#999">n/a</text>
+<text x="455.0" y="250" fill="#999">n/a</text>
+<text x="8" y="278">c09-today</text>
+<text x="150" y="278" fill="#999">n/a</text>
+<text x="455.0" y="278" fill="#999">n/a</text>
+</svg>
