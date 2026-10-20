@@ -1,0 +1,147 @@
+//! c21 score: hard gates, weighted factors, meets-criteria %, per-factor trace; eval against outcomes.
+use kanithanj_core::select::score::{eval_outcomes, Config, Scorer};
+use kanithanj_core::sweep::Posting;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+const NOW: &str = "2026-10-20T00:00:00+00:00";
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/selection")
+}
+fn read(n: &str) -> String {
+    std::fs::read_to_string(dir().join(n)).unwrap()
+}
+fn scorer() -> Scorer {
+    let cfg = Config::load(
+        &serde_json::from_str(&read("weights.json")).unwrap(),
+        &read("cities.csv"),
+        &read("companies.csv"),
+        &read("profile.public.jsonl"),
+        &serde_json::from_str(&read("private.synthetic.json")).unwrap(),
+    )
+    .unwrap();
+    Scorer::new(cfg)
+}
+fn post(firm: &str, title: &str, loc: &str, remote: Option<bool>, days_old: i64) -> Posting {
+    let at = chrono::DateTime::parse_from_rfc3339(NOW).unwrap() - chrono::Duration::days(days_old);
+    Posting {
+        posting_id: format!("{firm}-x"),
+        url: format!("https://example.test/{firm}"),
+        firm: firm.into(),
+        title: title.into(),
+        source: "ashby".into(),
+        fetched_at: NOW.into(),
+        content_hash: String::new(),
+        open: true,
+        published_at: Some(at.to_rfc3339()),
+        location: Some(loc.into()),
+        country: None,
+        remote,
+        work_permit: None,
+    }
+}
+fn factor<'a>(t: &'a Value, name: &str) -> &'a Value {
+    t["factors"].as_array().unwrap().iter().find(|f| f["name"] == name).unwrap()
+}
+
+#[test]
+fn remote_eu_fullstack_at_si_native_firm_passes_gates_with_full_trace() {
+    let t = scorer().score(&post("elevenlabs", "Full-Stack Engineer (Backend Leaning)", "United Kingdom", Some(true), 7), NOW).unwrap();
+    assert_eq!(t["gates_passed"], true, "{t}");
+    assert_eq!(t["region"], "SE");
+    assert_eq!(t["city"], "Stockholm");
+    for f in ["role_fit", "city", "flow", "si_wave", "spacex_path", "freshness"] {
+        let x = factor(&t, f);
+        for k in ["value", "weight", "threshold", "met", "basis", "estimate"] {
+            assert!(x.get(k).is_some(), "{f}.{k} in {x}");
+        }
+    }
+    assert_eq!(factor(&t, "role_fit")["value"], 1.0);
+    assert_eq!(factor(&t, "flow")["value"], 0.8);
+    assert_eq!(factor(&t, "flow")["estimate"], true);
+    assert_eq!(factor(&t, "si_wave")["value"], 1.0);
+    assert_eq!(factor(&t, "city")["value"], 0.622);
+    assert_eq!(factor(&t, "city")["met"], true);
+    assert_eq!(factor(&t, "freshness")["value"], 2.0 / 3.0);
+    // spacex_path med = 0.5 meets 0.5; all six met
+    assert_eq!(t["meets_criteria_pct"], 100.0);
+}
+
+#[test]
+fn us_onsite_role_fails_work_rights_gate() {
+    let t = scorer().score(&post("spacex", "Full Stack Software Engineer", "Hawthorne, CA", None, 3), NOW).unwrap();
+    assert_eq!(t["gates_passed"], false);
+    assert_eq!(t["region"], "US");
+    let g: Vec<&str> = t["gates"].as_array().unwrap().iter().filter(|g| g["pass"] == false).map(|g| g["name"].as_str().unwrap()).collect();
+    assert_eq!(g, ["work_rights"]);
+    assert_eq!(t["meets_criteria_pct"], 0.0);
+}
+
+#[test]
+fn stale_unmatched_title_unknown_location_each_fail_their_gate() {
+    let s = scorer();
+    let fails = |p: Posting| -> Vec<String> {
+        let t = s.score(&p, NOW).unwrap();
+        t["gates"].as_array().unwrap().iter().filter(|g| g["pass"] == false).map(|g| g["name"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(fails(post("cursor", "Software Engineer", "Stockholm", None, 30)), ["fresh"]);
+    assert_eq!(fails(post("cursor", "Account Executive", "Stockholm", None, 1)), ["title_family"]);
+    assert_eq!(fails(post("cursor", "Software Engineer", "Atlantis", None, 1)), ["work_rights"]);
+    let mut closed = post("cursor", "Software Engineer", "Stockholm", None, 1);
+    closed.open = false;
+    assert_eq!(fails(closed), ["open"]);
+}
+
+#[test]
+fn history_gates_same_firm_reject_and_already_applied() {
+    let s = scorer();
+    let t = s.score(&post("Fabrikam", "Senior Product Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "history").unwrap()["pass"], false);
+    let t = s.score(&post("contoso", "Frontend Engineer", "Berlin", None, 1), NOW).unwrap();
+    assert!(t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "history").unwrap()["detail"].as_str().unwrap().contains("waiting"));
+}
+
+#[test]
+fn unknown_company_factors_are_null_not_met_and_excluded_from_weights() {
+    let t = scorer().score(&post("truecaller", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(factor(&t, "flow")["value"], Value::Null);
+    assert_eq!(factor(&t, "flow")["met"], false);
+    // role_fit 1, city .622, freshness 20/21 known; si_wave, spacex_path, flow unknown
+    let w = 0.30 + 0.15 + 0.10;
+    let want = (0.30 * 1.0 + 0.15 * 0.622 + 0.10 * (20.0 / 21.0)) / w;
+    assert!((t["score"].as_f64().unwrap() - want).abs() < 1e-9, "{t}");
+    assert_eq!(t["known_weight"].as_f64().unwrap(), w);
+    assert_eq!(t["meets_criteria_pct"], 50.0);
+}
+
+#[test]
+fn rank_orders_passing_postings_by_criteria_then_score() {
+    let s = scorer();
+    let ps = vec![
+        post("truecaller", "Frontend Engineer", "Stockholm", None, 1),
+        post("spacex", "Full Stack Software Engineer", "Hawthorne, CA", None, 3),
+        post("elevenlabs", "Full-Stack Engineer", "Remote", Some(true), 2),
+    ];
+    let r = s.rank(&ps, NOW).unwrap();
+    let ids: Vec<&str> = r.iter().map(|t| t["posting_id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["elevenlabs-x", "truecaller-x", "spacex-x"]);
+}
+
+#[test]
+fn eval_reports_rejections_flagged_and_success_unmeasurable_without_positives() {
+    let s = scorer();
+    let outcomes = json!([
+        {"company": "elevenlabs", "role": "Full-Stack Engineer", "location": "Remote", "remote": true, "outcome": "rejected"},
+        {"company": "spacex", "role": "Software Engineer", "location": "Hawthorne, CA", "outcome": "rejected"},
+        {"company": "acme", "role": "Product Engineer", "location": "Stockholm", "outcome": "waiting"}
+    ]);
+    let e = eval_outcomes(&s, &outcomes, NOW).unwrap();
+    assert_eq!(e["n"], 3);
+    assert_eq!(e["decided"], 2);
+    assert_eq!(e["positives"], 0);
+    assert_eq!(e["rejected_flagged_by_pipeline"], 1);
+    assert_eq!(e["rejected_flag_rate"], 0.5);
+    assert_eq!(e["success_rate_measurable"], false);
+    assert_eq!(e["rows"].as_array().unwrap().len(), 3);
+}
