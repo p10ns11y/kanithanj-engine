@@ -15,11 +15,11 @@ flowchart TD
     R --> REL["Source table: reliability measured (boards answered / boards pulled),<br/>hire-rate yield copied as an estimate"]
     O --> G
     subgraph GATES["2. Hard gates (any fail = not shown)"]
-        G["open"] --> F["fresh: age <= 21 days"] --> T["title family: fullstack, frontend, product, agentic, general"] --> W["work rights in the role's region<br/>(city, then named country, then remote = home region)"] --> H["history: no same firm + role family rejection in 90 days, not already applied"]
+        G["open"] --> F["fresh: age <= 21 days"] --> T["title family: fullstack, frontend, product, agentic, general"] --> W["work rights in the role's region<br/>(city, then named country, then remote words only = home region; anything else = unknown, fails)"] --> H["history: no same firm + role family rejection in 90 days, not already applied"]
     end
     H --> S
     subgraph SCORE["3. Factors (0..1, weight, threshold, basis, estimate flag)"]
-        S["role_fit 0.30: share of the title family's profile nodes in his public profile graph"]
+        S["role_fit 0.30: skills named in the posting text that are in his public profile graph / all named skills (title rule if the text names none)"]
         C["city 0.15: cities.csv weighted total (Numbeo factors with weights.yaml city weights)"]
         FL["flow 0.20: hiring-flow clarity and length, estimate 0..5"]
         SI["si_wave 0.15: SI-native yes / partial / no"]
@@ -68,8 +68,9 @@ kanithanj select-eval --config contract/fixtures/selection --private <box privat
 
 ## Known gaps
 
-- Role fit reads the title only, not the posting text. Posting-text extraction (S1) is the next step.
-- Countries outside the city list and the UK/US/EU keywords (for example "Japan") fall back to remote = home region.
+- Role fit counts named skills as equal; it does not tell required from nice-to-have, and short aliases (for example Go) are matched only in a few phrasings.
+- Past applications have no saved posting text, so the eval still uses the title rule for them.
+- Countries outside the city list and the UK/US/EU keywords (for example "Japan") are marked unknown and fail the work-rights gate, even where he could work (no country table yet).
 - City politics, family and the tech-jobs and SI-ecosystem columns are empty upstream (see SOURCES.md on the box), so the city factor rests on 7 crowd-sourced Numbeo factors.
 - Open means "listed in the latest pull". There is no per-posting HTTP check in the core; a re-pull closes postings that are gone.
 - Hire-rate yields per source are industry estimates, not measured from his outcomes. There are no referral or DM rows yet.

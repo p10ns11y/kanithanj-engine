@@ -1,0 +1,16 @@
+$ cargo test -p kanithanj-core --test score
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+$ cargo mutants --file select/score.rs -F place -F score_mode
+129 mutants tested in 2m: 3 missed, 121 caught, 5 unviable (97.6%)
+
+$ kanithanj select on the 20 Oct box pull (descriptions) with box private.json
+  elevenlabs-7313a779ad  elevenlabs — Full-Stack Engineer - ElevenMusic  criteria 100.0%  score 0.849
+  elevenlabs-af0e9b8a11  elevenlabs — Full-Stack Engineer (Backend Leaning) - CoreMusic  criteria 100.0%  score 0.849
+  elevenlabs-bb3998df64  elevenlabs — Full-Stack Engineer - Productions  criteria 100.0%  score 0.820
+  elevenlabs-0c9542f69d  elevenlabs — Full-Stack Engineer - Creative Agents  criteria 100.0%  score 0.791
+  elevenlabs-3aa107fe2a  elevenlabs — Full-Stack Engineer (Backend Leaning) - Creative Agents  criteria 100.0%  score 0.791
+  elevenlabs-34e28247e8  elevenlabs — Full-Stack Engineer (Backend Leaning) - Payments Engineering  criteria 100.0%  score 0.675
+  elevenlabs-60beb6e092  elevenlabs — Full-Stack Engineer (Backend Leaning) - Platform Engineering  criteria 100.0%  score 0.675
+  lovable-3aa77786f4  lovable — Forward Deployed Engineering Lead  criteria 83.33333333333333%  score 0.620
+1101 scored, 11 passed gates, 7 meet 100% of criteria
+location_status: known 930, unknown 156, remote 15 (before: unknown places marked remote fell back to Stockholm)

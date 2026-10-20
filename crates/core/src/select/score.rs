@@ -127,14 +127,14 @@ impl Scorer {
         Scorer { cfg }
     }
 
-    /// Named city first, then a named country or area, then remote (taken as the remote region). A role
-    /// that names a country is located there even when it is marked remote.
-    fn place(&self, p: &Posting) -> (Option<String>, Option<String>) {
+    /// Named city first, then a named country or area, then remote. Remote maps to the home region only
+    /// when the location holds nothing but remote words; any other unmatched place is "unknown" (no default).
+    fn place(&self, p: &Posting) -> (Option<String>, Option<String>, &'static str) {
         let loc = p.location.as_deref().unwrap_or_default().to_lowercase();
         let pv = &self.cfg.private;
         for c in &self.cfg.cities {
             if c.matches.iter().any(|m| !m.is_empty() && loc.contains(m.as_str())) {
-                return (Some(c.region.clone()), Some(c.name.clone()));
+                return (Some(c.region.clone()), Some(c.name.clone()), "known");
             }
         }
         let us = Regex::new(r"united states|\busa?\b|, [a-z]{2}$").expect("static regex");
@@ -148,12 +148,17 @@ impl Scorer {
             None
         };
         if let Some(r) = region {
-            return (Some(r.into()), None);
+            return (Some(r.into()), None, "known");
         }
-        if p.remote == Some(true) || loc.contains("remote") {
-            return (pv["remote_region"].as_str().map(String::from), pv["home_city"].as_str().map(String::from));
+        const REMOTE_WORDS: [&str; 5] = ["remote", "anywhere", "worldwide", "global", "hybrid"];
+        let words: Vec<&str> = loc.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        let only_remote = words.iter().all(|w| REMOTE_WORDS.contains(w));
+        let says_remote = p.remote == Some(true) || words.contains(&"remote");
+        if says_remote && only_remote {
+            let home = pv["home_city"].as_str().map(String::from);
+            return (pv["remote_region"].as_str().map(String::from), home, "remote");
         }
-        (None, None)
+        (None, None, "unknown")
     }
 
     pub fn score(&self, p: &Posting, now: &str) -> Result<Value, String> {
@@ -167,7 +172,7 @@ impl Scorer {
             Some(t) => Some((parse_ts(now)? - parse_ts(t)?).num_days()),
             None => None,
         };
-        let (region, city) = self.place(p);
+        let (region, city, loc_status) = self.place(p);
         let family = self.cfg.families.iter().find(|(_, r)| r.is_match(&p.title)).map(|(n, _)| n.clone());
         let rights = region.as_ref().and_then(|r| self.cfg.private["work_rights"][r].as_str()).unwrap_or("unknown");
         let mut gates = vec![];
@@ -178,7 +183,12 @@ impl Scorer {
             gate("fresh", age.is_some_and(|a| a <= max_age), format!("age {age:?} days, max {max_age}"));
         }
         gate("title_family", family.is_some(), format!("family {family:?}"));
-        gate("work_rights", rights == "yes", format!("region {region:?}: {rights}"));
+        let rights_detail = if loc_status == "unknown" {
+            format!("location {:?} not mapped to a region: unknown", p.location.as_deref().unwrap_or_default())
+        } else {
+            format!("region {region:?}: {rights}")
+        };
+        gate("work_rights", rights == "yes", rights_detail);
         if mode == Mode::Live {
             let (pass, detail) = self.history(p, now)?;
             gate("history", pass, detail);
@@ -224,6 +234,7 @@ impl Scorer {
         t.insert("title".into(), json!(p.title));
         t.insert("region".into(), json!(region));
         t.insert("city".into(), json!(city));
+        t.insert("location_status".into(), json!(loc_status));
         t.insert("gates".into(), json!(gates));
         t.insert("gates_passed".into(), json!(gates_passed));
         t.insert("factors".into(), json!(factors));
