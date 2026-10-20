@@ -6,6 +6,7 @@ pub mod machine;
 pub mod rank;
 pub mod route;
 pub mod rules;
+pub mod select;
 pub mod session;
 pub mod sweep;
 pub mod time;

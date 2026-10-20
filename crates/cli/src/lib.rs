@@ -6,6 +6,7 @@ use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
+use kanithanj_core::select::ingest::ingest;
 use kanithanj_core::session::Session;
 use kanithanj_core::sweep::{sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
@@ -35,6 +36,15 @@ enum Cmd {
         run: String,
         #[arg(long)]
         sources: PathBuf,
+    },
+    /// Ingest a public job-board pull (pull.py shape): normalise, dedupe, open check, source reliability.
+    Ingest {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        pull: PathBuf,
+        #[arg(long)]
+        source_rank: PathBuf,
     },
     Today {
         #[arg(long)]
@@ -227,6 +237,31 @@ struct TodayOpts<'a> {
     postings: Option<&'a Path>,
     scores: Option<&'a Path>,
     top: usize,
+}
+
+fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: &Path) -> Result<(), String> {
+    let csv = std::fs::read_to_string(rank).map_err(|e| format!("{}: {e}", rank.display()))?;
+    c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "pull"})))?;
+    let r = ingest(&read_json(pull)?, &csv)?;
+    let sources: Vec<Value> = r
+        .sources
+        .iter()
+        .filter(|s| s.reliability.is_some() || s.yield_is_estimate)
+        .map(|s| json!({"name": s.name, "tier": s.tier, "reliability": s.reliability, "yield_estimate": s.yield_estimate, "yield_is_estimate": s.yield_is_estimate}))
+        .collect();
+    let d = json!({"accepted": r.postings.len(), "duplicates": r.duplicates.len(), "failed_boards": r.failed_boards, "sources": sources});
+    c.emit(c.ev("find", "done").model("det:ingest@1").data(d))?;
+    c.save("sources.json", &json!(r.sources))?;
+    c.save("duplicates.json", &json!(r.duplicates))?;
+    c.save("postings.json", &json!(r.postings))?;
+    let _ = writeln!(
+        c.out,
+        "{} postings, {} duplicates, failed boards: {}",
+        r.postings.len(),
+        r.duplicates.len(),
+        r.failed_boards.join(", ")
+    );
+    Ok(())
 }
 
 fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
@@ -499,6 +534,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Sweep { run, .. }
+        | Cmd::Ingest { run, .. }
         | Cmd::Today { run, .. }
         | Cmd::Approve { run, .. }
         | Cmd::Pack { run }
@@ -510,6 +546,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     };
     match &cli.cmd {
         Cmd::Sweep { sources, .. } => cmd_sweep(&mut c, sources)?,
+        Cmd::Ingest { pull, source_rank, .. } => cmd_ingest(&mut c, pull, source_rank)?,
         Cmd::Today { profile, history, postings, scores, top, .. } => {
             let o = TodayOpts {
                 history: history.as_deref(),

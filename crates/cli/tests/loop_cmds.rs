@@ -76,3 +76,47 @@ fn followups_sorted_by_due_and_filtered() {
     assert_eq!(k(h, &["followups"]).unwrap(), "2026-10-20  run-y  resend\n2026-10-26  run-x  pleo\n");
     assert_eq!(k(h, &["followups", "--due-by", "2026-10-21"]).unwrap(), "2026-10-20  run-y  resend\n");
 }
+
+#[test]
+fn ingest_then_today_on_the_public_pull() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let sel = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/selection");
+    let (pull, rank) = (sel.join("pull.json"), sel.join("source_rank.csv"));
+    let out = run(&[
+        "kanithanj",
+        "--home",
+        h.to_str().unwrap(),
+        "--now",
+        "2026-10-20T00:00:00+00:00",
+        "ingest",
+        "--run",
+        "run-i",
+        "--pull",
+        pull.to_str().unwrap(),
+        "--source-rank",
+        rank.to_str().unwrap(),
+    ])
+    .unwrap();
+    assert!(out.contains("35 postings, 3 duplicates, failed boards: klarna, mistral"), "{out}");
+    let evs = read_run(&h.join("runs/run-i.jsonl")).unwrap();
+    assert_eq!(evs.last().unwrap()["data"]["sources"][0]["yield_is_estimate"], true);
+    for e in &evs {
+        assert_eq!(validate_event(e), Ok(()), "{e}");
+    }
+    let prof = fx("profile.json");
+    let t = run(&[
+        "kanithanj",
+        "--home",
+        h.to_str().unwrap(),
+        "--now",
+        "2026-10-20T00:00:00+00:00",
+        "today",
+        "--run",
+        "run-i",
+        "--profile",
+        &prof,
+    ])
+    .unwrap();
+    assert!(t.contains("hidden by rules"), "{t}");
+}

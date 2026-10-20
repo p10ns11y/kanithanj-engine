@@ -26,8 +26,8 @@ fn csv_handles_quotes_commas_and_empty_cells() {
 #[test]
 fn ingest_normalises_dedupes_and_counts() {
     let r = ingest(&pull(), &rank()).unwrap();
-    assert_eq!(r.postings.len(), 34);
-    assert_eq!(r.duplicates.len(), 4);
+    assert_eq!(r.postings.len(), 35);
+    assert_eq!(r.duplicates.len(), 3);
     let p = &r.postings[0];
     assert_eq!(p.source, "ashby");
     assert_eq!(p.fetched_at, "2026-10-19T22:34:57.116300+00:00");
@@ -36,7 +36,7 @@ fn ingest_normalises_dedupes_and_counts() {
     assert_eq!(p.content_hash.len(), 64);
     assert!(p.posting_id.starts_with("elevenlabs-"));
     let ids: std::collections::BTreeSet<_> = r.postings.iter().map(|p| &p.posting_id).collect();
-    assert_eq!(ids.len(), 34, "ids unique");
+    assert_eq!(ids.len(), 35, "ids unique");
 }
 
 #[test]
@@ -68,4 +68,28 @@ fn ingest_rejects_bad_input() {
     let mut p = pull();
     p["roles"][0]["age"] = Value::Null;
     assert!(ingest(&p, &rank()).unwrap_err().contains("age"));
+}
+
+#[test]
+fn csv_crlf_and_no_trailing_newline() {
+    let rows = parse_csv("a,b\r\n1,2\r\n3,4").unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["b"], "2");
+    assert_eq!(rows[1]["b"], "4");
+    let rows = parse_csv("a,b\n5,").unwrap();
+    assert_eq!(rows[0]["b"], "");
+}
+
+#[test]
+fn each_required_field_is_checked_and_empty_location_is_none() {
+    for k in ["co", "url", "title"] {
+        let mut p = pull();
+        p["roles"][0][k] = Value::String(" ".into());
+        assert!(ingest(&p, &rank()).unwrap_err().contains("required"), "{k}");
+    }
+    let mut p = pull();
+    p["roles"][0]["loc"] = Value::String(String::new());
+    let r = ingest(&p, &rank()).unwrap();
+    assert_eq!(r.postings[0].location, None);
+    assert_eq!(r.postings[1].location.as_deref(), Some(p["roles"][1]["loc"].as_str().unwrap()));
 }

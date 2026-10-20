@@ -1,0 +1,6 @@
+$ cargo test -p kanithanj-core --test ingest
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo mutants -p kanithanj-core --file crates/core/src/select/ingest.rs
+36 mutants tested in 40s: 35 caught, 1 unviable (first run: 7 missed of 39 -> IMPROVE: CSV CRLF/required-field tests, dead id-collision loop deleted)
+$ kanithanj ingest --pull <box: ops/job-sources/live_roles.json, full real pull 2026-10-19> --source-rank contract/fixtures/selection/source_rank.csv
+1106 postings, 11 duplicates, failed boards: mistral, sana, clay, tines, spotify, klarna, epidemicsound, voi, einride
