@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub mod acp;
 pub mod agui;
 pub mod mcp;
 
@@ -86,6 +87,11 @@ enum Cmd {
     },
     /// MCP server over stdio (JSON-RPC lines). Read-only tools by default; add others with --allow a,b. Never submits.
     Mcp {
+        #[arg(long)]
+        allow: Vec<String>,
+    },
+    /// ACP agent over stdio for editors. Read-only commands by default; --allow approve,prepare (then the client is asked).
+    Acp {
         #[arg(long)]
         allow: Vec<String>,
     },
@@ -699,6 +705,10 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             return Ok(String::new());
         }
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
+        Cmd::Acp { allow } => {
+            acp::acp_loop(&home, allow, std::io::stdin().lock(), std::io::stdout().lock())?;
+            return Ok(String::new());
+        }
         Cmd::Mcp { allow } => {
             let a = mcp::allow_set(allow)?;
             mcp::mcp_loop(&home, &a, std::io::stdin().lock(), std::io::stdout().lock())?;
@@ -789,7 +799,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Extract { .. }
         | Cmd::OutcomesMigrate { .. }
         | Cmd::Metrics { .. }
-        | Cmd::Mcp { .. } => {
+        | Cmd::Mcp { .. }
+        | Cmd::Acp { .. } => {
             unreachable!("handled above")
         }
     }

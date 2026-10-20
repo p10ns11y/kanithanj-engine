@@ -1,0 +1,4 @@
+$ cargo test -p kanithanj-cli --test acp   (3 tests: session + streamed CLI text; deny by default, reject, no-answer and allow paths; stdio loop with a permission round trip)
+
+$ printf '<initialize, session/new, prompt "why run-live lovable-3aa77786f4", prompt "prepare run-live">' | kanithanj --home <live home> acp
+  6 lines; why chunk byte-equal to `kanithanj why`; prepare: "prepare is denied (deny by default; start with --allow prepare)", stopReason refusal
