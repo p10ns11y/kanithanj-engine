@@ -58,10 +58,12 @@ enum Cmd {
         #[arg(long)]
         id: String,
     },
+    #[command(alias = "prepare")]
     Pack {
         #[arg(long)]
         run: String,
     },
+    #[command(alias = "submitted")]
     Confirm {
         #[arg(long)]
         run: String,
@@ -81,6 +83,23 @@ enum Cmd {
     Status {
         #[arg(long)]
         run: String,
+    },
+    /// Why a posting is ranked where it is, or why the rules hid it. Read-only.
+    Why {
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        id: String,
+    },
+    /// Print the picked posting's apply URL. Read-only; you fill and submit yourself.
+    Apply {
+        #[arg(long)]
+        run: String,
+    },
+    /// Follow-ups across all runs, soonest first. Read-only.
+    Followups {
+        #[arg(long)]
+        due_by: Option<String>,
     },
     /// Validate a JSONL file against the contract (events, or actions with --actions).
     Validate {
@@ -237,6 +256,7 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
             r.iter().filter_map(|x| o.survivors.iter().find(|p| p.posting_id == x.posting_id).cloned()).collect();
         o.survivors = keep;
         ranked = Some(json!(r));
+        c.save("ranked.json", &json!(r))?;
     }
     c.save("survivors.json", &json!(o.survivors))?;
     c.save("drops.json", &json!(o.drops))?;
@@ -330,6 +350,79 @@ fn cmd_status(c: &mut Ctx) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
+    let ranked = c.load("ranked.json")?.unwrap_or(json!([]));
+    if let Some((i, r)) = ranked.as_array().into_iter().flatten().enumerate().find(|(_, r)| r["posting_id"] == id) {
+        let score = match r["score"].as_f64() {
+            Some(s) => format!("score {s} ({})", r["score_kind"].as_str().unwrap_or("unknown")),
+            None => "score unknown".into(),
+        };
+        let _ = writeln!(
+            c.out,
+            "{id}: rank {} of {}, {score}; det:rank@1 (known score high to low, then unknown by freshness)",
+            i + 1,
+            ranked.as_array().map_or(0, Vec::len)
+        );
+        return Ok(());
+    }
+    if survivors(c)?.iter().any(|p| p.posting_id == id) {
+        let _ = writeln!(c.out, "{id}: passed the hard rules; not ranked (no scores given)");
+        return Ok(());
+    }
+    let drops = c.load("drops.json")?.unwrap_or(json!([]));
+    if let Some(d) = drops.as_array().into_iter().flatten().find(|d| d["posting_id"] == id) {
+        let _ = writeln!(
+            c.out,
+            "{id}: hidden by rules: {}: {}",
+            title_case(d["reason"].as_str().unwrap_or("?")),
+            d["detail"].as_str().unwrap_or("")
+        );
+        return Ok(());
+    }
+    Err(format!("{id} not in this run"))
+}
+
+fn title_case(s: &str) -> String {
+    let mut ch = s.chars();
+    ch.next().map(|f| f.to_uppercase().chain(ch).collect()).unwrap_or_default()
+}
+
+fn cmd_apply(c: &mut Ctx) -> Result<(), String> {
+    let pid = c.load("picked.json")?.and_then(|v| v["id"].as_str().map(String::from)).ok_or("nothing picked")?;
+    let p = survivors(c)?.into_iter().find(|p| p.posting_id == pid).ok_or("picked posting missing")?;
+    let _ = writeln!(c.out, "{}\nOpen it, fill from PACK.md and submit yourself; kanithanj never submits.", p.url);
+    Ok(())
+}
+
+fn cmd_followups(home: &Path, due_by: Option<&str>) -> Result<String, String> {
+    let mut rows = vec![];
+    let dir = home.join("runs");
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(_) => return Ok("no follow-ups due\n".into()),
+    };
+    for e in entries.flatten() {
+        let path = e.path();
+        let Some(run) = path.file_stem().and_then(|s| s.to_str()).map(String::from) else { continue };
+        let (mut id, mut due) = (Value::Null, None);
+        for ev in read_run(&path)? {
+            match (ev["step"].as_str(), ev["status"].as_str()) {
+                (Some("confirm"), Some("done")) => id = ev["data"]["id"].clone(),
+                (Some("followup"), Some("done")) => due = ev["data"]["due"].as_str().map(String::from),
+                _ => {}
+            }
+        }
+        if let Some(d) = due.filter(|d| due_by.is_none_or(|b| d.as_str() <= b)) {
+            rows.push((d, run, id.as_str().unwrap_or("-").to_string()));
+        }
+    }
+    rows.sort();
+    if rows.is_empty() {
+        return Ok("no follow-ups due\n".into());
+    }
+    Ok(rows.iter().map(|(d, r, i)| format!("{d}  {r}  {i}\n")).collect())
+}
+
 fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, String> {
     let mut c = Ctx::open(home, now, run)?;
     cmd_sweep(&mut c, &f.join("sources.json"))?;
@@ -403,6 +496,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             return Ok(String::new());
         }
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
+        Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Sweep { run, .. }
         | Cmd::Today { run, .. }
@@ -410,7 +504,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Pack { run }
         | Cmd::Confirm { run, .. }
         | Cmd::Steer { run, .. }
-        | Cmd::Status { run } => open(run)?,
+        | Cmd::Status { run }
+        | Cmd::Why { run, .. }
+        | Cmd::Apply { run } => open(run)?,
     };
     match &cli.cmd {
         Cmd::Sweep { sources, .. } => cmd_sweep(&mut c, sources)?,
@@ -428,7 +524,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,
         Cmd::Steer { note, target, .. } => cmd_steer(&mut c, note, target)?,
         Cmd::Status { .. } => cmd_status(&mut c)?,
-        Cmd::Demo { .. } | Cmd::Serve { .. } | Cmd::Validate { .. } | Cmd::Extract { .. } => {
+        Cmd::Why { id, .. } => cmd_why(&mut c, id)?,
+        Cmd::Apply { .. } => cmd_apply(&mut c)?,
+        Cmd::Demo { .. } | Cmd::Serve { .. } | Cmd::Followups { .. } | Cmd::Validate { .. } | Cmd::Extract { .. } => {
             unreachable!("handled above")
         }
     }

@@ -39,6 +39,8 @@
 <rect x="455.0" y="236" width="245.0" height="18" fill="#3a9a5b"/>
 <text x="704.0" y="250">100.0%</text>
 <text x="8" y="278">c11-today</text>
-<text x="150" y="278" fill="#999">n/a</text>
-<text x="455.0" y="278" fill="#999">n/a</text>
+<rect x="150" y="264" width="8.1" height="18" fill="#4a7bd0"/>
+<text x="162.1" y="278">1.7</text>
+<rect x="455.0" y="264" width="245.0" height="18" fill="#3a9a5b"/>
+<text x="704.0" y="278">100.0%</text>
 </svg>

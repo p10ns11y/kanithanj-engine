@@ -7,7 +7,12 @@ use std::path::{Path, PathBuf};
 const NOW: &str = "2026-10-17T19:47:00+00:00";
 
 fn fx(n: &str) -> String {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/top5-2026-10-17").join(n).to_str().unwrap().into()
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/top5-2026-10-17")
+        .join(n)
+        .to_str()
+        .unwrap()
+        .into()
 }
 fn k(home: &Path, args: &[&str]) -> Result<String, String> {
     let mut a = vec!["kanithanj", "--home", home.to_str().unwrap(), "--now", NOW];

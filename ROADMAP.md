@@ -14,6 +14,7 @@ Every feature runs the working graph (`WORKING-GRAPH.md`): START → SPEC → BU
 | 6 | Shared-schema CI contract test (jsonschema job + Rust enum parity) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
 | 7 | serve: JSON-line service (replay, step, act, status, quit) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
 | 8 | today: det ranker over the 17 Oct fixture (4 of 5 reproduced; full G needs S2) | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
+| 9 | CLI loop: why, prepare, apply (URL only), submitted, followups | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [x] | [ ] |
 
 TRACK (Linear comments) is done by Fleet Desk from the reported SHAs; this repo does not edit Linear.
 

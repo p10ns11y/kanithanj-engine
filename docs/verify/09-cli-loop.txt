@@ -1,0 +1,5 @@
+$ cargo test -p kanithanj-cli --test loop_cmds
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+$ cargo mutants -p kanithanj-cli --file crates/cli/src/lib.rs -F cmd_why -F cmd_apply -F cmd_followups -F title_case
+13 mutants tested in 17s: 12 caught, 1 unviable
+N1 G: one posting goes today -> approve -> why -> prepare -> apply (URL only) -> submitted -> followups, headless (test prepare_to_followup_headless).
