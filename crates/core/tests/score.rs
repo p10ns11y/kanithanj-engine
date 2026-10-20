@@ -31,7 +31,7 @@ impl WithOrigins for Scorer {
         )
         .unwrap()
         .with_origins(
-            "co,hq_country,us_founded,hq_source,hq_confidence\nusco,us,yes,test,0.9\nseco,SE,no,test,0.9\nusfounded,IE,yes,test,0.8\nshaky,SE,no,test,0.2\n",
+            "co,hq_country,us_founded,hq_source,hq_confidence\nusco,us,yes,test,0.9\nseco,SE,no,test,0.9\nusfounded,IE,yes,test,0.8\nshaky,SE,no,test,0.2\nhalf,SE,no,test,0.5\n",
         )
         .unwrap();
         Scorer::new(cfg)
@@ -542,4 +542,20 @@ fn eval_reports_origin_split_with_n() {
         (non["n"].clone(), non["replied"].clone(), non["positive_rate"].clone()),
         (json!(1), json!(1), json!(0.0))
     );
+}
+
+#[test]
+fn ordering_and_bonus_edges() {
+    let s = origin_scorer();
+    let us = s.score(&post("usco", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    let us2 = s.score(&post("usco", "Frontend Engineer", "Stockholm", None, 2), NOW).unwrap();
+    // Two US-HQ postings in any order: never a violation.
+    assert!(ordering_violations(&[us2.clone(), us.clone()]).is_empty());
+    // Non-US above a US posting that is worse on freshness: not dominated, no violation.
+    let se_fresh = s.score(&post("seco", "Frontend Engineer", "Stockholm", None, 0), NOW).unwrap();
+    assert!(ordering_violations(&[se_fresh, us2]).is_empty());
+    let half = s.score(&post("half", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(factor(&half, "us_origin")["low_confidence_miss"], false, "0.5 is not below the bar");
+    let c = scorer().score(&post("cursor", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert!((c["joint_bonus"]["value"].as_f64().unwrap() - 0.45).abs() < 1e-9, "{c}");
 }

@@ -148,6 +148,10 @@ fn ingest_select_and_eval_on_public_fixtures() {
     ])
     .unwrap();
     assert!(out.contains("35 scored"), "{out}");
+    assert!(
+        out.ends_with("us_origin: 2 of 3 passing are US-HQ; HQ sourced (non-estimate) 3 of 3; joint flow+spacex bonus on 0; ordering violations 0\n"),
+        "{out}"
+    );
     let evs = read_run(&d.path().join("runs/run-s.jsonl")).unwrap();
     let last = evs.last().unwrap();
     assert_eq!(validate_event(last), Ok(()));
@@ -196,6 +200,49 @@ fn ingest_select_and_eval_on_public_fixtures() {
     let last_id = traces[34]["posting_id"].as_str().unwrap().to_string();
     let w = run(&["kanithanj", "--home", h, "why", "--run", "run-s", "--id", &last_id]).unwrap();
     assert!(w.contains("rank 35 of 35") && w.contains(" FAIL: ") && w.contains(") not met ["), "{w}");
+
+    // metrics: every line has n; small samples flagged; --json carries the same.
+    let tr = d.path().join("store/run-s/traces.json");
+    let mx = run(&[
+        "kanithanj",
+        "--now",
+        now,
+        "metrics",
+        "--config",
+        cfg,
+        "--private",
+        &private,
+        "--outcomes",
+        oc.to_str().unwrap(),
+        "--traces",
+        tr.to_str().unwrap(),
+    ])
+    .unwrap();
+    assert!(mx.lines().all(|l| l.contains(" n=")), "{mx}");
+    assert!(
+        mx.lines().any(|l| l.starts_with("attention_rate ")
+            && l.contains("1.000")
+            && l.contains("n=1  insufficient data (n < 10)")),
+        "{mx}"
+    );
+    assert!(mx.lines().any(|l| l.starts_with("label_coverage ") && !l.contains("insufficient")), "{mx}");
+    assert!(mx.lines().any(|l| l.starts_with("time_to_response_days") && l.contains("n/a")), "{mx}");
+    let mj = run(&[
+        "kanithanj",
+        "--now",
+        now,
+        "metrics",
+        "--config",
+        cfg,
+        "--private",
+        &private,
+        "--outcomes",
+        oc.to_str().unwrap(),
+        "--json",
+    ])
+    .unwrap();
+    let mj: serde_json::Value = serde_json::from_str(&mj).unwrap();
+    assert_eq!(mj["min_n"], 10);
 
     // outcomes-migrate: v1 -> v2, unknowns explicit, idempotent.
     let v2 = d.path().join("v2.json");

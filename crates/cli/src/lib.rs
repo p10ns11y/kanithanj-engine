@@ -67,6 +67,20 @@ enum Cmd {
         #[arg(long)]
         outcomes: PathBuf,
     },
+    /// Measured metrics (calibration, attention, funnel, origin split, label coverage), each with n; n < 10 is flagged.
+    Metrics {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        private: PathBuf,
+        #[arg(long)]
+        outcomes: PathBuf,
+        /// A select traces.json for label coverage.
+        #[arg(long)]
+        traces: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Rewrite an outcomes file to schema kanithanj.outcome/2 (every fact labeled, unknowns explicit). Box paths only.
     OutcomesMigrate {
         #[arg(long = "in")]
@@ -672,6 +686,28 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
+        Cmd::Metrics { config, private, outcomes, traces, json } => {
+            let sc = load_scorer(config, private)?;
+            let e = eval_outcomes(&sc, &read_json(outcomes)?, &now)?;
+            let t = traces.as_deref().map(read_json).transpose()?;
+            let r = kanithanj_core::select::metrics::metrics(&e, t.as_ref());
+            if *json {
+                return serde_json::to_string_pretty(&r).map(|x| x + "\n").map_err(|e| e.to_string());
+            }
+            let mut o = String::new();
+            for x in r["metrics"].as_array().into_iter().flatten() {
+                let val = x["value"].as_f64().map_or("n/a".to_string(), |v| format!("{v:.3}"));
+                let flag = if x["insufficient_data"] == true { "  insufficient data (n < 10)" } else { "" };
+                let _ = writeln!(
+                    o,
+                    "{:<30} {val:>8}  n={}{flag}  [{}]",
+                    x["name"].as_str().unwrap_or("?"),
+                    x["n"],
+                    x["basis"].as_str().unwrap_or("")
+                );
+            }
+            return Ok(o);
+        }
         Cmd::OutcomesMigrate { input, output } => {
             let v = read_json(input)?;
             let rows: Vec<Value> =
@@ -731,7 +767,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::SelectEval { .. }
         | Cmd::Validate { .. }
         | Cmd::Extract { .. }
-        | Cmd::OutcomesMigrate { .. } => {
+        | Cmd::OutcomesMigrate { .. }
+        | Cmd::Metrics { .. } => {
             unreachable!("handled above")
         }
     }

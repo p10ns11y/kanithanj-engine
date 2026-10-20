@@ -1,0 +1,20 @@
+$ kanithanj metrics on the box outcomes v2 (15 rows) + the 20 Oct live select trace
+  calibration_brier                 0.091  n=11  [meets-criteria % as p vs interview/offer, decided rows; DEGENERATE: every row has the same p, so this says nothing yet]
+  calibration_ece                   0.091  n=11  [5 equal bins of meets-criteria %; gate <= 0.15]
+  attention_rate                    0.733  n=15  [any reply (rejected, interview, offer) / applications]
+  attention_rate_high_band            n/a  n=0  insufficient data (n < 10)  [meets-criteria % in [75, 101)]
+  attention_rate_mid_band             n/a  n=0  insufficient data (n < 10)  [meets-criteria % in [40, 75)]
+  attention_rate_low_band           0.733  n=15  [meets-criteria % in [-1, 40)]
+  funnel_applied                   15.000  n=15  [applications in the outcomes file]
+  funnel_reply                      0.733  n=15  [applied -> any reply]
+  funnel_interview                  0.091  n=11  [reply -> interview or offer]
+  funnel_offer                      0.000  n=1  insufficient data (n < 10)  [interview -> offer]
+  time_to_response_days               n/a  n=0  insufficient data (n < 10)  [no data: outcomes v2 has no submit and reply dates yet]
+  source_yield                        n/a  n=0  insufficient data (n < 10)  [no data: outcomes do not record the board a posting came from]
+  precision_at_5_today                n/a  n=0  insufficient data (n < 10)  [no data: approvals of today's top 5 are not logged yet]
+  freshness_loss                      n/a  n=0  insufficient data (n < 10)  [no data: closed-before-apply is not logged yet]
+  attention_rate_us_hq              0.500  n=6  insufficient data (n < 10)  [origin split: US-HQ companies]
+  attention_rate_non_us             0.889  n=9  insufficient data (n < 10)  [origin split: non-US companies]
+  label_coverage                    0.429  n=105  [gate-passing factor cells with a non-estimate label]
+
+  Read: calibration looks good only because every past application scores 0% (no location was recorded, so work rights fail); flagged DEGENERATE. 8 of 17 metrics are under n 10 or have no data.
