@@ -178,4 +178,28 @@ fn ingest_select_and_eval_on_public_fixtures() {
     let e: serde_json::Value = serde_json::from_str(&e).unwrap();
     assert_eq!(e["rejected"], 1);
     assert_eq!(e["success_rate_measurable"], false);
+
+    // why reads the select trace: rank, every gate, every factor with its label.
+    let id = traces[0]["posting_id"].as_str().unwrap().to_string();
+    let w = run(&["kanithanj", "--home", h, "why", "--run", "run-s", "--id", &id]).unwrap();
+    assert!(w.starts_with(&format!("{id}: ")), "{w}");
+    assert!(w.contains("rank 1 of 35 (det:select@1)"), "{w}");
+    assert_eq!(w.matches("  gate ").count(), 5, "{w}");
+    assert_eq!(w.matches("  factor ").count(), 6, "{w}");
+    assert!(w.contains("factor role_fit") && w.contains("(weight "), "{w}");
+    let last_id = traces[34]["posting_id"].as_str().unwrap().to_string();
+    let w = run(&["kanithanj", "--home", h, "why", "--run", "run-s", "--id", &last_id]).unwrap();
+    assert!(w.contains("rank 35 of 35") && w.contains(" FAIL: "), "{w}");
+
+    // outcomes-migrate: v1 -> v2, unknowns explicit, idempotent.
+    let v2 = d.path().join("v2.json");
+    let m =
+        run(&["kanithanj", "outcomes-migrate", "--in", oc.to_str().unwrap(), "--out", v2.to_str().unwrap()]).unwrap();
+    assert_eq!(m, "1 rows -> kanithanj.outcome/2; unknown: location 0, stage 1, posting_text 1\n");
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&v2).unwrap()).unwrap();
+    assert_eq!(v[0]["location"]["value"], "Stockholm");
+    assert_eq!(v[0]["stage"]["source"], "unknown");
+    let v3 = d.path().join("v3.json");
+    run(&["kanithanj", "outcomes-migrate", "--in", v2.to_str().unwrap(), "--out", v3.to_str().unwrap()]).unwrap();
+    assert_eq!(std::fs::read_to_string(&v2).unwrap(), std::fs::read_to_string(&v3).unwrap());
 }

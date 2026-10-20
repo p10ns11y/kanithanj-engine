@@ -7,7 +7,7 @@ use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::select::ingest::ingest;
-use kanithanj_core::select::score::{eval_outcomes, Config, Scorer};
+use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, Config, Scorer};
 use kanithanj_core::session::Session;
 use kanithanj_core::sweep::{sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
@@ -66,6 +66,13 @@ enum Cmd {
         private: PathBuf,
         #[arg(long)]
         outcomes: PathBuf,
+    },
+    /// Rewrite an outcomes file to schema kanithanj.outcome/2 (every fact labeled, unknowns explicit). Box paths only.
+    OutcomesMigrate {
+        #[arg(long = "in")]
+        input: PathBuf,
+        #[arg(long = "out")]
+        output: PathBuf,
     },
     Today {
         #[arg(long)]
@@ -461,6 +468,12 @@ fn cmd_status(c: &mut Ctx) -> Result<(), String> {
 }
 
 fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
+    let traces = c.load("traces.json")?.unwrap_or(json!([]));
+    let all = traces.as_array().map_or(&[][..], Vec::as_slice);
+    if let Some((i, t)) = all.iter().enumerate().find(|(_, t)| t["posting_id"] == id) {
+        why_trace(c, id, i, all.len(), t);
+        return Ok(());
+    }
     let ranked = c.load("ranked.json")?.unwrap_or(json!([]));
     if let Some((i, r)) = ranked.as_array().into_iter().flatten().enumerate().find(|(_, r)| r["posting_id"] == id) {
         let score = match r["score"].as_f64() {
@@ -490,6 +503,43 @@ fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
         return Ok(());
     }
     Err(format!("{id} not in this run"))
+}
+
+/// `why` over a select trace: rank, gates, then each factor with value, weight, threshold and label.
+fn why_trace(c: &mut Ctx, id: &str, i: usize, n: usize, t: &Value) {
+    let f = |v: &Value| v.as_f64().map_or("unknown".into(), |x| format!("{x:.2}"));
+    let _ = writeln!(
+        c.out,
+        "{id}: {} — {}; rank {} of {n} (det:select@1), criteria {}%, score {}",
+        t["firm"].as_str().unwrap_or_default(),
+        t["title"].as_str().unwrap_or_default(),
+        i + 1,
+        t["meets_criteria_pct"],
+        f(&t["score"])
+    );
+    for g in t["gates"].as_array().into_iter().flatten() {
+        let mark = if g["pass"] == true { "pass" } else { "FAIL" };
+        let _ = writeln!(
+            c.out,
+            "  gate {} {mark}: {}",
+            g["name"].as_str().unwrap_or("?"),
+            g["detail"].as_str().unwrap_or("")
+        );
+    }
+    for x in t["factors"].as_array().into_iter().flatten() {
+        let met = if x["met"] == true { "met" } else { "not met" };
+        let est = if x["estimate"] == true { ", estimate" } else { "" };
+        let _ = writeln!(
+            c.out,
+            "  factor {} {} (weight {}, threshold {}) {met} [{}{est}]: {}",
+            x["name"].as_str().unwrap_or("?"),
+            f(&x["value"]),
+            f(&x["weight"]),
+            f(&x["threshold"]),
+            x["provenance"].as_str().unwrap_or("unknown"),
+            x["basis"].as_str().unwrap_or("")
+        );
+    }
 }
 
 fn title_case(s: &str) -> String {
@@ -608,6 +658,22 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
+        Cmd::OutcomesMigrate { input, output } => {
+            let v = read_json(input)?;
+            let rows: Vec<Value> =
+                v.as_array().ok_or("outcomes: array expected")?.iter().map(migrate_outcome).collect();
+            let unknown = |k: &str| rows.iter().filter(|r| r[k]["value"].is_null()).count();
+            let msg = format!(
+                "{} rows -> kanithanj.outcome/2; unknown: location {}, stage {}, posting_text {}\n",
+                rows.len(),
+                unknown("location"),
+                unknown("stage"),
+                unknown("posting_text")
+            );
+            let text = serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?;
+            std::fs::write(output, text + "\n").map_err(|e| format!("{}: {e}", output.display()))?;
+            return Ok(msg);
+        }
         Cmd::SelectEval { config, private, outcomes } => {
             let sc = load_scorer(config, private)?;
             let e = eval_outcomes(&sc, &read_json(outcomes)?, &now)?;
@@ -650,7 +716,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Followups { .. }
         | Cmd::SelectEval { .. }
         | Cmd::Validate { .. }
-        | Cmd::Extract { .. } => {
+        | Cmd::Extract { .. }
+        | Cmd::OutcomesMigrate { .. } => {
             unreachable!("handled above")
         }
     }

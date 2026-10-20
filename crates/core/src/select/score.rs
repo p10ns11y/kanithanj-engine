@@ -383,6 +383,8 @@ impl Scorer {
 /// Score past applications (company, role, location, remote, outcome) as the pipeline would have, and compare with outcomes.
 /// positives = interview or offer. Without positives, a success rate cannot be measured; only rejections can be checked.
 pub fn eval_outcomes(s: &Scorer, outcomes: &Value, now: &str) -> Result<Value, String> {
+    let outcomes =
+        Value::Array(outcomes.as_array().ok_or("outcomes: array expected")?.iter().map(migrate_outcome).collect());
     let mut rows = vec![];
     let (mut decided, mut positives, mut rejected, mut flagged, mut pos_passed) = (0, 0, 0, 0, 0);
     let (mut full_decided, mut full_pos) = (0, 0);
@@ -391,8 +393,9 @@ pub fn eval_outcomes(s: &Scorer, outcomes: &Value, now: &str) -> Result<Value, S
         let p = Posting {
             firm: g("company"),
             title: g("role"),
-            location: o["location"].as_str().map(String::from),
-            remote: o["remote"].as_bool(),
+            location: o["location"]["value"].as_str().map(String::from),
+            remote: o["remote"]["value"].as_bool(),
+            description: o["posting_text"]["value"].as_str().map(String::from),
             ..Posting::default()
         };
         let t = s.score_mode(&p, now, Mode::Eval)?;
@@ -431,6 +434,56 @@ pub fn eval_outcomes(s: &Scorer, outcomes: &Value, now: &str) -> Result<Value, S
         "success_rate_measurable": positives > 0,
         "rows": rows,
     }))
+}
+
+pub const OUTCOME_SCHEMA: &str = "kanithanj.outcome/2";
+
+/// A labeled fact: value plus where it came from, how sure, and whether it is an estimate.
+/// Unknown = value null, source "unknown", confidence 0.
+fn label(value: Value, source: &str, confidence: f64, estimate: bool) -> Value {
+    json!({"value": value, "source": source, "confidence": confidence, "estimate": estimate})
+}
+
+fn unknown(why: &str) -> Value {
+    json!({"value": null, "source": "unknown", "confidence": 0.0, "estimate": false, "note": why})
+}
+
+/// Outcome row v1 (flat strings) -> v2 (location, remote, stage, posting_text each labeled). v2 rows pass through.
+/// Nothing is guessed: a missing fact becomes an explicit unknown; an "assumed" basis stays an estimate.
+pub fn migrate_outcome(o: &Value) -> Value {
+    if o["schema"] == OUTCOME_SCHEMA {
+        return o.clone();
+    }
+    let s = |k: &str| o[k].as_str().map(String::from);
+    let location = match s("location") {
+        Some(l) => {
+            let basis = s("location_basis").unwrap_or_else(|| "outcomes v1 row".into());
+            let assumed = basis.starts_with("assumed");
+            label(json!(l), &basis, if assumed { 0.3 } else { 0.8 }, assumed)
+        }
+        None => unknown("location not recorded at application time"),
+    };
+    let remote = match o["remote"].as_bool() {
+        Some(r) => label(json!(r), "outcomes v1 row", 0.8, false),
+        None => unknown("remote not recorded"),
+    };
+    let outcome = s("outcome").unwrap_or_else(|| "unknown".into());
+    let stage = match outcome.as_str() {
+        "waiting" => label(json!("applied"), "outcome waiting: applied, no reply yet", 0.9, false),
+        "interview" => label(json!("interview"), "outcome interview", 0.9, false),
+        "offer" => label(json!("offer"), "outcome offer", 1.0, false),
+        "rejected" => unknown("rejected; furthest stage reached not recorded"),
+        _ => unknown("outcome unknown"),
+    };
+    let posting_text = match s("posting_text") {
+        Some(t) => label(json!(t), "saved posting text", 1.0, false),
+        None => unknown("posting text not saved at application time"),
+    };
+    json!({
+        "schema": OUTCOME_SCHEMA,
+        "company": o["company"], "role": o["role"], "outcome": outcome, "at": o["at"],
+        "location": location, "remote": remote, "stage": stage, "posting_text": posting_text,
+    })
 }
 
 /// `needle` occurs in `hay` with no letter, digit, `+` or `#` touching either side.

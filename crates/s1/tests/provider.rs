@@ -73,3 +73,36 @@ fn decide_rejects_labels_outside_task() {
     let t = S1Task::new("eligibility_free_text", &["maybe"]);
     assert!(matches!(p.decide(&t, &json!({"location": "Remote"})), Err(S1Error::Invalid(_))));
 }
+
+#[test]
+fn local_extract_reads_real_posting_shapes() {
+    let t = "Location: Stockholm, Sweden\nApply by November 1, 2026.\nRange: $156,800 - $235,200 USD. Raised $781M.\nCall +46 70 123 45 67\n";
+    let schema = [
+        ("location", FieldType::Text),
+        ("deadline", FieldType::Date),
+        ("pay", FieldType::Money),
+        ("phone", FieldType::Phone),
+        ("remote", FieldType::BoolRemote),
+    ];
+    let out = get("local").unwrap().extract(t, &schema).unwrap();
+    let v = |i: usize| out[i].value.clone();
+    assert_eq!(v(0), Some(serde_json::json!("Stockholm, Sweden")));
+    assert_eq!(v(1), Some(serde_json::json!("November 1, 2026")));
+    assert_eq!(v(2), Some(serde_json::json!("$156,800 - $235,200 USD")));
+    assert_eq!(v(3), Some(serde_json::json!("+46 70 123 45 67")));
+    assert_eq!(v(4), None, "remote is a word match, never a key line");
+    let (a, b) = out[2].span.unwrap();
+    assert_eq!(&t[a..b], "$156,800 - $235,200 USD");
+    for (s, want) in [
+        ("raised $781M", None),
+        ("$1.5 billion", None),
+        ("€80k base", Some("€80k")),
+        ("40 000 SEK", Some("40 000 SEK")),
+        ("12 Mar 2027", None),
+    ] {
+        let o = get("local").unwrap().extract(s, &[("pay", FieldType::Money)]).unwrap();
+        assert_eq!(o[0].value, want.map(|w| serde_json::json!(w)), "{s}");
+    }
+    let o = get("local").unwrap().extract("starts 12 Mar 2027", &[("d", FieldType::Date)]).unwrap();
+    assert_eq!(o[0].value, Some(serde_json::json!("12 Mar 2027")));
+}

@@ -1,0 +1,15 @@
+$ cargo test --workspace   (green; new: s1 local_extract_reads_real_posting_shapes, core outcome_v2_labels_every_fact_and_marks_unknowns, eval_reads_v2_location_and_posting_text, cli why/outcomes-migrate)
+
+$ kanithanj extract over all 1112 live posting descriptions (box pull 20 Oct), fields date/email/url/money/bool_remote/text
+  before: any 922, pay 219, deadline 0, text 0
+  after:  any 979, pay 583, deadline 6, text 5 (funding figures like "$781M", "$1.5" no longer read as pay)
+
+$ eval scoreboard (synthetic 50): local:fallback@1 extract field F1 0.6926 -> 0.8505; mock:clef after local decide accuracy 0.24 -> 0.66
+  (p50 latency 78 -> 81.5 ms, cost 16.8 -> 22.974 micro-USD per 50: more fields reach the mock; baseline rewritten on purpose)
+
+$ kanithanj outcomes-migrate on the box outcomes file (15 rows; file stays on the box)
+  15 rows -> kanithanj.outcome/2; unknown: location 15, stage 10, posting_text 15; second run byte-identical
+  select-eval unchanged: rejected 10, flagged 10, positives 1 (no locations were recorded, so work rights stay unknown)
+
+$ kanithanj why --run run-live --id <posting>   (reads store/<run>/traces.json)
+  prints rank N of 1101, 5 gates, 6 factors with value, weight, threshold, met, provenance, estimate

@@ -8,7 +8,7 @@
       "provider": "local:fallback@1",
       "role": "extract",
       "status": "ok",
-      "field_f1": 0.6926,
+      "field_f1": 0.8505,
       "empty_when_absent": 1.0
     },
     {
@@ -52,10 +52,10 @@
       "role": "decide",
       "status": "ok",
       "after": "local:fallback@1",
-      "accuracy": 0.24,
-      "ece": 0.51,
-      "p50_latency_ms": 78.0,
-      "cost_micro_usd_per_50": 16.8
+      "accuracy": 0.66,
+      "ece": 0.3275,
+      "p50_latency_ms": 81.5,
+      "cost_micro_usd_per_50": 22.974
     },
     {
       "provider": "clef",

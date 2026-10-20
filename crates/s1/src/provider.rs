@@ -154,12 +154,17 @@ impl LocalFallback {
     pub const MODEL: &'static str = "local:fallback@1";
     fn pattern(t: FieldType) -> Option<&'static str> {
         Some(match t {
-            FieldType::Date => r"\b(\d{4}-\d{2}-\d{2})\b",
+            FieldType::Date => {
+                r"(?i)\b(\d{4}-\d{2}-\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{4})\b"
+            }
             FieldType::Email => r"\b([\w.+-]+@[\w-]+\.[\w.-]*\w)\b",
             FieldType::Url => r"(https?://[^\s,]*[^\s,.])",
-            FieldType::Money => r"(\d[\d ,.]*\s?(?:SEK|EUR|USD|kr))",
+            FieldType::Money => {
+                r"((?:[$€£]\s?(?:\d{1,3}(?:[,.]\d{3})+(?:\.\d{2})?|\d{4,}|\d{2,3}\s?[kK])(?:\s?(?:-|–|to)\s?[$€£]?\s?(?:\d{1,3}(?:[,.]\d{3})+(?:\.\d{2})?|\d{4,}|\d{2,3}\s?[kK]))?(?:\s?(?:USD|EUR|GBP|SEK))?)|\b\d[\d ,.]*\s?(?:SEK|EUR|USD|GBP|kr)\b)"
+            }
             FieldType::BoolRemote => r"(?i)\b(remote)\b",
-            FieldType::Text | FieldType::Phone => return None,
+            FieldType::Phone => r"(\+\d{1,3}[\d ()-]{6,}\d)",
+            FieldType::Text => return None,
         })
     }
 }
@@ -194,14 +199,18 @@ impl S1Provider for LocalFallback {
         Ok(schema
             .iter()
             .map(|(name, t)| {
-                let hit = compiled(*t).and_then(|r| r.captures(text)).and_then(|c| c.get(1));
+                let hit =
+                    compiled(*t).and_then(|r| r.captures(text)).and_then(|c| c.get(1)).map(|m| (m.start(), m.end()));
+                // Text fields have no regex: they read a `Name: value` line.
+                let hit = if *t == FieldType::Text { hit.or_else(|| key_line(text, name)) } else { hit };
                 match hit {
-                    Some(m) => {
-                        let v = if *t == FieldType::BoolRemote { json!(true) } else { json!(m.as_str().trim()) };
+                    Some((a, b)) => {
+                        let m = &text[a..b];
+                        let v = if *t == FieldType::BoolRemote { json!(true) } else { json!(m.trim()) };
                         Extracted {
                             name: name.to_string(),
                             value: Some(v),
-                            span: Some((m.start(), m.end())),
+                            span: Some((a, b)),
                             confidence: 0.6,
                             p_null: 0.0,
                         }

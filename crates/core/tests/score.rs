@@ -1,5 +1,5 @@
 //! c21 score: hard gates, weighted factors, meets-criteria %, per-factor trace; eval against outcomes.
-use kanithanj_core::select::score::{eval_outcomes, Config, Scorer};
+use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, Config, Scorer, OUTCOME_SCHEMA};
 use kanithanj_core::sweep::Posting;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -365,4 +365,55 @@ fn company_factors_show_provenance_and_unknown_is_explicit() {
     assert_eq!(t["criteria_complete"], false);
     assert_eq!(t["meets_known_criteria_pct"], 100.0);
     assert_eq!(t["meets_criteria_pct"], 50.0);
+}
+
+#[test]
+fn outcome_v2_labels_every_fact_and_marks_unknowns() {
+    let v1 = json!({"company": "Acme", "role": "Product Engineer", "outcome": "rejected", "at": "2026-09-01",
+        "location": "Stockholm", "location_basis": "assumed: applied from Sweden"});
+    let v2 = migrate_outcome(&v1);
+    assert_eq!(v2["schema"], OUTCOME_SCHEMA);
+    assert_eq!(
+        v2["location"],
+        json!({"value": "Stockholm", "source": "assumed: applied from Sweden", "confidence": 0.3, "estimate": true})
+    );
+    for k in ["remote", "stage", "posting_text"] {
+        assert_eq!(v2[k]["value"], Value::Null, "{k}");
+        assert_eq!(v2[k]["source"], "unknown", "{k}");
+        assert_eq!(v2[k]["confidence"], 0.0, "{k}");
+    }
+    assert_eq!(migrate_outcome(&v2), v2, "v2 passes through");
+    let stated = migrate_outcome(
+        &json!({"company": "A", "role": "r", "outcome": "waiting", "location": "Berlin", "remote": false, "posting_text": "TypeScript"}),
+    );
+    assert_eq!(stated["location"]["confidence"], 0.8);
+    assert_eq!(stated["location"]["estimate"], false);
+    assert_eq!(stated["remote"]["value"], false);
+    assert_eq!(stated["stage"]["value"], "applied");
+    assert_eq!(stated["posting_text"]["confidence"], 1.0);
+    for (o, st) in [("interview", json!("interview")), ("offer", json!("offer")), ("other", Value::Null)] {
+        assert_eq!(migrate_outcome(&json!({"outcome": o}))["stage"]["value"], st, "{o}");
+    }
+    assert_eq!(migrate_outcome(&json!({}))["outcome"], "unknown");
+}
+
+#[test]
+fn eval_reads_v2_location_and_posting_text() {
+    let s = scorer();
+    let row = |loc: Value, text: Value| {
+        json!([{"schema": OUTCOME_SCHEMA, "company": "acme", "role": "Product Engineer", "outcome": "rejected",
+        "location": {"value": loc, "source": "x", "confidence": 1.0, "estimate": false},
+        "remote": {"value": null, "source": "unknown", "confidence": 0.0, "estimate": false},
+        "stage": {"value": null, "source": "unknown", "confidence": 0.0, "estimate": false},
+        "posting_text": {"value": text, "source": "x", "confidence": 1.0, "estimate": false}}])
+    };
+    let known = eval_outcomes(&s, &row(json!("Stockholm"), json!("We need TypeScript and React.")), NOW).unwrap();
+    let wr = |e: &Value| {
+        e["rows"][0]["gates"].as_array().unwrap().iter().find(|g| g["name"] == "work_rights").unwrap()["pass"].clone()
+    };
+    assert_eq!(wr(&known), true);
+    let rf = &known["rows"][0]["factors"][0];
+    assert!(rf["basis"].as_str().unwrap().starts_with("description:"), "{rf}");
+    let unk = eval_outcomes(&s, &row(Value::Null, Value::Null), NOW).unwrap();
+    assert_eq!(wr(&unk), false);
 }
