@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="564" font-family="sans-serif" font-size="12">
-<rect width="760" height="564" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="592" font-family="sans-serif" font-size="12">
+<rect width="760" height="592" fill="#fff"/>
 <text x="150" y="20" font-weight="bold">Minutes per chunk (max 60)</text>
 <text x="455.0" y="20" font-weight="bold">Mutation score</text>
 <text x="8" y="54">c01-contract</text>
@@ -87,4 +87,9 @@
 <text x="182.5" y="530">6.0</text>
 <rect x="455.0" y="516" width="219.5" height="18" fill="#d08a2a"/>
 <text x="678.5" y="530">89.6%</text>
+<text x="8" y="558">c28-mcp</text>
+<rect x="150" y="544" width="33.2" height="18" fill="#4a7bd0"/>
+<text x="187.2" y="558">7.0</text>
+<rect x="455.0" y="544" width="237.4" height="18" fill="#3a9a5b"/>
+<text x="696.4" y="558">96.9%</text>
 </svg>
