@@ -1,0 +1,7 @@
+$ cargo test -p kanithanj-cli --test serve
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+$ printf step/status/quit | kanithanj serve --scenario contract/fixtures/scenario-run-0007.json
+{"status":{"run":"run-0007","step":"find","status":"running","events":1}}
+{"bye":true}
+$ cargo mutants -p kanithanj-cli --file crates/cli/src/lib.rs -F serve
+12 mutants tested in 38s: 11 caught, 1 timeouts (the timeout is += -> *= on the replay cursor: infinite loop, detected by the test timeout)

@@ -5,12 +5,14 @@ use kanithanj_core::contract::{valid_run_id, validate_action, validate_event};
 use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
+use kanithanj_core::session::Session;
 use kanithanj_core::sweep::{sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
 use kanithanj_s1::provider::{get, FieldType};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -84,6 +86,12 @@ enum Cmd {
         schema: String,
         #[arg(long, default_value = "local")]
         provider: String,
+    },
+    /// Long-running JSON-line service on stdin/stdout over a scenario session.
+    /// Ops: {"op":"replay"|"step"|"status"|"quit"} and {"op":"act","action":{..},"t":n}.
+    Serve {
+        #[arg(long)]
+        scenario: PathBuf,
     },
     /// End to end on a fixture dir: sweep -> today -> steer -> approve top -> pack -> not yet -> confirm.
     Demo {
@@ -348,6 +356,12 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     let open = |run: &str| Ctx::open(&home, &now, run);
     let mut c = match &cli.cmd {
         Cmd::Demo { run, fixtures } => return cmd_demo(&home, &now, run, fixtures),
+        Cmd::Serve { scenario } => {
+            let sc = read_json(scenario)?;
+            let stdin = std::io::stdin();
+            serve(&sc, stdin.lock(), std::io::stdout().lock())?;
+            return Ok(String::new());
+        }
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Sweep { run, .. }
@@ -366,7 +380,64 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,
         Cmd::Steer { note, target, .. } => cmd_steer(&mut c, note, target)?,
         Cmd::Status { .. } => cmd_status(&mut c)?,
-        Cmd::Demo { .. } | Cmd::Validate { .. } | Cmd::Extract { .. } => unreachable!("handled above"),
+        Cmd::Demo { .. } | Cmd::Serve { .. } | Cmd::Validate { .. } | Cmd::Extract { .. } => {
+            unreachable!("handled above")
+        }
     }
     Ok(c.out)
+}
+
+/// One served line: events out (one JSON per line), or `{"error", "op"}`; never ends the service on a bad line.
+fn serve_line(s: &mut Session, items: &[Value], next: &mut usize, line: &str) -> Result<Vec<Value>, Value> {
+    let v: Value = serde_json::from_str(line).map_err(|e| json!({"error": format!("bad json: {e}")}))?;
+    let op = v["op"].as_str().unwrap_or_default().to_string();
+    let err = |e: String| json!({"error": e, "op": op});
+    match op.as_str() {
+        "replay" => {
+            let mut out = vec![];
+            while *next < items.len() {
+                out.extend(s.step_item(&items[*next]).map_err(err)?);
+                *next += 1;
+            }
+            Ok(out)
+        }
+        "step" => {
+            let item = items.get(*next).ok_or_else(|| err("no more items".into()))?;
+            let out = s.step_item(item).map_err(err)?;
+            *next += 1;
+            Ok(out)
+        }
+        "act" => s.act(&v["action"], v["t"].as_f64()).map_err(err),
+        "status" => {
+            let r = s.run();
+            let st = json!({"run": r.id, "step": r.step, "status": r.status, "events": s.events().len()});
+            Ok(vec![json!({ "status": st })])
+        }
+        other => Err(json!({"error": format!("unknown op {other}"), "op": other})),
+    }
+}
+
+/// Serve a scenario session over JSON lines until EOF or `{"op":"quit"}`. Views and adapters subscribe to this.
+pub fn serve<R: BufRead, W: Write>(scenario: &Value, input: R, mut out: W) -> Result<(), String> {
+    let mut s = Session::from_scenario(scenario)?;
+    let items = scenario["items"].as_array().cloned().ok_or("scenario: items[] missing")?;
+    let mut next = 0;
+    let put = |v: &Value, out: &mut W| -> Result<(), String> {
+        writeln!(out, "{v}").and_then(|_| out.flush()).map_err(|e| e.to_string())
+    };
+    for line in input.lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        if serde_json::from_str::<Value>(&line).ok().and_then(|v| v["op"].as_str().map(|o| o == "quit")) == Some(true) {
+            put(&json!({"bye": true}), &mut out)?;
+            return Ok(());
+        }
+        match serve_line(&mut s, &items, &mut next, &line) {
+            Ok(evs) => evs.iter().try_for_each(|e| put(e, &mut out))?,
+            Err(e) => put(&e, &mut out)?,
+        }
+    }
+    Ok(())
 }
