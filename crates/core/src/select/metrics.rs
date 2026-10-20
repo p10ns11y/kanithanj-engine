@@ -161,4 +161,19 @@ mod tests {
         assert_eq!(get(&empty, "calibration_ece")["value"], Value::Null);
         assert_eq!(get(&empty, "attention_rate")["value"], Value::Null);
     }
+
+    #[test]
+    fn band_and_bin_edges() {
+        let row = |o: &str, p: f64| json!({"outcome": o, "meets_criteria_pct": p});
+        let e = json!({"rows": [row("interview", 100.0), row("rejected", 75.0), row("rejected", 40.0), row("rejected", 20.0)]});
+        let t = json!([{"gates_passed": true, "factors": [{"value": 1.0, "estimate": false}, {"value": 1.0, "estimate": false}, {"value": null, "estimate": false}, {"value": 0.2, "estimate": true}]}]);
+        let r = metrics(&e, Some(&t));
+        assert_eq!(get(&r, "attention_rate_high_band")["n"], 2, "75 is high");
+        assert_eq!(get(&r, "attention_rate_mid_band")["n"], 1, "40 is mid");
+        assert_eq!(get(&r, "attention_rate_low_band")["n"], 1);
+        assert_eq!(get(&r, "label_coverage")["value"], 0.5);
+        // bins: [.2,.4) p .2 y 0; [.4,.6) p .4 y 0; [.6,.8) p .75 y 0; [.8,1] p 1 y 1 -> (.2 + .4 + .75 + 0) / 4.
+        assert!((get(&r, "calibration_ece")["value"].as_f64().unwrap() - 1.35 / 4.0).abs() < 1e-12);
+        assert!((get(&r, "calibration_brier")["value"].as_f64().unwrap() - (0.04 + 0.16 + 0.5625) / 4.0).abs() < 1e-12);
+    }
 }

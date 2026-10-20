@@ -18,6 +18,8 @@ use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub mod mcp;
+
 #[derive(Parser)]
 #[command(name = "kanithanj")]
 struct Cli {
@@ -80,6 +82,11 @@ enum Cmd {
         traces: Option<PathBuf>,
         #[arg(long)]
         json: bool,
+    },
+    /// MCP server over stdio (JSON-RPC lines). Read-only tools by default; add others with --allow a,b. Never submits.
+    Mcp {
+        #[arg(long)]
+        allow: Vec<String>,
     },
     /// Rewrite an outcomes file to schema kanithanj.outcome/2 (every fact labeled, unknowns explicit). Box paths only.
     OutcomesMigrate {
@@ -684,6 +691,11 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             return Ok(String::new());
         }
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
+        Cmd::Mcp { allow } => {
+            let a = mcp::allow_set(allow)?;
+            mcp::mcp_loop(&home, &a, std::io::stdin().lock(), std::io::stdout().lock())?;
+            return Ok(String::new());
+        }
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Metrics { config, private, outcomes, traces, json } => {
@@ -768,7 +780,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Validate { .. }
         | Cmd::Extract { .. }
         | Cmd::OutcomesMigrate { .. }
-        | Cmd::Metrics { .. } => {
+        | Cmd::Metrics { .. }
+        | Cmd::Mcp { .. } => {
             unreachable!("handled above")
         }
     }

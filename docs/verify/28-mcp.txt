@@ -1,0 +1,8 @@
+$ cargo test -p kanithanj-cli --test mcp   (3 tests: initialize/list/why == CLI, deny by default + idempotent mark_submitted, resources + stdio loop)
+
+$ printf '<initialize, tools/list, tools/call why, tools/call prepare, resources/read candidates>' | kanithanj --home <live home> mcp
+  (20 Oct box pull, 1101 scored, run-live)
+  tools listed: why, status, followups, apply_url (read-only default)
+  why lovable-3aa77786f4: byte-equal to `kanithanj why` (1593 bytes)
+  prepare: "tool prepare is denied (deny by default; start with --allow prepare)"
+  candidates resource: 15 gate-passing postings
