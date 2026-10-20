@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="396" font-family="sans-serif" font-size="12">
-<rect width="760" height="396" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="452" font-family="sans-serif" font-size="12">
+<rect width="760" height="452" fill="#fff"/>
 <text x="150" y="20" font-weight="bold">Minutes per chunk (max 60)</text>
 <text x="455.0" y="20" font-weight="bold">Mutation score</text>
 <text x="8" y="54">c01-contract</text>
@@ -58,4 +58,14 @@
 <text x="200.6" y="362">9.8</text>
 <rect x="455.0" y="348" width="242.3" height="18" fill="#3a9a5b"/>
 <text x="701.3" y="362">98.9%</text>
+<text x="8" y="390">c22-role-fit-text</text>
+<rect x="150" y="376" width="22.3" height="18" fill="#4a7bd0"/>
+<text x="176.3" y="390">4.7</text>
+<rect x="455.0" y="376" width="238.9" height="18" fill="#3a9a5b"/>
+<text x="697.9" y="390">97.5%</text>
+<text x="8" y="418">c23-unknown-location</text>
+<rect x="150" y="404" width="14.2" height="18" fill="#4a7bd0"/>
+<text x="168.2" y="418">3.0</text>
+<rect x="455.0" y="404" width="239.1" height="18" fill="#3a9a5b"/>
+<text x="698.1" y="418">97.6%</text>
 </svg>
