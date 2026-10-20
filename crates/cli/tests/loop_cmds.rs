@@ -1,0 +1,73 @@
+//! c09 CLI loop: why, prepare, apply, submitted, followups. One posting goes prepare -> follow-up headless.
+use kanithanj_cli::run;
+use kanithanj_core::contract::validate_event;
+use kanithanj_core::log::read_run;
+use std::path::{Path, PathBuf};
+
+const NOW: &str = "2026-10-17T19:47:00+00:00";
+
+fn fx(n: &str) -> String {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/top5-2026-10-17").join(n).to_str().unwrap().into()
+}
+fn k(home: &Path, args: &[&str]) -> Result<String, String> {
+    let mut a = vec!["kanithanj", "--home", home.to_str().unwrap(), "--now", NOW];
+    a.extend_from_slice(args);
+    run(&a)
+}
+fn today(h: &Path, run_id: &str) {
+    let (p, ps, s) = (fx("profile.json"), fx("postings.json"), fx("scores.json"));
+    k(h, &["today", "--run", run_id, "--profile", &p, "--postings", &ps, "--scores", &s]).unwrap();
+}
+
+#[test]
+fn prepare_to_followup_headless() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-a");
+    k(h, &["approve", "--run", "run-a", "--id", "resend"]).unwrap();
+    let w = k(h, &["why", "--run", "run-a", "--id", "resend"]).unwrap();
+    assert!(w.contains("rank 1") && w.contains("82") && w.contains("rubric_estimate"), "{w}");
+    k(h, &["prepare", "--run", "run-a"]).unwrap();
+    let a = k(h, &["apply", "--run", "run-a"]).unwrap();
+    assert!(a.contains("https://jobs.ashbyhq.com/resend/") && a.contains("never submits"), "{a}");
+    k(h, &["submitted", "--run", "run-a", "--followup-days", "5"]).unwrap();
+    let f = k(h, &["followups"]).unwrap();
+    assert_eq!(f.trim(), "2026-10-22  run-a  resend");
+    for e in read_run(&h.join("runs/run-a.jsonl")).unwrap() {
+        assert_eq!(validate_event(&e), Ok(()), "{e}");
+    }
+}
+
+#[test]
+fn why_for_dropped_and_unknown_ids() {
+    let d = tempfile::tempdir().unwrap();
+    today(d.path(), "run-b");
+    let w = k(d.path(), &["why", "--run", "run-b", "--id", "enode"]).unwrap();
+    assert!(w.contains("hidden by rules") && w.contains("Stale"), "{w}");
+    let w = k(d.path(), &["why", "--run", "run-b", "--id", "legora"]).unwrap();
+    assert!(w.contains("rank 5") && w.contains("score unknown"), "{w}");
+    assert!(k(d.path(), &["why", "--run", "run-b", "--id", "nope"]).unwrap_err().contains("not in this run"));
+}
+
+#[test]
+fn apply_before_pick_errors_and_followups_empty_without_runs() {
+    let d = tempfile::tempdir().unwrap();
+    today(d.path(), "run-c");
+    assert!(k(d.path(), &["apply", "--run", "run-c"]).unwrap_err().contains("nothing picked"));
+    let e = tempfile::tempdir().unwrap();
+    assert_eq!(k(e.path(), &["followups"]).unwrap(), "no follow-ups due\n");
+}
+
+#[test]
+fn followups_sorted_by_due_and_filtered() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    for (r, id, days) in [("run-x", "pleo", "9"), ("run-y", "resend", "3")] {
+        today(h, r);
+        k(h, &["approve", "--run", r, "--id", id]).unwrap();
+        k(h, &["prepare", "--run", r]).unwrap();
+        k(h, &["submitted", "--run", r, "--followup-days", days]).unwrap();
+    }
+    assert_eq!(k(h, &["followups"]).unwrap(), "2026-10-20  run-y  resend\n2026-10-26  run-x  pleo\n");
+    assert_eq!(k(h, &["followups", "--due-by", "2026-10-21"]).unwrap(), "2026-10-20  run-y  resend\n");
+}
