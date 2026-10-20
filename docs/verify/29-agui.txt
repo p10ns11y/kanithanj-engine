@@ -1,0 +1,6 @@
+$ cargo test -p kanithanj-cli --test agui   (mapping table; SSE endpoint over a real TCP socket: 200 replay, 404, 400)
+
+$ kanithanj --home <live home> serve --agui 127.0.0.1:47811 ; curl http://127.0.0.1:47811/runs/run-live
+  (20 Oct box pull, run-live: ingest + select)
+  HTTP/1.1 200 OK, Content-Type: text/event-stream, 10 frames:
+  RUN_STARTED 1, STEP_STARTED 2, STEP_FINISHED 1, CUSTOM needs_user 1 (approve/steer), STATE_DELTA 4, RUN_FINISHED 1

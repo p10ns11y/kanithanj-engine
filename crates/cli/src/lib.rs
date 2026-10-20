@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub mod agui;
 pub mod mcp;
 
 #[derive(Parser)]
@@ -177,8 +178,11 @@ enum Cmd {
     /// Long-running JSON-line service on stdin/stdout over a scenario session.
     /// Ops: {"op":"replay"|"step"|"status"|"quit"} and {"op":"act","action":{..},"t":n}.
     Serve {
+        #[arg(long, required_unless_present = "agui")]
+        scenario: Option<PathBuf>,
+        /// Serve AG-UI over SSE at this address instead: GET /runs/<run_id> replays that run as AG-UI events.
         #[arg(long)]
-        scenario: PathBuf,
+        agui: Option<String>,
     },
     /// End to end on a fixture dir: sweep -> today -> steer -> approve top -> pack -> not yet -> confirm.
     Demo {
@@ -684,8 +688,12 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     let open = |run: &str| Ctx::open(&home, &now, run);
     let mut c = match &cli.cmd {
         Cmd::Demo { run, fixtures } => return cmd_demo(&home, &now, run, fixtures),
-        Cmd::Serve { scenario } => {
-            let sc = read_json(scenario)?;
+        Cmd::Serve { agui: Some(addr), .. } => {
+            agui::serve_agui(&home, addr, None, |a| eprintln!("AG-UI SSE on http://{a}/runs/<run_id>"))?;
+            return Ok(String::new());
+        }
+        Cmd::Serve { scenario, .. } => {
+            let sc = read_json(scenario.as_deref().ok_or("--scenario or --agui required")?)?;
             let stdin = std::io::stdin();
             serve(&sc, stdin.lock(), std::io::stdout().lock())?;
             return Ok(String::new());

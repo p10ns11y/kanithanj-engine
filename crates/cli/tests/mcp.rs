@@ -73,6 +73,8 @@ fn mcp_initialize_list_and_why_equals_cli() {
     assert_eq!(miss["result"]["isError"], true);
     assert_eq!(miss["result"]["content"][0]["text"], "missing argument id");
     assert_eq!(rpc(h, &[], "ping", json!({}))["result"], json!({}));
+    let f = rpc(h, &[], "tools/call", json!({"name": "followups", "arguments": {}}));
+    assert_eq!(f["result"]["isError"], false, "due_by is optional: {f}");
     assert_eq!(rpc(h, &[], "nope", json!({}))["error"]["code"], -32601);
 }
 
