@@ -1,0 +1,13 @@
+$ cargo test --workspace   (green; new: us_origin_pair_identical_but_hq_us_ranks_first, low_confidence_miss_cannot_flip_pass_to_fail,
+  joint_bonus_needs_both_flow_and_spacex_path, weights_follow_his_revision, eval_reports_origin_split_with_n)
+
+$ kanithanj select on the 20 Oct box pull (1101 scored), before (c25) -> after (c26)
+  passed gates 15 -> 15; meet 100% of criteria 8 -> 7 (Lovable 100% -> 85.7%: confident non-US HQ misses us_origin)
+  us_origin: 13 of 15 passing are US-HQ; HQ sourced (non-estimate) 15 of 15 (target >= 90%); joint flow+spacex bonus on 8; ordering violations 0
+  top 7 unchanged (ElevenLabs Stockholm, US HQ conf 0.6), scores 0.848..0.791 -> 0.775..0.749
+  rank 8..15 before: lovable, anthropic, mentimeter, posthog, resend, datadog x3
+  rank 8..15 after:  lovable, anthropic, resend, mentimeter, posthog, datadog x3 (criteria % sorts first, then score)
+
+$ kanithanj select-eval on the box outcomes v2 (15 rows)
+  origin split: US HQ n 6, replied 3, positive 0 (attention 0.50); non-US n 9, replied 8, positive 1 (attention 0.89); both flagged insufficient (n < 10)
+  rejected 10, flagged 10, positives 1: unchanged

@@ -1,5 +1,7 @@
 //! c21 score: hard gates, weighted factors, meets-criteria %, per-factor trace; eval against outcomes.
-use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, Config, Scorer, OUTCOME_SCHEMA};
+use kanithanj_core::select::score::{
+    eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer, OUTCOME_SCHEMA,
+};
 use kanithanj_core::sweep::Posting;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -11,6 +13,29 @@ fn dir() -> PathBuf {
 }
 fn read(n: &str) -> String {
     std::fs::read_to_string(dir().join(n)).unwrap()
+}
+fn origin_scorer() -> Scorer {
+    scorer().into_cfg_with_origins()
+}
+trait WithOrigins {
+    fn into_cfg_with_origins(self) -> Scorer;
+}
+impl WithOrigins for Scorer {
+    fn into_cfg_with_origins(self) -> Scorer {
+        let cfg = Config::load(
+            &serde_json::from_str(&read("weights.json")).unwrap(),
+            &read("cities.csv"),
+            &read("companies.csv"),
+            &read("profile.public.jsonl"),
+            &serde_json::from_str(&read("private.synthetic.json")).unwrap(),
+        )
+        .unwrap()
+        .with_origins(
+            "co,hq_country,us_founded,hq_source,hq_confidence\nusco,us,yes,test,0.9\nseco,SE,no,test,0.9\nusfounded,IE,yes,test,0.8\nshaky,SE,no,test,0.2\n",
+        )
+        .unwrap();
+        Scorer::new(cfg)
+    }
 }
 fn scorer() -> Scorer {
     let cfg = Config::load(
@@ -125,12 +150,15 @@ fn unknown_company_factors_are_null_not_met_and_excluded_from_weights() {
     let t = scorer().score(&post("truecaller", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
     assert_eq!(factor(&t, "flow")["value"], Value::Null);
     assert_eq!(factor(&t, "flow")["met"], false);
-    // role_fit 1, city .622, freshness 20/21 known; si_wave, spacex_path, flow unknown
-    let w = 0.30 + 0.15 + 0.10;
-    let want = (0.30 * 1.0 + 0.15 * 0.622 + 0.10 * (20.0 / 21.0)) / w;
+    // role_fit 1, city .622, freshness 20/21, us_origin .3 (no origin row) known; si_wave, spacex_path, flow unknown.
+    // No joint bonus (flow unknown): score = base * (1 - 0.1).
+    let w = 0.16 + 0.06 + 0.05 + 0.18;
+    let want = 0.9 * (0.16 * 1.0 + 0.06 * 0.622 + 0.05 * (20.0 / 21.0) + 0.18 * 0.3) / w;
     assert!((t["score"].as_f64().unwrap() - want).abs() < 1e-9, "{t}");
-    assert_eq!(t["known_weight"].as_f64().unwrap(), w);
+    assert!((t["known_weight"].as_f64().unwrap() - w).abs() < 1e-12);
+    // 3 met of 6 counted: the low-confidence us_origin miss is not counted against the posting.
     assert_eq!(t["meets_criteria_pct"], 50.0);
+    assert_eq!(factor(&t, "us_origin")["low_confidence_miss"], true);
 }
 
 #[test]
@@ -382,6 +410,7 @@ fn outcome_v2_labels_every_fact_and_marks_unknowns() {
         assert_eq!(v2[k]["source"], "unknown", "{k}");
         assert_eq!(v2[k]["confidence"], 0.0, "{k}");
     }
+    assert_eq!(v2["stage"]["note"], "rejected; furthest stage reached not recorded");
     assert_eq!(migrate_outcome(&v2), v2, "v2 passes through");
     let stated = migrate_outcome(
         &json!({"company": "A", "role": "r", "outcome": "waiting", "location": "Berlin", "remote": false, "posting_text": "TypeScript"}),
@@ -416,4 +445,101 @@ fn eval_reads_v2_location_and_posting_text() {
     assert!(rf["basis"].as_str().unwrap().starts_with("description:"), "{rf}");
     let unk = eval_outcomes(&s, &row(Value::Null, Value::Null), NOW).unwrap();
     assert_eq!(wr(&unk), false);
+}
+
+#[test]
+fn us_origin_pair_identical_but_hq_us_ranks_first() {
+    let s = origin_scorer();
+    let us = s.score(&post("usco", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    let se = s.score(&post("seco", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(factor(&us, "us_origin")["value"], 1.0);
+    assert_eq!(factor(&us, "us_origin")["confidence"], 0.9);
+    assert!(factor(&us, "us_origin")["basis"].as_str().unwrap().starts_with("HQ US: test"));
+    assert_eq!(factor(&se, "us_origin")["value"], 0.0);
+    assert_eq!(factor(&se, "us_origin")["met"], false);
+    assert_eq!(factor(&se, "us_origin")["low_confidence_miss"], false);
+    assert!(us["score"].as_f64().unwrap() > se["score"].as_f64().unwrap());
+    let ranked = s
+        .rank(
+            &[
+                post("seco", "Frontend Engineer", "Stockholm", None, 1),
+                post("usco", "Frontend Engineer", "Stockholm", None, 1),
+            ],
+            NOW,
+        )
+        .unwrap();
+    assert_eq!(ranked[0]["firm"], "usco");
+    assert!(ordering_violations(&ranked).is_empty());
+    let mut flipped = ranked.clone();
+    flipped.swap(0, 1);
+    assert_eq!(ordering_violations(&flipped), vec![("seco-x".to_string(), "usco-x".to_string())]);
+    let uf = s.score(&post("usfounded", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(factor(&uf, "us_origin")["value"], 0.6);
+    assert!(factor(&uf, "us_origin")["basis"].as_str().unwrap().starts_with("US-founded, HQ IE"));
+}
+
+#[test]
+fn low_confidence_miss_cannot_flip_pass_to_fail() {
+    let s = origin_scorer();
+    let sure = s.score(&post("seco", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    let shaky = s.score(&post("shaky", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(factor(&shaky, "us_origin")["low_confidence_miss"], true);
+    assert_eq!(factor(&shaky, "us_origin")["estimate"], true);
+    // Same facts; the confident miss counts (3 of 7 met... over 7), the shaky one is left out (over 6).
+    assert!(shaky["meets_criteria_pct"].as_f64().unwrap() > sure["meets_criteria_pct"].as_f64().unwrap());
+    assert!((sure["meets_criteria_pct"].as_f64().unwrap() - 300.0 / 7.0).abs() < 1e-9, "{sure}");
+    assert_eq!(shaky["meets_criteria_pct"], 50.0);
+}
+
+#[test]
+fn joint_bonus_needs_both_flow_and_spacex_path() {
+    let s = scorer();
+    // xai: flow 3/5 = .6 (met .6), spacex direct 1.0 -> joint .6; cursor: flow .6, spacex high .75 -> .45.
+    let x = s.score(&post("xai", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(x["joint_bonus"]["applied"], true);
+    assert!((x["joint_bonus"]["value"].as_f64().unwrap() - 0.6).abs() < 1e-9);
+    assert_eq!(x["joint_bonus"]["weight"], 0.1);
+    // spacex: flow 1/5 misses -> no bonus even with a direct path.
+    let sx = s.score(&post("spacex", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(sx["joint_bonus"]["applied"], false);
+    assert_eq!(sx["joint_bonus"]["value"], 0.0);
+    // mentimeter: flow .6 met, spacex low .25 misses -> no bonus.
+    let m = s.score(&post("mentimeter", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    assert_eq!(m["joint_bonus"]["applied"], false);
+    let fv = |t: &Value, n: &str| factor(t, n)["value"].as_f64().unwrap_or(0.0);
+    let w = |n: &str| factor(&x, n)["weight"].as_f64().unwrap();
+    let names = ["role_fit", "city", "flow", "si_wave", "spacex_path", "freshness", "us_origin"];
+    let den: f64 = names.iter().filter(|n| !factor(&x, n)["value"].is_null()).map(|n| w(n)).sum();
+    let base: f64 = names.iter().map(|n| w(n) * fv(&x, n)).sum::<f64>() / den;
+    assert!((x["score"].as_f64().unwrap() - (0.9 * base + 0.1 * 0.6)).abs() < 1e-9);
+}
+
+#[test]
+fn weights_follow_his_revision() {
+    let t = scorer().score(&post("xai", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
+    let w = |n: &str| factor(&t, n)["weight"].as_f64().unwrap();
+    assert_eq!(
+        [w("flow"), w("spacex_path"), w("us_origin"), w("role_fit"), w("si_wave"), w("city"), w("freshness")],
+        [0.24, 0.22, 0.18, 0.16, 0.09, 0.06, 0.05]
+    );
+}
+
+#[test]
+fn eval_reports_origin_split_with_n() {
+    let s = origin_scorer();
+    let oc = json!([
+        {"company": "usco", "role": "Frontend Engineer", "outcome": "interview", "location": "Stockholm"},
+        {"company": "usco", "role": "Frontend Engineer", "outcome": "waiting", "location": "Stockholm"},
+        {"company": "seco", "role": "Frontend Engineer", "outcome": "rejected", "location": "Stockholm"}
+    ]);
+    let e = eval_outcomes(&s, &oc, NOW).unwrap();
+    let us = &e["origin_split"]["us_hq"];
+    assert_eq!((us["n"].clone(), us["replied"].clone(), us["positive"].clone()), (json!(2), json!(1), json!(1)));
+    assert_eq!(us["attention_rate"], 0.5);
+    assert_eq!(us["insufficient_data"], true);
+    let non = &e["origin_split"]["non_us"];
+    assert_eq!(
+        (non["n"].clone(), non["replied"].clone(), non["positive_rate"].clone()),
+        (json!(1), json!(1), json!(0.0))
+    );
 }

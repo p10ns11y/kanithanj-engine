@@ -155,7 +155,7 @@ fn ingest_select_and_eval_on_public_fixtures() {
     let traces: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(d.path().join("store/run-s/traces.json")).unwrap()).unwrap();
     assert_eq!(traces.as_array().unwrap().len(), 35);
-    assert_eq!(traces[0]["factors"].as_array().unwrap().len(), 6);
+    assert_eq!(traces[0]["factors"].as_array().unwrap().len(), 7);
     let oc = d.path().join("outcomes.json");
     std::fs::write(
         &oc,
@@ -185,11 +185,17 @@ fn ingest_select_and_eval_on_public_fixtures() {
     assert!(w.starts_with(&format!("{id}: ")), "{w}");
     assert!(w.contains("rank 1 of 35 (det:select@1)"), "{w}");
     assert_eq!(w.matches("  gate ").count(), 5, "{w}");
-    assert_eq!(w.matches("  factor ").count(), 6, "{w}");
+    assert_eq!(w.matches("  factor ").count(), 7, "{w}");
     assert!(w.contains("factor role_fit") && w.contains("(weight "), "{w}");
+    assert!(w.contains("  gate open pass: ") && !w.contains(" FAIL: "), "{w}");
+    assert!(w.contains(") met [") && w.contains(", estimate]"), "{w}");
+    assert!(
+        w.contains("factor freshness") && w.lines().any(|l| l.contains("factor freshness") && !l.contains("estimate")),
+        "{w}"
+    );
     let last_id = traces[34]["posting_id"].as_str().unwrap().to_string();
     let w = run(&["kanithanj", "--home", h, "why", "--run", "run-s", "--id", &last_id]).unwrap();
-    assert!(w.contains("rank 35 of 35") && w.contains(" FAIL: "), "{w}");
+    assert!(w.contains("rank 35 of 35") && w.contains(" FAIL: ") && w.contains(") not met ["), "{w}");
 
     // outcomes-migrate: v1 -> v2, unknowns explicit, idempotent.
     let v2 = d.path().join("v2.json");

@@ -19,14 +19,18 @@ flowchart TD
     end
     H --> S
     subgraph SCORE["3. Factors (0..1, weight, threshold, basis, estimate flag)"]
-        S["role_fit 0.30: skills named in the posting text that are in his public profile graph / all named skills (title rule if the text names none)"]
-        C["city 0.15: cities.csv weighted total (Numbeo factors with weights.yaml city weights)"]
-        FL["flow 0.20: hiring-flow clarity and length, estimate 0..5"]
-        SI["si_wave 0.15: SI-native yes / partial / no"]
-        SX["spacex_path 0.10: direct / high / med / low"]
-        FR["freshness 0.10: 1 - age / 21"]
+        S["role_fit 0.16: skills named in the posting text that are in his public profile graph / all named skills (title rule if the text names none)"]
+        C["city 0.06: cities.csv weighted total (Numbeo factors with weights.yaml city weights)"]
+        FL["flow 0.24: hiring-flow clarity and length, estimate 0..5"]
+        SI["si_wave 0.09: SI-native yes / partial / no"]
+        SX["spacex_path 0.22: direct / high / med / low"]
+        FR["freshness 0.05: 1 - age / 21"]
+        UO["us_origin 0.18: HQ US 1.0, US-founded 0.6, other 0, unknown 0.3 (company_origin.csv, source + confidence)"]
+        JB["joint bonus 0.10: flow x spacex_path when both met"]
     end
     S --> M
+    UO --> M
+    JB --> M
     C --> M
     FL --> M
     SI --> M

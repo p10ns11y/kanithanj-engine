@@ -22,8 +22,17 @@ pub struct Company {
     pub spacex_path: String,
 }
 
+/// HQ origin of a company: ISO country, US-founded flag, source, confidence 0-1.
+pub struct Origin {
+    pub hq_country: String,
+    pub us_founded: bool,
+    pub source: String,
+    pub confidence: f64,
+}
+
 pub struct Config {
     pub weights: Value,
+    pub origins: BTreeMap<String, Origin>,
     /// (skill id, aliases, he has it): his public profile skills plus skill_vocab terms he does not list.
     pub skills: Vec<(String, Vec<String>, bool)>,
     pub cities: Vec<City>,
@@ -35,7 +44,9 @@ pub struct Config {
     pub city_basis: String,
 }
 
-const FACTORS: [&str; 6] = ["role_fit", "city", "flow", "si_wave", "spacex_path", "freshness"];
+const FACTORS: [&str; 7] = ["role_fit", "city", "flow", "si_wave", "spacex_path", "freshness", "us_origin"];
+/// A factor below this confidence is an estimate that cannot by itself turn a met criterion set into a miss.
+pub const LOW_CONFIDENCE: f64 = 0.5;
 const FAMILY_ORDER: [&str; 5] = ["fullstack", "frontend", "product", "agentic", "general"];
 
 impl Config {
@@ -49,6 +60,7 @@ impl Config {
     ) -> Result<Self, String> {
         let mut c = Config {
             weights: weights.clone(),
+            origins: BTreeMap::new(),
             skills: vec![],
             cities: vec![],
             companies: BTreeMap::new(),
@@ -112,7 +124,64 @@ impl Config {
         }
         Ok(c)
     }
+
+    /// company_origin.csv: co,hq_country,us_founded,hq_source,hq_confidence.
+    pub fn with_origins(mut self, csv: &str) -> Result<Self, String> {
+        for r in parse_csv(csv)? {
+            let confidence =
+                r["hq_confidence"].parse::<f64>().map_err(|e| format!("company_origin {}: {e}", r["co"]))?;
+            let o = Origin {
+                hq_country: r["hq_country"].to_uppercase(),
+                us_founded: r["us_founded"] == "yes",
+                source: r["hq_source"].clone(),
+                confidence,
+            };
+            self.origins.insert(r["co"].to_lowercase(), o);
+        }
+        Ok(self)
+    }
 }
+
+/// us_origin value, basis, confidence: US HQ 1.0, US-founded with non-US HQ 0.6, other 0.0, unknown 0.3 (estimate).
+fn us_origin(o: Option<&Origin>) -> (f64, String, f64, bool) {
+    match o {
+        Some(o) if o.hq_country == "US" => (1.0, format!("HQ US: {}", o.source), o.confidence, false),
+        Some(o) if o.us_founded => (0.6, format!("US-founded, HQ {}: {}", o.hq_country, o.source), o.confidence, false),
+        Some(o) => (0.0, format!("HQ {}: {}", o.hq_country, o.source), o.confidence, false),
+        None => (0.3, "HQ unknown: no company_origin row (estimate)".into(), 0.3, true),
+    }
+}
+
+/// Pairs (a above b) where b is US-HQ, a is not, and every other factor of b is >= a's: should be empty.
+pub fn ordering_violations(traces: &[Value]) -> Vec<(String, String)> {
+    let pass: Vec<&Value> = traces.iter().filter(|t| t["gates_passed"] == true).collect();
+    let fv = |t: &Value, n: &str| {
+        t["factors"].as_array().into_iter().flatten().find(|f| f["name"] == n).and_then(|f| f["value"].as_f64())
+    };
+    let mut out = vec![];
+    for (i, a) in pass.iter().enumerate() {
+        for b in &pass[i + 1..] {
+            let (ua, ub) = (fv(a, "us_origin"), fv(b, "us_origin"));
+            if ub != Some(1.0) || ua == Some(1.0) {
+                continue;
+            }
+            let dominates = FACTORS
+                .iter()
+                .filter(|n| **n != "us_origin")
+                .all(|n| fv(b, n).unwrap_or(0.0) >= fv(a, n).unwrap_or(0.0));
+            if dominates {
+                out.push((
+                    a["posting_id"].as_str().unwrap_or("").into(),
+                    b["posting_id"].as_str().unwrap_or("").into(),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// (name, value, basis, estimate, provenance, confidence)
+type FactorRow<'a> = (&'a str, Option<f64>, String, bool, String, f64);
 
 pub struct Scorer {
     cfg: Config,
@@ -225,24 +294,24 @@ impl Scorer {
             if mode == Mode::Eval { "assumed fresh at application time".into() } else { format!("1 - age/{max_age}") };
         let co_prov = co.map_or("unknown", |c| c.provenance.as_str()).to_string();
         let prov = |v: Option<f64>, known: &str| if v.is_some() { known.to_string() } else { "unknown".into() };
-        let rows: [(&str, Option<f64>, String, bool, String); 6] = [
-            ("role_fit", role_fit, skills_basis, false, prov(role_fit, "inferred")),
-            ("city", city_v, format!("{city:?}: {}", self.cfg.city_basis), true, prov(city_v, "sourced")),
-            (
-                "flow",
-                co.and_then(|c| c.flow),
-                self.cfg.company_basis.clone(),
-                true,
-                prov(co.and_then(|c| c.flow), &co_prov),
-            ),
-            ("si_wave", si, self.cfg.company_basis.clone(), true, prov(si, &co_prov)),
-            ("spacex_path", sx, self.cfg.company_basis.clone(), true, prov(sx, &co_prov)),
-            ("freshness", fresh, fresh_basis, false, prov(fresh, "sourced")),
+        let co_conf = if co_prov == "sourced" { 0.8 } else { 0.4 };
+        let (uo, uo_basis, uo_conf, uo_est) = us_origin(self.cfg.origins.get(&p.firm.to_lowercase()));
+        let uo_prov = if uo_est { "estimated".to_string() } else { "sourced".to_string() };
+        let flow_v = co.and_then(|c| c.flow);
+        let rows: [FactorRow; 7] = [
+            ("role_fit", role_fit, skills_basis, false, prov(role_fit, "inferred"), 0.7),
+            ("city", city_v, format!("{city:?}: {}", self.cfg.city_basis), true, prov(city_v, "sourced"), 0.6),
+            ("flow", flow_v, self.cfg.company_basis.clone(), true, prov(flow_v, &co_prov), co_conf),
+            ("si_wave", si, self.cfg.company_basis.clone(), true, prov(si, &co_prov), co_conf),
+            ("spacex_path", sx, self.cfg.company_basis.clone(), true, prov(sx, &co_prov), co_conf),
+            ("freshness", fresh, fresh_basis, false, prov(fresh, "sourced"), 1.0),
+            ("us_origin", Some(uo), uo_basis, uo_est, uo_prov, uo_conf),
         ];
-        let (mut num, mut den, mut met_n) = (0.0, 0.0, 0);
+        let (mut num, mut den, mut met_n, mut soft_n) = (0.0, 0.0, 0, 0);
         let mut factors = vec![];
         let mut unknown = vec![];
-        for (name, v, basis, est, provenance) in rows {
+        for (name, v, basis, est, provenance, conf) in rows {
+            let conf = if v.is_none() { 0.0 } else { conf };
             if v.is_none() {
                 unknown.push(name);
             }
@@ -254,14 +323,18 @@ impl Scorer {
                 den += weight;
             }
             met_n += usize::from(met);
-            let mut f = json!({"name": name, "value": v, "weight": weight, "threshold": th, "met": met, "basis": basis, "estimate": est, "provenance": provenance});
+            // A known but low-confidence factor that misses its threshold cannot by itself turn the set into a miss.
+            let soft = v.is_some() && !met && conf < LOW_CONFIDENCE;
+            soft_n += usize::from(soft);
+            let mut f = json!({"name": name, "value": v, "weight": weight, "threshold": th, "met": met, "basis": basis, "estimate": est || conf < LOW_CONFIDENCE, "provenance": provenance, "confidence": conf, "low_confidence_miss": soft});
             if name == "role_fit" {
                 f["skills"] = skills.clone();
             }
             factors.push(f);
         }
-        let pct = if gates_passed { met_n as f64 * 100.0 / FACTORS.len() as f64 } else { 0.0 };
-        let known_n = FACTORS.len() - unknown.len();
+        let counted = FACTORS.len() - soft_n;
+        let pct = if gates_passed { met_n as f64 * 100.0 / counted as f64 } else { 0.0 };
+        let known_n = counted - unknown.len();
         let known_pct = if gates_passed && known_n > 0 {
             Some(met_n as f64 * 100.0 / known_n as f64)
         } else if gates_passed {
@@ -290,7 +363,20 @@ impl Scorer {
         t.insert("gates".into(), json!(gates));
         t.insert("gates_passed".into(), json!(gates_passed));
         t.insert("factors".into(), json!(factors));
-        t.insert("score".into(), json!(if den > 0.0 { Some(num / den) } else { None }));
+        // Joint bonus: fast clear flow together with a strong SpaceXAI path beats either alone.
+        let jb = &w["joint_bonus"];
+        let jw = jb["weight"].as_f64().unwrap_or(0.0);
+        let met_of = |n: &str| factors.iter().find(|f| f["name"] == n).is_some_and(|f| f["met"] == true);
+        let joint = match (flow_v, sx) {
+            (Some(a), Some(b)) if met_of("flow") && met_of("spacex_path") => a * b,
+            _ => 0.0,
+        };
+        let base = if den > 0.0 { Some(num / den) } else { None };
+        t.insert("score".into(), json!(base.map(|b| b * (1.0 - jw) + jw * joint)));
+        t.insert(
+            "joint_bonus".into(),
+            json!({"factors": ["flow", "spacex_path"], "weight": jw, "value": joint, "applied": joint > 0.0}),
+        );
         t.insert("known_weight".into(), json!(den));
         t.insert("meets_criteria_pct".into(), json!(pct));
         t.insert("meets_known_criteria_pct".into(), json!(known_pct));
@@ -421,7 +507,22 @@ pub fn eval_outcomes(s: &Scorer, outcomes: &Value, now: &str) -> Result<Value, S
         rows.push(json!({"company": p.firm, "role": p.title, "outcome": outcome, "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "gates_passed": t["gates_passed"], "gates": t["gates"], "factors": t["factors"]}));
     }
     let rate = |a: usize, b: usize| if b == 0 { Value::Null } else { json!(a as f64 / b as f64) };
+    // Outcome split by company origin: attention = any reply (interview/offer/rejected) over applications.
+    let split = |us: bool| {
+        let rs: Vec<&Value> = rows
+            .iter()
+            .filter(|r| {
+                let v = r["factors"].as_array().into_iter().flatten().find(|f| f["name"] == "us_origin");
+                v.and_then(|f| f["value"].as_f64()).is_some_and(|x| (x == 1.0) == us)
+            })
+            .collect();
+        let replied = rs.iter().filter(|r| r["outcome"] != "waiting" && r["outcome"] != "unknown").count();
+        let pos = rs.iter().filter(|r| r["outcome"] == "interview" || r["outcome"] == "offer").count();
+        json!({"n": rs.len(), "replied": replied, "positive": pos, "attention_rate": rate(replied, rs.len()), "positive_rate": rate(pos, rs.len()), "insufficient_data": rs.len() < 10})
+    };
+    let origin_split = json!({"us_hq": split(true), "non_us": split(false)});
     Ok(json!({
+        "origin_split": origin_split,
         "n": rows.len(),
         "decided": decided,
         "positives": positives,

@@ -7,7 +7,7 @@ use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::select::ingest::ingest;
-use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, Config, Scorer};
+use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::session::Session;
 use kanithanj_core::sweep::{sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
@@ -301,6 +301,8 @@ fn load_scorer(dir: &Path, private: &Path) -> Result<Scorer, String> {
         &rd("profile.public.jsonl")?,
         &read_json(private)?,
     )?;
+    let origin = dir.join("company_origin.csv");
+    let cfg = if origin.exists() { cfg.with_origins(&rd("company_origin.csv")?)? } else { cfg };
     Ok(Scorer::new(cfg))
 }
 
@@ -343,6 +345,18 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize) -> Result<(),
         );
     }
     let _ = writeln!(c.out, "{} scored, {} passed gates, {} meet 100% of criteria", traces.len(), pass.len(), full);
+    let uo = |t: &Value| t["factors"].as_array().into_iter().flatten().find(|f| f["name"] == "us_origin").cloned();
+    let sourced = pass.iter().filter(|t| uo(t).is_some_and(|f| f["estimate"] == false)).count();
+    let us = pass.iter().filter(|t| uo(t).is_some_and(|f| f["value"].as_f64() == Some(1.0))).count();
+    let joint = pass.iter().filter(|t| t["joint_bonus"]["applied"] == true).count();
+    let bad = ordering_violations(&traces);
+    let _ = writeln!(
+        c.out,
+        "us_origin: {us} of {} passing are US-HQ; HQ sourced (non-estimate) {sourced} of {}; joint flow+spacex bonus on {joint}; ordering violations {}",
+        pass.len(),
+        pass.len(),
+        bad.len()
+    );
     Ok(())
 }
 
