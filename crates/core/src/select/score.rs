@@ -212,6 +212,45 @@ impl Scorer {
         self.cfg
     }
 
+    /// Remote-from-Sweden state for a role whose work rights are not "yes" (needs a visa or permit).
+    fn remote_from_se(&self, p: &Posting, rights: &str) -> super::general::RemoteSe {
+        use super::general::RemoteSe;
+        let tz = self.tz_offset(p);
+        if rights == "yes" {
+            return RemoteSe {
+                needs_visa: false,
+                status: "not_needed",
+                basis: "work rights yes".into(),
+                remote: None,
+                tz_offset_h: tz,
+            };
+        }
+        let text = format!(" {} {} ", p.title.to_lowercase(), p.location.as_deref().unwrap_or_default().to_lowercase());
+        let scope = ["emea", "europe", "eu"].iter().find(|k| has_word(&text, k));
+        let (remote, basis) = match (p.remote_from_se, p.remote, scope) {
+            (Some(v), _, _) => (Some(v), "stated remote from SE".to_string()),
+            (None, Some(true), Some(k)) => (Some(true), format!("remote posting scoped to {}", k.to_uppercase())),
+            (None, Some(false), _) => (Some(false), "posting is on-site".to_string()),
+            _ => (None, "remote from Sweden not stated".to_string()),
+        };
+        let status = match remote {
+            Some(true) => "remote_from_se_eligible",
+            Some(false) => "visa_required",
+            None => "pending_remote_eligibility",
+        };
+        RemoteSe { needs_visa: true, status, basis, remote, tz_offset_h: tz }
+    }
+
+    /// Hour offset of the listed office from Stockholm, from weights.json `general.visa_remote.tz_offset_h` (keyword map).
+    fn tz_offset(&self, p: &Posting) -> Option<f64> {
+        let loc = format!(" {} ", p.location.as_deref().unwrap_or_default().to_lowercase());
+        self.cfg.weights["general"]["visa_remote"]["tz_offset_h"]
+            .as_object()?
+            .iter()
+            .find(|(k, _)| has_word(&loc, k))
+            .and_then(|(_, v)| v.as_f64())
+    }
+
     /// Named city first, then a named country or area, then remote. Remote maps to the home region only
     /// when the location holds nothing but remote words; any other unmatched place is "unknown" (no default).
     fn place(&self, p: &Posting) -> (Option<String>, Option<String>, &'static str, &'static str) {
@@ -287,10 +326,22 @@ impl Scorer {
         } else {
             format!("region {region:?}: {rights}")
         };
-        gate("work_rights", rights == "yes", rights_detail);
+        let remote = self.remote_from_se(p, rights);
+        let rights_pass = rights == "yes" || remote.status == "remote_from_se_eligible";
+        let rights_detail = match remote.status {
+            "remote_from_se_eligible" => {
+                format!("{rights_detail}; remote from SE eligible ({}): soft penalty", remote.basis)
+            }
+            "pending_remote_eligibility" => format!("{rights_detail}; pending remote eligibility ({})", remote.basis),
+            _ => rights_detail,
+        };
+        gate("work_rights", rights_pass, rights_detail);
         if mode == Mode::Live {
             let (pass, detail) = self.history(p, now)?;
             gate("history", pass, detail);
+        }
+        if let Some(g) = gates.iter_mut().find(|g| g["name"] == "work_rights") {
+            g["status"] = json!(remote.status);
         }
         let gates_passed = gates.iter().all(|g| g["pass"] == true);
 
@@ -301,10 +352,16 @@ impl Scorer {
         let sx = co.and_then(|c| w["spacex_path"][&c.spacex_path].as_f64());
         let fresh = match mode {
             Mode::Eval => Some(1.0),
-            Mode::Live => age.map(|a| (1.0 - a as f64 / max_age as f64).clamp(0.0, 1.0)),
+            Mode::Live => age.map(super::general::freshness),
         };
-        let fresh_basis =
-            if mode == Mode::Eval { "assumed fresh at application time".into() } else { format!("1 - age/{max_age}") };
+        let age_source = p.published_at_source.as_deref().unwrap_or("read");
+        let fresh_conf =
+            if mode == Mode::Eval { 1.0 } else { super::general::age_confidence(&w["general"], age_source) };
+        let fresh_basis = if mode == Mode::Eval {
+            "assumed fresh at application time".into()
+        } else {
+            format!("linear 1.0 at <=7 days to 0 at >=28 days; age {age_source}, confidence {fresh_conf}")
+        };
         let co_prov = co.map_or("unknown", |c| c.provenance.as_str()).to_string();
         let prov = |v: Option<f64>, known: &str| if v.is_some() { known.to_string() } else { "unknown".into() };
         let co_conf = if co_prov == "sourced" { 0.8 } else { 0.4 };
@@ -331,9 +388,11 @@ impl Scorer {
             let weight = w["factor_weights"][name].as_f64().unwrap_or(0.0);
             let th = w["thresholds"][name].as_f64().unwrap_or(1.0);
             let met = v.is_some_and(|x| x >= th);
+            // A derived posting age counts at reduced weight (same rule as the general layer).
+            let eff = if name == "freshness" { weight * fresh_conf } else { weight };
             if let Some(x) = v {
-                num += weight * x;
-                den += weight;
+                num += eff * x;
+                den += eff;
             }
             met_n += usize::from(met);
             // A known but low-confidence factor that misses its threshold cannot by itself turn the set into a miss.
@@ -363,6 +422,7 @@ impl Scorer {
             "remote": lbl(json!(p.remote), "posting", if p.remote.is_some() { "stated" } else { "missing" }),
             "region": lbl(json!(region), region_src, if region.is_some() { "inferred" } else { "missing" }),
             "work_rights": lbl(json!(rights), "private box file", if rights == "unknown" { "missing" } else { "stated" }),
+            "remote_from_se": lbl(json!(remote.remote), &remote.basis, remote.status),
             "published_at": lbl(json!(p.published_at), if age_src_lbl == "derived" { "derived age (not the board date)" } else { "board publishedAt (day precision)" }, if p.published_at.is_none() { "missing" } else if age_src_lbl == "derived" { "derived" } else { "stated" }),
             "description": lbl(json!(p.description.as_ref().map(|d| d.len())), "posting (length shown)", if p.description.is_some() { "stated" } else { "missing" }),
             "company_factors": lbl(json!(co.is_some()), "companies.csv", co.map_or("missing", |_| "estimated")),
@@ -395,7 +455,8 @@ impl Scorer {
             .or_else(|| self.cfg.general["postings"].get(p.firm.to_lowercase()));
         let age_src = p.published_at_source.as_deref().unwrap_or("read");
         let gage = age.map(|days| super::general::Age { days, source: age_src });
-        let gen = super::general::score_general(gcfg, gf, gage, flow_v.is_some());
+        let mut gen = super::general::score_general(gcfg, gf, gage, flow_v.is_some());
+        super::general::apply_visa_remote(gcfg, &mut gen, &remote);
         let ptotal: f64 = FACTORS.iter().map(|n| w["factor_weights"][*n].as_f64().unwrap_or(0.0)).sum();
         let pcov = if ptotal > 0.0 { den / ptotal } else { 0.0 };
         let pused: Vec<&Value> = factors.iter().filter(|f| !f["value"].is_null()).map(|f| &f["name"]).collect();

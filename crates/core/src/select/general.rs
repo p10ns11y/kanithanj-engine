@@ -162,3 +162,101 @@ pub fn combine(cfg: &Value, preference: Option<f64>, general: &Value) -> Option<
     }
     Some(parts.iter().map(|p| p.0 * p.1).sum::<f64>() / den)
 }
+
+/// Remote-from-Sweden state for one posting (built by the scorer from the posting and work rights).
+#[derive(Clone, Debug)]
+pub struct RemoteSe {
+    /// Work rights for the listed place are not "yes" (a visa or permit would be needed to work there).
+    pub needs_visa: bool,
+    /// not_needed | remote_from_se_eligible | visa_required | pending_remote_eligibility
+    pub status: &'static str,
+    pub basis: String,
+    pub remote: Option<bool>,
+    /// Hour offset of the listed office from Stockholm; None = not in the map (unknown).
+    pub tz_offset_h: Option<f64>,
+}
+
+/// Timezone closeness to Stockholm: 1 - |offset| / max_offset_h (default 8), clamped to 0..1.
+pub fn tz_closeness(cfg: &Value, offset_h: f64) -> f64 {
+    let max = cfg["visa_remote"]["max_offset_h"].as_f64().unwrap_or(8.0);
+    (1.0 - offset_h.abs() / max).clamp(0.0, 1.0)
+}
+
+/// For a role that needs a visa, rebuild `location_visa` from a visa penalty (0), remote-from-SE (1/0/unknown) and
+/// timezone closeness, weighted by `general.visa_remote.inputs` (default 1/2/1), plus `sponsored_relocation` from
+/// facts if known. The facts' own `stockholm_or_eu_remote` and `timezone_family` are superseded (not counted), so
+/// remote and timezone are counted once. The factor's weight is multiplied by `visa_remote.boost` (default 2).
+/// Roles that need no visa are left as they are.
+pub fn apply_visa_remote(cfg: &Value, gen: &mut Value, r: &RemoteSe) {
+    gen["visa_remote"] = json!({"needs_visa": r.needs_visa, "status": r.status, "basis": r.basis, "remote_from_se": r.remote, "tz_offset_h": r.tz_offset_h});
+    if !r.needs_visa || gen["factors"].as_array().is_none_or(|f| f.is_empty()) {
+        return;
+    }
+    let vr = &cfg["visa_remote"];
+    let iw = |n: &str, d: f64| vr["inputs"][n].as_f64().unwrap_or(d);
+    let boost = vr["boost"].as_f64().unwrap_or(2.0);
+    let Some(f) = gen["factors"].as_array_mut().and_then(|a| a.iter_mut().find(|f| f["name"] == "location_visa"))
+    else {
+        return;
+    };
+    let sponsored =
+        f["inputs"].as_array().and_then(|a| a.iter().find(|i| i["name"] == "sponsored_relocation")).cloned();
+    let tz = r.tz_offset_h.map(|o| tz_closeness(cfg, o));
+    let remote_v = r.remote.map(|b| if b { 1.0 } else { 0.0 });
+    let mut inputs = vec![
+        json!({"name": "visa_penalty", "value": 0.0, "weight": iw("visa_penalty", 1.0), "status": "known", "basis": "work rights for the listed place need a visa or permit", "confidence": 1.0, "source": "work_rights"}),
+        json!({"name": "remote_from_se", "value": remote_v, "weight": iw("remote_from_se", 2.0), "status": if remote_v.is_some() { "known" } else { "unknown" }, "basis": r.basis, "confidence": 1.0, "source": "posting"}),
+        json!({"name": "timezone_closeness", "value": tz, "weight": iw("timezone_closeness", 1.0), "status": if tz.is_some() { "known" } else { "unknown" }, "basis": r.tz_offset_h.map_or("office not in tz map".into(), |o| format!("{o:+} h from Stockholm")), "confidence": 1.0, "source": "tz map"}),
+    ];
+    if let Some(s) = sponsored.filter(|s| s["status"] == "known") {
+        let mut s = s;
+        s["weight"] = json!(iw("sponsored_relocation", 1.0));
+        inputs.push(s);
+    }
+    for n in ["stockholm_or_eu_remote", "timezone_family"] {
+        inputs.push(json!({"name": n, "value": null, "status": "superseded_by_visa_remote", "basis": "counted once via remote_from_se / timezone_closeness"}));
+    }
+    let (mut s, mut d) = (0.0, 0.0);
+    for i in &inputs {
+        if let (Some(v), Some(w)) = (i["value"].as_f64(), i["weight"].as_f64()) {
+            s += v * w;
+            d += w;
+        }
+    }
+    let w = f["weight"].as_f64().unwrap_or(0.0) * boost;
+    f["weight"] = json!(w);
+    f["value"] = json!(s / d);
+    f["status"] = json!("known");
+    f["counted"] = json!(true);
+    f["confidence"] = json!(1.0);
+    f["effective_weight"] = json!(w);
+    f["visa_boost"] = json!(boost);
+    f["inputs"] = json!(inputs);
+    recompute(gen);
+}
+
+/// Recompute score, coverage, used and unknown lists from the factor array (after a factor was rebuilt).
+fn recompute(gen: &mut Value) {
+    let fs = gen["factors"].as_array().cloned().unwrap_or_default();
+    let (mut num, mut den, mut total) = (0.0, 0.0, 0.0);
+    let (mut used, mut unknown) = (vec![], vec![]);
+    for f in &fs {
+        total += f["weight"].as_f64().unwrap_or(0.0);
+        match (f["counted"] == true, f["value"].as_f64(), f["effective_weight"].as_f64()) {
+            (true, Some(v), Some(e)) => {
+                num += e * v;
+                den += e;
+                used.push(f["name"].clone());
+            }
+            _ => unknown.push(f["name"].clone()),
+        }
+    }
+    let raw = if den > 0.0 { Some(num / den) } else { None };
+    gen["raw_score"] = json!(raw);
+    gen["score"] = if gen["vetoed"] == true { json!(0.0) } else { json!(raw) };
+    gen["known_weight"] = json!(den);
+    gen["total_weight"] = json!(total);
+    gen["coverage"] = json!(if total > 0.0 { den / total } else { 0.0 });
+    gen["factors_used"] = json!(used);
+    gen["unknown_factors"] = json!(unknown);
+}

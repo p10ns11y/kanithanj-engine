@@ -66,6 +66,7 @@ fn post(firm: &str, title: &str, loc: &str, remote: Option<bool>, days_old: i64)
         work_permit: None,
         description: None,
         published_at_source: None,
+        remote_from_se: None,
     }
 }
 fn factor<'a>(t: &'a Value, name: &str) -> &'a Value {
@@ -92,7 +93,7 @@ fn remote_eu_fullstack_at_si_native_firm_passes_gates_with_full_trace() {
     assert_eq!(factor(&t, "si_wave")["value"], 1.0);
     assert_eq!(factor(&t, "city")["value"], 0.622);
     assert_eq!(factor(&t, "city")["met"], true);
-    assert!((factor(&t, "freshness")["value"].as_f64().unwrap() - 2.0 / 3.0).abs() < 1e-12);
+    assert_eq!(factor(&t, "freshness")["value"], 1.0, "7 days old: full freshness on the 7-to-28-day decay");
     // spacex_path med = 0.5 meets 0.5; all six met
     assert_eq!(t["meets_criteria_pct"], 100.0);
 }
@@ -151,10 +152,10 @@ fn unknown_company_factors_are_null_not_met_and_excluded_from_weights() {
     let t = scorer().score(&post("truecaller", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
     assert_eq!(factor(&t, "flow")["value"], Value::Null);
     assert_eq!(factor(&t, "flow")["met"], false);
-    // role_fit 1, city .622, freshness 20/21, us_origin .3 (no origin row) known; si_wave, spacex_path, flow unknown.
+    // role_fit 1, city .622, freshness 1.0 (1 day), us_origin .3 (no origin row) known; si_wave, spacex_path, flow unknown.
     // No joint bonus (flow unknown): score = base * (1 - 0.1).
     let w = 0.16 + 0.06 + 0.05 + 0.18;
-    let want = 0.9 * (0.16 * 1.0 + 0.06 * 0.622 + 0.05 * (20.0 / 21.0) + 0.18 * 0.3) / w;
+    let want = 0.9 * (0.16 * 1.0 + 0.06 * 0.622 + 0.05 * 1.0 + 0.18 * 0.3) / w;
     assert!((t["score"].as_f64().unwrap() - want).abs() < 1e-9, "{t}");
     assert!((t["known_weight"].as_f64().unwrap() - w).abs() < 1e-12);
     // 3 met of 6 counted: the low-confidence us_origin miss is not counted against the posting.
@@ -549,7 +550,7 @@ fn eval_reports_origin_split_with_n() {
 fn ordering_and_bonus_edges() {
     let s = origin_scorer();
     let us = s.score(&post("usco", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
-    let us2 = s.score(&post("usco", "Frontend Engineer", "Stockholm", None, 2), NOW).unwrap();
+    let us2 = s.score(&post("usco", "Frontend Engineer", "Stockholm", None, 10), NOW).unwrap();
     // Two US-HQ postings in any order: never a violation.
     assert!(ordering_violations(&[us2.clone(), us.clone()]).is_empty());
     // Non-US above a US posting that is worse on freshness: not dominated, no violation.
@@ -559,4 +560,20 @@ fn ordering_and_bonus_edges() {
     assert_eq!(factor(&half, "us_origin")["low_confidence_miss"], false, "0.5 is not below the bar");
     let c = scorer().score(&post("cursor", "Frontend Engineer", "Stockholm", None, 1), NOW).unwrap();
     assert!((c["joint_bonus"]["value"].as_f64().unwrap() - 0.45).abs() < 1e-9, "{c}");
+}
+
+#[test]
+fn preference_freshness_uses_7_to_28_day_decay_and_derived_age_weighs_less() {
+    let s = scorer();
+    let at = |d| s.score(&post("elevenlabs", "Full-Stack Engineer", "Remote", Some(true), d), NOW).unwrap();
+    assert_eq!(factor(&at(7), "freshness")["value"], 1.0);
+    assert!((factor(&at(14), "freshness")["value"].as_f64().unwrap() - 2.0 / 3.0).abs() < 1e-12);
+    let read = at(14);
+    let mut p = post("elevenlabs", "Full-Stack Engineer", "Remote", Some(true), 14);
+    p.published_at_source = Some("derived".into());
+    let der = s.score(&p, NOW).unwrap();
+    assert!(factor(&der, "freshness")["basis"].as_str().unwrap().contains("derived, confidence 0.5"));
+    let (kr, kd) = (read["known_weight"].as_f64().unwrap(), der["known_weight"].as_f64().unwrap());
+    assert!((kr - kd - 0.05 * 0.5).abs() < 1e-12, "derived freshness counts at half weight: {kr} vs {kd}");
+    assert!(der["preference"]["coverage"].as_f64().unwrap() < read["preference"]["coverage"].as_f64().unwrap());
 }

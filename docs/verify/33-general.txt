@@ -13,3 +13,9 @@ c33b (follow-up):
 $ cargo test -p kanithanj-core --test general   (10 tests: + freshness decay 1.0 at <=7 to 0 at >=28; freshness alone flags hire_likelihood thin; derived age lowers confidence, effective weight and coverage, run field labelled derived; "Member of Technical Staff" passes the title rule)
 Box re-run of the 4 packs, 21 Oct 2026 (Stockholm time): Legora and Cursor ages marked derived, Modal and ElevenLabs read; output kept in the private selection folder, not in git.
 cargo fmt --check, clippy -D warnings, cargo test --workspace: green.
+
+c33c (visa roles: remote from SE + timezone; preference freshness on the same decay):
+$ cargo test -p kanithanj-core --test general   (14 tests: + remote EMEA listed in London passes work rights as remote_from_se_eligible with soft penalty, location_visa = 2.875/4 at weight 0.20; unknown remote keeps the hard check, shown as pending remote eligibility; remote + close timezone beats a far timezone; facts' remote/timezone superseded, Swedish role untouched)
+$ cargo test -p kanithanj-core --test score   (28 tests: + preference freshness 1.0 at 7 days, 2/3 at 14, derived age at half weight and lower coverage; 3 older expectations moved to the new decay)
+Box re-run of the 4 packs, 21 Oct 2026 (Stockholm time), run c; output kept in the private selection folder, not in git.
+cargo fmt --check, clippy -D warnings, cargo test --workspace: green.

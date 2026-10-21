@@ -128,6 +128,7 @@ pub fn ingest(pull: &Value, source_rank_csv: &str) -> Result<IngestReport, Strin
             work_permit: None,
             description: r["desc"].as_str().map(strip_html).filter(|d| !d.is_empty()),
             published_at_source: None,
+            remote_from_se: None,
         });
     }
     out.failed_boards = boards.iter().filter(|(_, v)| v.as_bool() == Some(false)).map(|(k, _)| k.clone()).collect();

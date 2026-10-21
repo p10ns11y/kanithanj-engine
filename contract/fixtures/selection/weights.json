@@ -153,6 +153,39 @@
   "blend": {
    "preference": 0.5,
    "general": 0.5
+  },
+  "visa_remote": {
+   "note": "Roles that need a visa: location_visa is rebuilt from visa_penalty (0), remote_from_se and timezone_closeness (1 - |h|/max_offset_h), weight x boost. Facts' stockholm_or_eu_remote and timezone_family are superseded, so nothing counts twice.",
+   "boost": 2.0,
+   "max_offset_h": 8,
+   "inputs": {
+    "visa_penalty": 1.0,
+    "remote_from_se": 2.0,
+    "timezone_closeness": 1.0,
+    "sponsored_relocation": 1.0
+   },
+   "tz_offset_h": {
+    "stockholm": 0,
+    "london": -1,
+    "dublin": -1,
+    "lisbon": -1,
+    "berlin": 0,
+    "paris": 0,
+    "amsterdam": 0,
+    "helsinki": 1,
+    "new york": -6,
+    "nyc": -6,
+    "boston": -6,
+    "toronto": -6,
+    "san francisco": -9,
+    "sf": -9,
+    "seattle": -9,
+    "los angeles": -9,
+    "tokyo": 7,
+    "singapore": 6,
+    "dubai": 2,
+    "abu dhabi": 2
+   }
   }
  }
 }

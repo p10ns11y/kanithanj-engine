@@ -31,6 +31,10 @@ pub struct Posting {
     /// relative age or a note). None = "read" when published_at comes from the board pull.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_at_source: Option<String>,
+    /// Can the role be done remotely from Sweden? Some(true/false) when the posting or pack says so; None = not
+    /// stated (a remote posting whose title or location names EMEA/Europe/EU counts as yes; otherwise unknown).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_from_se: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -264,6 +268,7 @@ pub fn sweep(docs: &[(Source, Value)], fetched_at: &str, permit: &BTreeMap<Strin
                 work_permit: Some(wp.unwrap_or_else(|| "unknown".into())),
                 description: None,
                 published_at_source: None,
+                remote_from_se: None,
             });
         }
     }

@@ -51,6 +51,7 @@ fn post(firm: &str) -> Posting {
         work_permit: None,
         description: None,
         published_at_source: None,
+        remote_from_se: None,
     }
 }
 fn cfg() -> Value {
@@ -218,4 +219,88 @@ fn member_of_technical_staff_passes_title_rule() {
     let t = scorer(false).score(&p, NOW).unwrap();
     let g = t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "title_family").unwrap();
     assert_eq!(g["pass"], true, "{g}");
+}
+
+fn london(remote: Option<bool>, title: &str) -> Posting {
+    let mut p = post("cursor");
+    p.title = title.into();
+    p.location = Some("London".into());
+    p.remote = remote;
+    p
+}
+fn gate<'a>(t: &'a Value, n: &str) -> &'a Value {
+    t["gates"].as_array().unwrap().iter().find(|g| g["name"] == n).unwrap()
+}
+fn locv(t: &Value) -> &Value {
+    t["general"]["factors"].as_array().unwrap().iter().find(|f| f["name"] == "location_visa").unwrap()
+}
+
+#[test]
+fn remote_emea_role_listed_in_london_is_remote_from_se_eligible_with_soft_penalty() {
+    let t = scorer(true).score(&london(Some(true), "Forward Deployed Engineer - EMEA"), NOW).unwrap();
+    let g = gate(&t, "work_rights");
+    assert_eq!(g["pass"], true, "{g}");
+    assert_eq!(g["status"], "remote_from_se_eligible");
+    assert!(g["detail"].as_str().unwrap().contains("soft penalty"));
+    let f = locv(&t);
+    // visa 0 (w1) + remote 1 (w2) + tz London -1h -> 1 - 1/8 (w1) = 2.875 / 4; weight 0.10 x boost 2.
+    assert!((f["value"].as_f64().unwrap() - 2.875 / 4.0).abs() < 1e-12, "{f}");
+    assert_eq!(f["weight"], 0.2);
+    assert_eq!(t["fields"]["remote_from_se"]["confidence"], "remote_from_se_eligible");
+}
+
+#[test]
+fn unknown_remote_keeps_hard_check_marked_pending_and_never_guesses() {
+    let t = scorer(true).score(&london(None, "Forward Deployed Engineer"), NOW).unwrap();
+    let g = gate(&t, "work_rights");
+    assert_eq!(g["pass"], false);
+    assert_eq!(g["status"], "pending_remote_eligibility");
+    assert!(g["detail"].as_str().unwrap().contains("pending remote eligibility"));
+    let f = locv(&t);
+    let r = f["inputs"].as_array().unwrap().iter().find(|i| i["name"] == "remote_from_se").unwrap();
+    assert_eq!(r["status"], "unknown");
+    assert_eq!(r["value"], Value::Null);
+    // remote with no EMEA/Europe scope is unknown too, not yes
+    let t2 = scorer(true).score(&london(Some(true), "Forward Deployed Engineer"), NOW).unwrap();
+    assert_eq!(gate(&t2, "work_rights")["status"], "pending_remote_eligibility");
+    // on-site London: visa required, hard check fails
+    let t3 = scorer(true).score(&london(Some(false), "Forward Deployed Engineer - EMEA"), NOW).unwrap();
+    assert_eq!(gate(&t3, "work_rights")["status"], "visa_required");
+    assert_eq!(gate(&t3, "work_rights")["pass"], false);
+}
+
+#[test]
+fn remote_and_close_timezone_largely_offset_the_visa_penalty() {
+    let c = cfg();
+    let close = kanithanj_core::select::general::tz_closeness(&c, -1.0);
+    let far = kanithanj_core::select::general::tz_closeness(&c, -9.0);
+    assert!((close - 0.875).abs() < 1e-12);
+    assert_eq!(far, 0.0);
+    let near = scorer(true).score(&london(Some(true), "Engineer EMEA remote"), NOW).unwrap();
+    let mut p = london(Some(true), "Engineer Europe");
+    p.location = Some("San Francisco".into());
+    let sf = scorer(true).score(&p, NOW).unwrap();
+    let (a, b) = (locv(&near)["value"].as_f64().unwrap(), locv(&sf)["value"].as_f64().unwrap());
+    assert!(a > 0.7 && b < a, "{a} {b}");
+}
+
+#[test]
+fn visa_remote_rule_counts_remote_and_timezone_once() {
+    // facts give stockholm_or_eu_remote and timezone_family; for a visa role they are superseded, not added.
+    let g = json!({"postings": {"cursor": {"location_visa": {
+        "stockholm_or_eu_remote": {"value": 1.0, "basis": "t"},
+        "timezone_family": {"value": 1.0, "basis": "t"}}}}});
+    let t = scorer_with(&read("companies.csv"), Some(g)).score(&london(Some(true), "FDE - EMEA"), NOW).unwrap();
+    let f = locv(&t);
+    for n in ["stockholm_or_eu_remote", "timezone_family"] {
+        let i = f["inputs"].as_array().unwrap().iter().find(|i| i["name"] == n).unwrap();
+        assert_eq!(i["status"], "superseded_by_visa_remote", "{i}");
+    }
+    assert!((f["value"].as_f64().unwrap() - 2.875 / 4.0).abs() < 1e-12);
+    // A Swedish role is untouched: facts count as before, no boost.
+    let mut se = post("elevenlabs");
+    se.location = Some("Stockholm".into());
+    let t2 = scorer(true).score(&se, NOW).unwrap();
+    assert_eq!(t2["general"]["visa_remote"]["needs_visa"], false);
+    assert_eq!(locv(&t2)["weight"], 0.1);
 }
