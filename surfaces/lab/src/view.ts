@@ -56,3 +56,21 @@ export function selectView(events: CoreEvent[], actions: UserAction[]) {
     s2hits: events.filter((e) => e.si_used && e.cache === 'hit').length,
   };
 }
+
+// Ranked rows as received from the core: preference, general and combined, each with its coverage. Display only.
+export interface Layer { score: number | null; coverage: number }
+export interface RankedRow { id: string; firm: string; role: string; preference: Layer | null; general: Layer | null; combined: Layer | null; vetoed: boolean }
+
+const layer = (l: any): Layer | null => (l ? { score: l.score ?? null, coverage: l.coverage } : null);
+
+export function rankedRows(events: CoreEvent[]): RankedRow[] {
+  const last = events.filter((e) => Array.isArray(e.data.ranked)).at(-1);
+  return (last?.data.ranked ?? []).map((r: any) => ({
+    id: r.id, firm: r.firm, role: r.role,
+    preference: layer(r.preference), general: layer(r.general), combined: layer(r.combined), vetoed: r.vetoed === true,
+  }));
+}
+
+// "0.628 (47% known)" or "unknown"; a missing layer reads "not sent".
+export const layerText = (l: Layer | null) =>
+  !l ? 'not sent' : `${l.score === null ? 'unknown' : l.score.toFixed(3)} (${Math.round(l.coverage * 100)}% known)`;
