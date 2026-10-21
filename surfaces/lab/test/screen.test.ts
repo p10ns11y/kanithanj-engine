@@ -14,7 +14,7 @@ const pick = (data: any): CoreEvent => ({ t: 2.3, run_id: 'run-x', step: 'pick',
 const ROWS = [
   { id: 'a', firm: 'Synth A', role: 'Engineer', thin: true, preference: { score: 0.8, coverage: 1, factors_used: ['flow'], unknown_factors: [] },
     general: { score: 0.5, coverage: 0.25, factors_used: ['hire_likelihood'], unknown_factors: ['skill_match'] }, combined: { score: 0.65, coverage: 0.625, factors_used: ['preference.flow'] } },
-  { id: 'b', firm: 'Synth <B>', role: 'Dev', vetoed: true, work_rights: 'pending_remote_eligibility', general: { score: null, coverage: 0 } },
+  { id: 'b', firm: 'Synth <B>', role: 'Dev', vetoed: true, work_rights: 'pending', general: { score: null, coverage: 0 } },
 ];
 
 describe('next tap', () => {
@@ -50,7 +50,7 @@ describe('rows, marks and why as received', () => {
   it('marks are read, never derived', () => {
     expect(rowMarks(ROWS[0])).toEqual(['thin']);
     expect(rowMarks(ROWS[1])).toEqual(['veto', 'pending']);
-    expect(rowMarks({ thin: 'yes', vetoed: 1, work_rights: 'visa_required' })).toEqual([]);
+    expect(rowMarks({ thin: 'yes', vetoed: 1, work_rights: 'fail' })).toEqual([]);
   });
   it('why per layer, missing lists empty', () => {
     expect(rowWhy(ROWS[0])).toEqual({ preference: { used: ['flow'], unknown: [] }, general: { used: ['hire_likelihood'], unknown: ['skill_match'] }, combined: { used: ['preference.flow'], unknown: [] } });

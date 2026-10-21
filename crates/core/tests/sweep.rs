@@ -48,3 +48,16 @@ fn deterministic() {
 fn title_family_strips_seniority() {
     assert_eq!(title_family("Senior Backend Engineer II"), title_family("Backend Engineer"));
 }
+
+#[test]
+fn old_posting_json_without_newer_fields_still_deserializes() {
+    let old = r#"{"posting_id":"p1","url":"https://example.com/j/1","firm":"Synth","title":"Engineer","source":"ashby",
+        "fetched_at":"2026-01-01T00:00:00Z","content_hash":"h","open":true,"published_at":null,"location":null,
+        "country":null,"remote":null,"work_permit":null}"#;
+    let p: kanithanj_core::sweep::Posting = serde_json::from_str(old).unwrap();
+    assert_eq!(p.published_at_source, None);
+    assert_eq!(p.remote_from_se, None);
+    assert_eq!(p.description, None);
+    let back = serde_json::to_value(&p).unwrap();
+    assert!(back.get("published_at_source").is_none() && back.get("remote_from_se").is_none());
+}

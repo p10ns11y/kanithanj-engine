@@ -397,7 +397,7 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize, general: Opti
     }
     let ranked: Vec<Value> = shown
         .iter()
-        .map(|t| json!({"id": t["posting_id"], "firm": t["firm"], "role": t["title"], "where": t["city"], "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "preference_score": t["preference_score"], "general_score": t["general_score"], "combined_score": t["combined_score"], "preference": t["preference"], "general": {"score": t["general"]["score"], "coverage": t["general"]["coverage"], "factors_used": t["general"]["factors_used"], "unknown_factors": t["general"]["unknown_factors"]}, "combined": t["combined"], "vetoed": t["general"]["vetoed"]}))
+        .map(|t| json!({"id": t["posting_id"], "firm": t["firm"], "role": t["title"], "where": t["city"], "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "preference_score": t["preference_score"], "general_score": t["general_score"], "combined_score": t["combined_score"], "preference": t["preference"], "general": {"score": t["general"]["score"], "coverage": t["general"]["coverage"], "factors_used": t["general"]["factors_used"], "unknown_factors": t["general"]["unknown_factors"]}, "combined": t["combined"], "vetoed": t["general"]["vetoed"], "thin": t["thin"], "work_rights": t["work_rights"]}))
         .collect();
     let ids: Vec<&Value> = shown.iter().map(|t| &t["posting_id"]).collect();
     let d = json!({"awaits": "approve", "fields": ids, "ranked": ranked, "gates_passed": pass.len(), "meets_100pct": full, "scored": traces.len(), "actions": ["approve", "steer"], "trace": "store/<run>/traces.json"});

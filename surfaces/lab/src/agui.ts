@@ -25,7 +25,7 @@ export function toAgui(events: CoreEvent[]): AguiFrame[] {
       : e.status === 'needs_user' ? { type: 'CUSTOM', name: 'needs_user', value: { step: e.step, awaits: e.data.awaits, actions: e.data.actions } }
       : { type: 'CUSTOM', name: `step_${e.status}`, value: { step: e.step } };
     out.push({ ...kind, rawEvent: e });
-    out.push({ type: 'STATE_DELTA', delta: [{ op: 'add', path: `/steps/${e.step}`, value: e.data }] });
+    out.push({ type: 'STATE_DELTA', delta: [{ op: 'add', path: `/steps/${e.step}`, value: e.data }], rawEvent: e });
   }
   out.push({ type: 'RUN_FINISHED', threadId: run, runId: run });
   return out;

@@ -71,7 +71,7 @@ export function rowMarks(r: any): string[] {
   const m: string[] = [];
   if (r.thin === true) m.push('thin');
   if (r.vetoed === true) m.push('veto');
-  if (r.work_rights === 'pending_remote_eligibility') m.push('pending');
+  if (r.work_rights === 'pending') m.push('pending');
   return m;
 }
 

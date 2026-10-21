@@ -7,20 +7,22 @@ use std::path::Path;
 
 /// One run's contract events as an AG-UI stream: RUN_STARTED, per event STEP_STARTED / STEP_FINISHED,
 /// data as STATE_DELTA (JSON Patch under /steps/<step>), needs_user and failed as CUSTOM, then RUN_FINISHED.
+/// Every frame built from a core event carries that event, unchanged, in `rawEvent` (the AG-UI base-event field),
+/// so a client can rebuild the contract stream without loss. RUN_STARTED / RUN_FINISHED have no core event.
 pub fn to_agui(run_id: &str, events: &[Value]) -> Vec<Value> {
     let mut out = vec![json!({"type": "RUN_STARTED", "threadId": run_id, "runId": run_id})];
     for e in events {
         let step = e["step"].as_str().unwrap_or("unknown");
         let ts = &e["ts"];
-        match e["status"].as_str().unwrap_or_default() {
-            "running" => out.push(json!({"type": "STEP_STARTED", "stepName": step, "timestamp": ts})),
-            "done" => out.push(json!({"type": "STEP_FINISHED", "stepName": step, "timestamp": ts})),
-            "needs_user" => out.push(json!({"type": "CUSTOM", "name": "needs_user", "value": {"step": step, "awaits": e["data"]["awaits"], "actions": e["data"]["actions"]}, "timestamp": ts})),
-            other => out.push(json!({"type": "CUSTOM", "name": format!("step_{other}"), "value": {"step": step}, "timestamp": ts})),
-        }
+        out.push(match e["status"].as_str().unwrap_or_default() {
+            "running" => json!({"type": "STEP_STARTED", "stepName": step, "timestamp": ts, "rawEvent": e}),
+            "done" => json!({"type": "STEP_FINISHED", "stepName": step, "timestamp": ts, "rawEvent": e}),
+            "needs_user" => json!({"type": "CUSTOM", "name": "needs_user", "value": {"step": step, "awaits": e["data"]["awaits"], "actions": e["data"]["actions"]}, "timestamp": ts, "rawEvent": e}),
+            other => json!({"type": "CUSTOM", "name": format!("step_{other}"), "value": {"step": step}, "timestamp": ts, "rawEvent": e}),
+        });
         if !e["data"].is_null() {
             let patch = json!([{"op": "add", "path": format!("/steps/{step}"), "value": e["data"]}]);
-            out.push(json!({"type": "STATE_DELTA", "delta": patch}));
+            out.push(json!({"type": "STATE_DELTA", "delta": patch, "rawEvent": e}));
         }
     }
     out.push(json!({"type": "RUN_FINISHED", "threadId": run_id, "runId": run_id}));

@@ -249,6 +249,7 @@ fn stated_remote_from_se_role_listed_in_london_is_eligible_with_soft_penalty() {
     assert!((f["value"].as_f64().unwrap() - 2.875 / 4.0).abs() < 1e-12, "{f}");
     assert_eq!(f["weight"], 0.2);
     assert_eq!(t["fields"]["remote_from_se"]["confidence"], "remote_from_se_eligible");
+    assert_eq!(t["work_rights"], "pass");
 }
 
 #[test]
@@ -273,6 +274,10 @@ fn unknown_remote_keeps_hard_check_marked_pending_and_never_guesses() {
     // on-site London: visa required, hard check fails
     let t3 = scorer(true).score(&london(Some(false), "Forward Deployed Engineer - EMEA"), NOW).unwrap();
     assert_eq!(gate(&t3, "work_rights")["status"], "visa_required");
+    // Row mark for views: pass | fail | pending, from the same hard check.
+    assert_eq!(t["work_rights"], "pending");
+    assert_eq!(t2["work_rights"], "pending");
+    assert_eq!(t3["work_rights"], "fail");
     assert_eq!(gate(&t3, "work_rights")["pass"], false);
 }
 
@@ -315,4 +320,14 @@ fn visa_remote_rule_counts_remote_and_timezone_once() {
     let t2 = scorer(true).score(&se, NOW).unwrap();
     assert_eq!(t2["general"]["visa_remote"]["needs_visa"], false);
     assert_eq!(locv(&t2)["weight"], 0.1);
+}
+
+#[test]
+fn ranked_row_carries_thin_mark_from_general_layer() {
+    for firm in ["elevenlabs", "modal", "cursor"] {
+        let t = scorer(true).score(&post(firm), NOW).unwrap();
+        let any = t["general"]["factors"].as_array().unwrap().iter().any(|f| f["thin_coverage"] == true);
+        assert_eq!(t["thin"], any, "{firm}");
+        assert!(t["thin"].is_boolean());
+    }
 }

@@ -294,6 +294,8 @@ fn select_with_general_prints_three_scores_with_coverage_and_score_cmd_returns_j
         for k in ["preference", "general", "combined"] {
             assert!(r[k].get("coverage").is_some() && r[k].get("factors_used").is_some(), "{k}: {r}");
         }
+        assert!(r["thin"].is_boolean(), "{r}");
+        assert!(["pass", "fail", "pending"].contains(&r["work_rights"].as_str().unwrap()), "{r}");
     }
     let store = d.path().join("store/run-g/postings.json");
     let j = run(&[

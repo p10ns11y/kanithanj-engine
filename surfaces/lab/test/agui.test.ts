@@ -25,7 +25,7 @@ describe('toAgui mirrors the core adapter and keeps rawEvent', () => {
     ev.forEach((e, i) => {
       const step = f[1 + 2 * i], delta = f[2 + 2 * i];
       expect(step.rawEvent).toEqual(e);
-      expect(delta).toEqual({ type: 'STATE_DELTA', delta: [{ op: 'add', path: `/steps/${e.step}`, value: e.data }] });
+      expect(delta).toEqual({ type: 'STATE_DELTA', delta: [{ op: 'add', path: `/steps/${e.step}`, value: e.data }], rawEvent: e });
       if (e.status === 'running') expect(step).toMatchObject({ type: 'STEP_STARTED', stepName: e.step });
       else if (e.status === 'done') expect(step).toMatchObject({ type: 'STEP_FINISHED', stepName: e.step });
       else if (e.status === 'needs_user')

@@ -483,6 +483,16 @@ impl Scorer {
             )
             .collect();
         t.insert("combined".into(), json!({"score": comb, "coverage": ccov, "factors_used": cused}));
+        // Row marks for views (read, never derived there): thin = a general factor rests on one thin input;
+        // work_rights = the hard check as pass | fail | pending (pending = remote scope not yet stated).
+        let thin = gen["factors"].as_array().is_some_and(|f| f.iter().any(|f| f["thin_coverage"] == true));
+        t.insert("thin".into(), json!(thin));
+        let wr = match (rights_pass, remote.status) {
+            (true, _) => "pass",
+            (false, "pending_remote_eligibility") => "pending",
+            _ => "fail",
+        };
+        t.insert("work_rights".into(), json!(wr));
         t.insert("general".into(), gen);
         t.insert(
             "joint_bonus".into(),

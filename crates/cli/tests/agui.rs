@@ -37,6 +37,10 @@ fn maps_contract_events_to_agui() {
     assert_eq!(a[4]["name"], "needs_user");
     assert_eq!(a[4]["value"], json!({"step": "pick", "awaits": "approve", "actions": ["approve", "steer"]}));
     assert_eq!(a[6]["name"], "step_failed");
+    // Every frame from a core event carries it unchanged in `rawEvent`; run frames have none.
+    let raw: Vec<&Value> = a[1..a.len() - 1].iter().map(|f| &f["rawEvent"]).collect();
+    assert_eq!(raw, [&evs[0], &evs[0], &evs[1], &evs[2], &evs[2], &evs[3], &evs[3]]);
+    assert!(a[0].get("rawEvent").is_none() && a[8].get("rawEvent").is_none());
     assert_eq!(sse(&a[..1]), "data: {\"type\":\"RUN_STARTED\",\"threadId\":\"run-a\",\"runId\":\"run-a\"}\n\n");
 }
 
