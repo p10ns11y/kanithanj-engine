@@ -50,6 +50,7 @@ flowchart TD
 | Weights and thresholds | `weights.json` (city weights from weights.yaml; factor weights are new and uncalibrated) | — |
 | Cities | `cities.csv` (27 cities, Numbeo-derived total, basis) | — |
 | Companies | `companies.csv` (10 firms: flow, SI-native, SpaceXAI path; all estimates) | — |
+| Title families | `weights.json` → `title_families` ("general" accepts "software engineer" and "member of technical staff") | — |
 | Profile | `profile.public.jsonl` (public core skills, niches, goal only; the loader refuses non-public nodes) | full graph |
 | Work rights, history, outcomes | `private.synthetic.json` (synthetic) | `private.json`, `outcomes.json` (--private, --outcomes) |
 
@@ -94,7 +95,7 @@ Each part lists `factors_used` and a `coverage` figure: the share of that layer'
 | Factor | Weight | Sub-inputs (0..1, each with a basis) |
 |---|---|---|
 | skill_match | 0.20 | must-have overlap |
-| hire_likelihood | 0.15 | seniority fit, posting under 14 days old (from the posting date), referral or warm intro, unlike past rejection patterns |
+| hire_likelihood | 0.15 | seniority fit, posting freshness (from the posting date: 1.0 at 7 days or fewer, falling linearly to 0 at 28 days or more), referral or warm intro, unlike past rejection patterns |
 | niche_fit | 0.15 | adjacent thinking, product-engineering creativity, catching bottlenecks early, human-approved agent tooling |
 | comp_stability | 0.15 | pay vs debt plan, funding/runway, contract security |
 | location_visa | 0.10 | Stockholm or EU remote, sponsored relocation, timezone/family |
@@ -105,6 +106,8 @@ Each part lists `factors_used` and a `coverage` figure: the share of that layer'
 Facts come from a per-posting file (`--general <file>`, keyed by posting id or firm). Real facts stay on the box; the repo has `general.synthetic.json` only.
 
 - **Unknowns are never guessed.** A sub-input with no value is `unknown`. A factor's value is the mean of its known sub-inputs; a factor with none known is listed in `unknown_factors`, left out, and the remaining weights are renormalized.
+- **Thin coverage.** When posting freshness is the only known hire-likelihood input, that factor carries `thin_coverage: true`: the odds of an offer then rest on the posting date alone.
+- **Read vs derived posting age.** Each posting has `published_at_source`: `read` (the board's own date, the default for board pulls) or `derived` (worked out, for example from a relative "12 days old" or a note). A derived age gets confidence `general.derived_age_confidence` (default 0.5). Each sub-input shows its `confidence` and `source`; a factor counts with `weight × mean confidence` of its known sub-inputs (`effective_weight`), so a derived age both pulls less on the general score and lowers coverage. The run JSON's `fields.published_at` is labelled `derived` instead of `stated`.
 - **Hard red flags veto.** Any entry in `red_flags` with `"hard": true` sets general and combined to 0 and `vetoed: true`; the preference score is still shown.
 
 ### No double count between process_cost and preference flow

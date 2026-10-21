@@ -27,6 +27,10 @@ pub struct Posting {
     /// Plain posting text when the source gives it (public employer text).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// How `published_at` was obtained: "read" (the board's own date) or "derived" (worked out, e.g. from a
+    /// relative age or a note). None = "read" when published_at comes from the board pull.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at_source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -259,6 +263,7 @@ pub fn sweep(docs: &[(Source, Value)], fetched_at: &str, permit: &BTreeMap<Strin
                 remote: d.remote,
                 work_permit: Some(wp.unwrap_or_else(|| "unknown".into())),
                 description: None,
+                published_at_source: None,
             });
         }
     }

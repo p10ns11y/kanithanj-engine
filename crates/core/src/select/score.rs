@@ -355,6 +355,7 @@ impl Scorer {
         } else {
             Some(0.0)
         };
+        let age_src_lbl = p.published_at_source.as_deref().unwrap_or("read");
         let lbl =
             |v: Value, source: &str, confidence: &str| json!({"value": v, "source": source, "confidence": confidence});
         let fields = json!({
@@ -362,7 +363,7 @@ impl Scorer {
             "remote": lbl(json!(p.remote), "posting", if p.remote.is_some() { "stated" } else { "missing" }),
             "region": lbl(json!(region), region_src, if region.is_some() { "inferred" } else { "missing" }),
             "work_rights": lbl(json!(rights), "private box file", if rights == "unknown" { "missing" } else { "stated" }),
-            "published_at": lbl(json!(p.published_at), "board publishedAt (day precision)", if p.published_at.is_some() { "stated" } else { "missing" }),
+            "published_at": lbl(json!(p.published_at), if age_src_lbl == "derived" { "derived age (not the board date)" } else { "board publishedAt (day precision)" }, if p.published_at.is_none() { "missing" } else if age_src_lbl == "derived" { "derived" } else { "stated" }),
             "description": lbl(json!(p.description.as_ref().map(|d| d.len())), "posting (length shown)", if p.description.is_some() { "stated" } else { "missing" }),
             "company_factors": lbl(json!(co.is_some()), "companies.csv", co.map_or("missing", |_| "estimated")),
         });
@@ -392,7 +393,9 @@ impl Scorer {
         let gf = self.cfg.general["postings"]
             .get(&p.posting_id)
             .or_else(|| self.cfg.general["postings"].get(p.firm.to_lowercase()));
-        let gen = super::general::score_general(gcfg, gf, age, flow_v.is_some());
+        let age_src = p.published_at_source.as_deref().unwrap_or("read");
+        let gage = age.map(|days| super::general::Age { days, source: age_src });
+        let gen = super::general::score_general(gcfg, gf, gage, flow_v.is_some());
         let ptotal: f64 = FACTORS.iter().map(|n| w["factor_weights"][*n].as_f64().unwrap_or(0.0)).sum();
         let pcov = if ptotal > 0.0 { den / ptotal } else { 0.0 };
         let pused: Vec<&Value> = factors.iter().filter(|f| !f["value"].is_null()).map(|f| &f["name"]).collect();

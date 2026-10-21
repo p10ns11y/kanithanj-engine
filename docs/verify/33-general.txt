@@ -8,3 +8,8 @@ $ kanithanj --now 2026-10-20T00:00:00+00:00 select --run run-g --config contract
 
 Box run, 21 Oct 2026 (Stockholm time): 4 current packs scored on the box; output kept in the private selection folder, not in git.
 cargo fmt --check, clippy -D warnings, cargo test --workspace: green.
+
+c33b (follow-up):
+$ cargo test -p kanithanj-core --test general   (10 tests: + freshness decay 1.0 at <=7 to 0 at >=28; freshness alone flags hire_likelihood thin; derived age lowers confidence, effective weight and coverage, run field labelled derived; "Member of Technical Staff" passes the title rule)
+Box re-run of the 4 packs, 21 Oct 2026 (Stockholm time): Legora and Cursor ages marked derived, Modal and ElevenLabs read; output kept in the private selection folder, not in git.
+cargo fmt --check, clippy -D warnings, cargo test --workspace: green.

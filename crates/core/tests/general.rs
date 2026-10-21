@@ -1,5 +1,7 @@
 //! c33 general expert layer: separate preference / general / combined scores, coverage, unknowns, veto, no double count.
-use kanithanj_core::select::general::{combine, score_general, GENERAL, PREFERENCE_FLOW_SIGNALS, SPEED_SIGNAL};
+use kanithanj_core::select::general::{
+    age_confidence, combine, freshness, score_general, Age, GENERAL, PREFERENCE_FLOW_SIGNALS, SPEED_SIGNAL,
+};
 use kanithanj_core::select::score::{Config, Scorer};
 use kanithanj_core::sweep::Posting;
 use serde_json::{json, Value};
@@ -48,6 +50,7 @@ fn post(firm: &str) -> Posting {
         remote: Some(true),
         work_permit: None,
         description: None,
+        published_at_source: None,
     }
 }
 fn cfg() -> Value {
@@ -163,4 +166,56 @@ fn process_cost_and_preference_flow_never_read_the_same_signal() {
     let c = scorer_with(&base, Some(g2)).score(&post("elevenlabs"), NOW).unwrap();
     assert_eq!(a["preference"], c["preference"]);
     assert_ne!(a["general_score"], c["general_score"]);
+}
+
+fn hire(g: &Value) -> &Value {
+    g["factors"].as_array().unwrap().iter().find(|f| f["name"] == "hire_likelihood").unwrap()
+}
+
+#[test]
+fn freshness_decays_linearly_from_7_to_28_days() {
+    assert_eq!(freshness(0), 1.0);
+    assert_eq!(freshness(7), 1.0);
+    assert!((freshness(14) - 2.0 / 3.0).abs() < 1e-12);
+    assert!((freshness(21) - 1.0 / 3.0).abs() < 1e-12);
+    assert_eq!(freshness(28), 0.0);
+    assert_eq!(freshness(90), 0.0);
+}
+
+#[test]
+fn freshness_alone_flags_hire_likelihood_as_thin() {
+    let facts = json!({"location_visa": {"stockholm_or_eu_remote": {"value": 1.0, "basis": "t"}}});
+    let g = score_general(&cfg(), Some(&facts), Some(Age { days: 10, source: "read" }), false);
+    assert_eq!(hire(&g)["thin_coverage"], true, "{g}");
+    let facts2 = json!({"hire_likelihood": {"seniority_fit": {"value": 1.0, "basis": "t"}}});
+    let g2 = score_general(&cfg(), Some(&facts2), Some(Age { days: 10, source: "read" }), false);
+    assert_eq!(hire(&g2)["thin_coverage"], false);
+}
+
+#[test]
+fn derived_age_has_lower_confidence_weight_and_coverage() {
+    let facts = json!({"skill_match": {"must_have_overlap": {"value": 0.5, "basis": "t"}}});
+    let read = score_general(&cfg(), Some(&facts), Some(Age { days: 7, source: "read" }), false);
+    let der = score_general(&cfg(), Some(&facts), Some(Age { days: 7, source: "derived" }), false);
+    assert_eq!(age_confidence(&cfg(), "derived"), 0.5);
+    assert_eq!(hire(&read)["confidence"], 1.0);
+    assert_eq!(hire(&der)["confidence"], 0.5);
+    assert_eq!(hire(&der)["inputs"][1]["source"], "age_derived");
+    assert!(der["coverage"].as_f64().unwrap() < read["coverage"].as_f64().unwrap());
+    // skill 0.5 (w .20) + hire 1.0 (w .15 * conf): derived pulls less toward 1.0
+    let want = (0.2 * 0.5 + 0.075 * 1.0) / 0.275;
+    assert!((der["score"].as_f64().unwrap() - want).abs() < 1e-12);
+    let mut p = post("elevenlabs");
+    p.published_at_source = Some("derived".into());
+    let t = scorer(true).score(&p, NOW).unwrap();
+    assert_eq!(t["fields"]["published_at"]["confidence"], "derived");
+}
+
+#[test]
+fn member_of_technical_staff_passes_title_rule() {
+    let mut p = post("modal");
+    p.title = "Member of Technical Staff - SDK".into();
+    let t = scorer(false).score(&p, NOW).unwrap();
+    let g = t["gates"].as_array().unwrap().iter().find(|g| g["name"] == "title_family").unwrap();
+    assert_eq!(g["pass"], true, "{g}");
 }
