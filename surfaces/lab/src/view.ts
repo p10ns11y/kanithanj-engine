@@ -60,8 +60,23 @@ export function selectView(events: CoreEvent[], actions: UserAction[]) {
 // Ranked rows as received from the core: preference, general and combined, each with its coverage. Display only.
 export interface Layer { score: number | null; coverage: number }
 export interface RankedRow { id: string; firm: string; role: string; preference: Layer | null; general: Layer | null; combined: Layer | null; vetoed: boolean }
+export interface LayerWhy { used: string[]; unknown: string[] }
 
 const layer = (l: any): Layer | null => (l ? { score: l.score ?? null, coverage: l.coverage } : null);
+const why = (l: any): LayerWhy => ({ used: l?.factors_used ?? [], unknown: l?.unknown_factors ?? [] });
+
+// Marks sent by the core on a ranked row: thin (hire odds rest on one input), veto (hard red flag),
+// pending (work rights wait on a stated remote scope). Read, never derived.
+export function rowMarks(r: any): string[] {
+  const m: string[] = [];
+  if (r.thin === true) m.push('thin');
+  if (r.vetoed === true) m.push('veto');
+  if (r.work_rights === 'pending_remote_eligibility') m.push('pending');
+  return m;
+}
+
+// Why, per layer: factors used and unknown, as sent.
+export const rowWhy = (r: any) => ({ preference: why(r.preference), general: why(r.general), combined: why(r.combined) });
 
 export function rankedRows(events: CoreEvent[]): RankedRow[] {
   const last = events.filter((e) => Array.isArray(e.data.ranked)).at(-1);

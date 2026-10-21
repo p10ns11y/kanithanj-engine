@@ -1,0 +1,9 @@
+/* KSP-55 round tokens (new; nothing carried over). Calm paper base, one warm action colour, lane hues. */
+:root {
+  --paper: #f6f3ec; --ink: #1d1b16; --ink-2: #5b574d; --line: #dcd6c8; --card: #fffdf8;
+  --act: #d9531e; --act-ink: #fff8f2;
+  --lane-rule: #6b7280; --lane-quick: #2f7d6d; --lane-si: #6b4fbb; --lane-you: #d9531e;
+  --mark-thin: #b7791f; --mark-veto: #b42318; --mark-pending: #2563a8;
+  --r: 14px; --gap: 12px; --font: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  --snap: 120ms; --pulse: 1.6s;
+}

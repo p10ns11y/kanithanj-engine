@@ -1,0 +1,24 @@
+* { box-sizing: border-box } body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--font) }
+main { max-width: 760px; margin: 0 auto; padding: 24px 20px 40px }
+.now { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--gap); padding: 18px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r) }
+.now h2 { margin: 0; font-size: 22px }
+.next { font: 600 17px var(--font); color: var(--act-ink); background: var(--act); border: 0; border-radius: 999px; padding: 14px 22px; cursor: pointer; animation: pulse var(--pulse) ease-in-out infinite }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--act) 18%, transparent) } }
+.tag { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border-radius: 999px; color: #fff; margin: 0 2px }
+.tag-rule { background: var(--lane-rule) } .tag-quick { background: var(--lane-quick) } .tag-SI { background: var(--lane-si) } .tag-you { background: var(--lane-you) }
+.stations { display: flex; gap: 6px; list-style: none; padding: 0; margin: 16px 0; flex-wrap: wrap }
+.st { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); color: var(--ink-2); font-size: 13px }
+.st-now { border-color: var(--ink); color: var(--ink); background: var(--card) } .st-done { opacity: .6 } .st-name { margin-right: 4px }
+.live { min-height: 1.5em; font: 14px var(--mono); color: var(--ink-2); margin: 0 0 12px; transition: color var(--snap) }
+.live-s1 { color: var(--lane-quick) } .live-s2 { color: var(--lane-si); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lane-si) 12%, transparent), transparent) 0 0/200% 100%; animation: shimmer 1.4s linear infinite }
+@keyframes shimmer { to { background-position: -200% 0 } }
+.rows { display: grid; gap: var(--gap) }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px }
+.card h3 { margin: 0 0 8px; font-size: 16px } .card small { color: var(--ink-2); font-weight: 400 }
+.scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 }
+.scores div { background: var(--paper); border-radius: 10px; padding: 8px } .scores dt { font-size: 12px; color: var(--ink-2) } .scores dd { margin: 0; font: 600 14px var(--mono) }
+.scores .combined { outline: 1.5px solid var(--ink) }
+.marks { margin: 8px 0 0 } .mark { font: 600 11px var(--mono); padding: 2px 8px; border-radius: 999px; color: #fff; margin-right: 6px }
+.mark-thin { background: var(--mark-thin) } .mark-veto { background: var(--mark-veto) } .mark-pending { background: var(--mark-pending) }
+.why { margin-top: 8px; font-size: 13px; color: var(--ink-2) } .why p { margin: 4px 0 }
+body:not([data-state="ranked"]) .card:not(:first-child) { display: none }

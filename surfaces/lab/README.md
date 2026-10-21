@@ -12,3 +12,11 @@ Event-replay lab (Fernway port). Owned by Kanithanj Desk (design, KSP-55).
 ```
 npm ci && npm test && npm run typecheck
 ```
+
+## KSP-55 round, milestone 1
+
+`src/screen.ts` turns (events, actions) into one screen: the single next tap, station lanes (`rule` / `quick` / `SI` / `you`), and pick cards with preference, general and combined scores, each with % known, thin / veto / pending marks and a Why? per layer, all read from the ranked rows. `proto/` is the prototype page (placeholder scores in `proto/placeholder.ts`, synthetic):
+
+```
+npx vite build proto --outDir dist && python3 -m http.server -d proto/dist 8831
+```
