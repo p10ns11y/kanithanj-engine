@@ -236,8 +236,10 @@ fn locv(t: &Value) -> &Value {
 }
 
 #[test]
-fn remote_emea_role_listed_in_london_is_remote_from_se_eligible_with_soft_penalty() {
-    let t = scorer(true).score(&london(Some(true), "Forward Deployed Engineer - EMEA"), NOW).unwrap();
+fn stated_remote_from_se_role_listed_in_london_is_eligible_with_soft_penalty() {
+    let mut p = london(Some(true), "Forward Deployed Engineer - EMEA");
+    p.remote_from_se = Some(true);
+    let t = scorer(true).score(&p, NOW).unwrap();
     let g = gate(&t, "work_rights");
     assert_eq!(g["pass"], true, "{g}");
     assert_eq!(g["status"], "remote_from_se_eligible");
@@ -260,9 +262,14 @@ fn unknown_remote_keeps_hard_check_marked_pending_and_never_guesses() {
     let r = f["inputs"].as_array().unwrap().iter().find(|i| i["name"] == "remote_from_se").unwrap();
     assert_eq!(r["status"], "unknown");
     assert_eq!(r["value"], Value::Null);
-    // remote with no EMEA/Europe scope is unknown too, not yes
-    let t2 = scorer(true).score(&london(Some(true), "Forward Deployed Engineer"), NOW).unwrap();
+    // "London, remote allowed" with EMEA only in the job title: pending, never inferred from the title.
+    let t2 = scorer(true).score(&london(Some(true), "Forward Deployed Engineer - EMEA"), NOW).unwrap();
     assert_eq!(gate(&t2, "work_rights")["status"], "pending_remote_eligibility");
+    assert_eq!(gate(&t2, "work_rights")["pass"], false);
+    // A remote scope in the location field does count.
+    let mut p4 = london(Some(true), "Forward Deployed Engineer");
+    p4.location = Some("London or Remote - EMEA".into());
+    assert_eq!(gate(&scorer(true).score(&p4, NOW).unwrap(), "work_rights")["status"], "remote_from_se_eligible");
     // on-site London: visa required, hard check fails
     let t3 = scorer(true).score(&london(Some(false), "Forward Deployed Engineer - EMEA"), NOW).unwrap();
     assert_eq!(gate(&t3, "work_rights")["status"], "visa_required");
@@ -276,8 +283,11 @@ fn remote_and_close_timezone_largely_offset_the_visa_penalty() {
     let far = kanithanj_core::select::general::tz_closeness(&c, -9.0);
     assert!((close - 0.875).abs() < 1e-12);
     assert_eq!(far, 0.0);
-    let near = scorer(true).score(&london(Some(true), "Engineer EMEA remote"), NOW).unwrap();
-    let mut p = london(Some(true), "Engineer Europe");
+    let mut n = london(Some(true), "Engineer");
+    n.remote_from_se = Some(true);
+    let near = scorer(true).score(&n, NOW).unwrap();
+    let mut p = london(Some(true), "Engineer");
+    p.remote_from_se = Some(true);
     p.location = Some("San Francisco".into());
     let sf = scorer(true).score(&p, NOW).unwrap();
     let (a, b) = (locv(&near)["value"].as_f64().unwrap(), locv(&sf)["value"].as_f64().unwrap());
@@ -290,7 +300,9 @@ fn visa_remote_rule_counts_remote_and_timezone_once() {
     let g = json!({"postings": {"cursor": {"location_visa": {
         "stockholm_or_eu_remote": {"value": 1.0, "basis": "t"},
         "timezone_family": {"value": 1.0, "basis": "t"}}}}});
-    let t = scorer_with(&read("companies.csv"), Some(g)).score(&london(Some(true), "FDE - EMEA"), NOW).unwrap();
+    let mut lp = london(Some(true), "FDE");
+    lp.remote_from_se = Some(true);
+    let t = scorer_with(&read("companies.csv"), Some(g)).score(&lp, NOW).unwrap();
     let f = locv(&t);
     for n in ["stockholm_or_eu_remote", "timezone_family"] {
         let i = f["inputs"].as_array().unwrap().iter().find(|i| i["name"] == n).unwrap();

@@ -19,3 +19,7 @@ $ cargo test -p kanithanj-core --test general   (14 tests: + remote EMEA listed 
 $ cargo test -p kanithanj-core --test score   (28 tests: + preference freshness 1.0 at 7 days, 2/3 at 14, derived age at half weight and lower coverage; 3 older expectations moved to the new decay)
 Box re-run of the 4 packs, 21 Oct 2026 (Stockholm time), run c; output kept in the private selection folder, not in git.
 cargo fmt --check, clippy -D warnings, cargo test --workspace: green.
+
+c33d (Fleet review): remote_from_se_eligible only from an explicit remote scope (posting, pack, recruiter, or the location field), never from the job title.
+$ cargo test -p kanithanj-core --test general   (14 tests; "London, remote allowed" + "EMEA" in the title -> pending remote eligibility, hard check fails; "Remote - EMEA" in the location -> eligible)
+Box re-run d of the 4 packs, 21 Oct 2026 (Stockholm time); output kept in the private selection folder, not in git.

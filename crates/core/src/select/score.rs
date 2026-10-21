@@ -225,11 +225,14 @@ impl Scorer {
                 tz_offset_h: tz,
             };
         }
-        let text = format!(" {} {} ", p.title.to_lowercase(), p.location.as_deref().unwrap_or_default().to_lowercase());
-        let scope = ["emea", "europe", "eu"].iter().find(|k| has_word(&text, k));
+        // Only an explicit remote scope counts: `remote_from_se` from the posting, pack or recruiter, or a remote
+        // posting whose LOCATION field names the scope (e.g. "Remote - EMEA"). The job title never counts, and
+        // "London, remote allowed" stays pending.
+        let loc = format!(" {} ", p.location.as_deref().unwrap_or_default().to_lowercase());
+        let scope = ["sweden", "emea", "europe", "eu"].iter().find(|k| has_word(&loc, k));
         let (remote, basis) = match (p.remote_from_se, p.remote, scope) {
-            (Some(v), _, _) => (Some(v), "stated remote from SE".to_string()),
-            (None, Some(true), Some(k)) => (Some(true), format!("remote posting scoped to {}", k.to_uppercase())),
+            (Some(v), _, _) => (Some(v), "stated remote scope (posting, pack or recruiter)".to_string()),
+            (None, Some(true), Some(k)) => (Some(true), format!("remote location scoped to {}", k.to_uppercase())),
             (None, Some(false), _) => (Some(false), "posting is on-site".to_string()),
             _ => (None, "remote from Sweden not stated".to_string()),
         };
