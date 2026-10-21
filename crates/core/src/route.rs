@@ -1,4 +1,4 @@
-//! Which lane decides each sub-decision (contract/ROUTING.md). Det before s1 before s2.
+//! Which lane decides each sub-decision (docs/ROUTING.md). Det before s1 before s2.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lane {

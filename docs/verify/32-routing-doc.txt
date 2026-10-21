@@ -1,0 +1,6 @@
+c31-routing-doc (KSP-56), 21 Oct 2026, Europe/Stockholm
+docs/ROUTING.md as-built table checked against crates/core/src/route.rs TABLE by crates/core/tests/routing_doc.rs.
+Drift proof: changing apply.field_match accept_hi 0.9 -> 0.8 in the doc only gave
+  test result: FAILED. 1 passed; 1 failed
+Restored:
+  test result: ok. 2 passed; 0 failed
