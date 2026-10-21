@@ -480,35 +480,6 @@ exports[`golden view > t=13.4 with { action: 'approve_answer', run_id: 'run-0007
 }
 `;
 
-exports[`golden view > t=13.4 with {} 1`] = `
-{
-  "decider": "you",
-  "fields": {},
-  "s2calls": 2,
-  "s2hits": 1,
-  "state": "answerWaits",
-  "station": "pack",
-  "wait": "Approve or edit this answer",
-  "who": {
-    "apply": [],
-    "confirm": [],
-    "find": [],
-    "followup": [],
-    "pack": [
-      "s1",
-      "s2",
-    ],
-    "pick": [
-      "s1",
-      "you",
-    ],
-    "why": [
-      "s2",
-    ],
-  },
-}
-`;
-
 exports[`golden view > t=14.8 1`] = `
 {
   "decider": "det",
