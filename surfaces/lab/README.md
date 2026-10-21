@@ -20,3 +20,4 @@ npm ci && npm test && npm run typecheck
 ```
 npx vite build proto --outDir dist && python3 -m http.server -d proto/dist 8831
 ```
+- `src-tauri/` (KSP-62): Tauri 2 desktop shell around the web build. Linux build deps: `pkg-config libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libglib2.0-dev libgtk-3-dev librsvg2-dev`. Build: `npx tauri build --no-bundle --ci` (runs `build:web` first). CI job `tauri-desktop` does the same: no bundling, no signing, no auto-update.
