@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Main window only. The page uses no IPC commands and no plugins, so it gets no permissions.",
+  "windows": ["main"],
+  "local": true,
+  "permissions": []
+}

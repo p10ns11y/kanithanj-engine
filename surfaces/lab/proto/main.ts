@@ -3,6 +3,9 @@ import { parseStream, type CoreEvent } from '../src/contract';
 import { action, type UserAction } from '../src/actions';
 import { screen, render } from '../src/screen';
 import { LAYERS } from './placeholder';
+import { segments, eventsAt, progressAt, span } from '../src/trace';
+import { mountTrace } from './trace-gsap';
+import { mountCharacter } from './character-rive';
 import RAW from '../../../core/tests/fixtures/events.jsonl?raw';
 
 const all: CoreEvent[] = parseStream(RAW).map((e) => Array.isArray(e.data.ranked)
@@ -10,12 +13,17 @@ const all: CoreEvent[] = parseStream(RAW).map((e) => Array.isArray(e.data.ranked
 const run = all[0].run_id;
 const app = document.getElementById('app')!, live = document.getElementById('live')!;
 let clock = 0, shown = 0, paused = false, last = performance.now();
-const acts: UserAction[] = [];
+const acts: UserAction[] = []; const actT: number[] = [];
+const segs = segments(all);
+const trace = mountTrace(document.getElementById('trace'), segs, span(segs), (t) => seek(t));
+const character = mountCharacter(document.getElementById('character')!);
 const speed = Number(new URLSearchParams(location.search).get('speed') ?? 1);
 
 function paint(fresh?: CoreEvent) {
-  const s = screen(all.slice(0, shown), acts);
+  const s = screen(all.slice(0, shown), acts.filter((_, i) => actT[i] <= clock));
   app.innerHTML = render(s);
+  character.set(s.character);
+  trace?.update(clock, progressAt(segs, clock));
   paused = s.next !== null;
   document.body.dataset.state = s.state;
   if (fresh) {
@@ -40,7 +48,7 @@ function tap(name: string) {
     : name === 'approve_answer' ? action.approve_answer(run, ev.at(-1)!.data.answer_id)
     : name === 'show_field' ? action.show_field(run, ev.at(-1)!.data.field)
     : action.confirm_submitted(run);
-  acts.push(a);
+  acts.push(a); actT.push(clock);
   (window as any).taps = acts.length;
   paused = false; last = performance.now(); paint();
 }
@@ -52,4 +60,9 @@ function tick(now: number) {
   (window as any).done = shown === all.length;
   requestAnimationFrame(tick);
 }
+// Scrub: the screen is rebuilt from the events up to t (and taps made before t), the same forward and back.
+function seek(t: number) {
+  clock = t; shown = eventsAt(all, t).length; paint(all[shown - 1]);
+}
+(window as any).seek = seek;
 paint(); requestAnimationFrame(tick);

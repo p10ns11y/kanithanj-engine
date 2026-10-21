@@ -2,6 +2,7 @@
 // Reads selectView and the ranked rows only. No scoring, ranking or thresholds.
 import type { CoreEvent } from './contract';
 import type { UserAction, ActionName } from './actions';
+import { characterOf } from './character';
 import { selectView, rankedRows, rowMarks, rowWhy, layerText, STATIONS, COPY } from './view';
 
 export const TAPS: Record<string, { label: string; action: ActionName }> = {
@@ -22,7 +23,7 @@ export function screen(events: CoreEvent[], actions: UserAction[]) {
   }));
   const at = STATIONS.indexOf(v.station);
   return {
-    state: v.state, station: v.station, wait: v.wait, decider: LANE_TAG[v.decider],
+    state: v.state, station: v.station, character: characterOf(v.state), wait: v.wait, decider: LANE_TAG[v.decider],
     next: TAPS[v.state] ?? null,
     stations: STATIONS.map((s, i) => ({ name: s, lanes: v.who[s].map((l) => LANE_TAG[l]), status: i < at ? 'done' : i === at ? 'now' : 'later' })),
     rows,

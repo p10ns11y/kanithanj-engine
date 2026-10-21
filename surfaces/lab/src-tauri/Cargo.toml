@@ -1,0 +1,18 @@
+[package]
+name = "kanithanj-lab-shell"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Tauri shell around the kanithanj lab web build (KSP-62). No plugins, no IPC commands."
+
+# Standalone: not a member of the repo's Rust workspace, so `cargo test --workspace` and CI never build it.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+strip = true

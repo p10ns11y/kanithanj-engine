@@ -22,3 +22,14 @@ main { max-width: 760px; margin: 0 auto; padding: 24px 20px 40px }
 .mark-thin { background: var(--mark-thin) } .mark-veto { background: var(--mark-veto) } .mark-pending { background: var(--mark-pending) }
 .why { margin-top: 8px; font-size: 13px; color: var(--ink-2) } .why p { margin: 4px 0 }
 body:not([data-state="ranked"]) .card:not(:first-child) { display: none }
+
+.top { display: grid; grid-template-columns: 88px 1fr; gap: var(--gap); align-items: center; margin-bottom: 12px }
+.character { position: relative; width: 80px; height: 80px } .character canvas { width: 80px; height: 80px }
+.character[data-rive="on"] .char2d { display: none } .character[data-rive="on"] canvas { display: block } .character canvas { display: none }
+.char2d { width: 56px; height: 56px; margin: 12px; border-radius: 50%; background: var(--lane-rule); transition: background var(--snap), transform var(--snap) }
+.character[data-state="listening"] .char2d { background: var(--lane-quick) } .character[data-state="thinking"] .char2d { background: var(--lane-si); animation: pulse 1s infinite }
+.character[data-state="working"] .char2d { background: var(--ink-2) } .character[data-state="needs_user"] .char2d { background: var(--ink); transform: translateY(-4px) }
+.character[data-state="done"] .char2d { background: var(--line) }
+.trace-bar { display: flex; gap: 3px } .seg { position: relative; height: 26px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font: 11px var(--mono); color: var(--ink-2) }
+.seg span { position: relative; padding: 0 6px; line-height: 26px } .fill { position: absolute; inset: 0; background: var(--line); transform-origin: left; transform: scaleX(0) }
+.seg-wait { border-style: dashed } .seg-done span { color: var(--ink) } .scrub { width: 100%; margin-top: 6px; accent-color: var(--ink) }
