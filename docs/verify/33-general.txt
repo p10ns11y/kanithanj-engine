@@ -1,0 +1,10 @@
+$ cargo test -p kanithanj-core --test general   (6 tests: spec weights sum to 1; three scores with coverage and factors_used; unknown general layer stays null; hard red flag veto; configurable blend; process_cost vs flow never share a signal)
+$ cargo test -p kanithanj-cli --test loop_cmds select_with_general   (select --general prints preference/general/combined with coverage; pick event ranked rows carry all three; score command returns JSON)
+
+$ kanithanj --now 2026-10-20T00:00:00+00:00 select --run run-g --config contract/fixtures/selection --private private.synthetic.json --general general.synthetic.json
+  resend-f85d674b4c  resend — Software Engineer, Trust & Safety  criteria 83.33% (1 unknown)  score 0.628  preference 0.628 (cov 94%, 6 used)  general unknown (cov 0%, 0 used)  combined 0.628 (cov 47%, 6 used)
+  mentimeter-b0f4f9981e  mentimeter — Product Engineer  criteria 83.33% (0 unknown)  score 0.412  preference 0.412 (cov 100%, 7 used)  general unknown (cov 0%, 0 used)  combined 0.412 (cov 50%, 7 used)
+  (no synthetic general facts for these firms, so general is unknown and combined coverage halves; the elevenlabs facts and the cursor veto are exercised in tests/general.rs)
+
+Box run, 21 Oct 2026 (Stockholm time): 4 current packs scored on the box; output kept in the private selection folder, not in git.
+cargo fmt --check, clippy -D warnings, cargo test --workspace: green.

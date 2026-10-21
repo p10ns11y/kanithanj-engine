@@ -78,3 +78,40 @@ kanithanj select-eval --config contract/fixtures/selection --private <box privat
 - City politics, family and the tech-jobs and SI-ecosystem columns are empty upstream (see SOURCES.md on the box), so the city factor rests on 7 crowd-sourced Numbeo factors.
 - Open means "listed in the latest pull". There is no per-posting HTTP check in the core; a re-pull closes postings that are gone.
 - Hire-rate yields per source are industry estimates, not measured from his outcomes. There are no referral or DM rows yet.
+
+## Two layers: preference and general (c33)
+
+Every score comes in three parts, shown side by side in the CLI (`select`, `why`, `score`), the run JSON (`traces.json`, the `pick` event's `ranked` rows) and the MCP `candidates` resource. ACP, A2A and AG-UI carry the same CLI text and run events, so they show the same three parts.
+
+- **preference**: his own order. Fast, clear hiring (`flow`) and the SpaceXAI path first, with a joint bonus when both are met; then a US-HQ company (`us_origin`, any country, never a filter); then role fit, city, SI wave and freshness. Unchanged by this layer.
+- **general**: an expert view of mutual fit and the odds of an offer (`crates/core/src/select/general.rs`).
+- **combined** = `blend.preference * preference + blend.general * general` (default 0.5 / 0.5). Ranking uses combined; with no general facts, combined equals preference.
+
+Each part lists `factors_used` and a `coverage` figure: the share of that layer's weight that was actually known. Combined coverage is the blend-weighted mean of the two layers (a missing layer counts as 0). A combined score built from a few inputs therefore shows a low coverage, for example `combined 0.69 (cov 35%, 6 used)`.
+
+### General weights (`weights.json` → `general.weights`, change freely)
+
+| Factor | Weight | Sub-inputs (0..1, each with a basis) |
+|---|---|---|
+| skill_match | 0.20 | must-have overlap |
+| hire_likelihood | 0.15 | seniority fit, posting under 14 days old (from the posting date), referral or warm intro, unlike past rejection patterns |
+| niche_fit | 0.15 | adjacent thinking, product-engineering creativity, catching bottlenecks early, human-approved agent tooling |
+| comp_stability | 0.15 | pay vs debt plan, funding/runway, contract security |
+| location_visa | 0.10 | Stockholm or EU remote, sponsored relocation, timezone/family |
+| growth | 0.10 | team quality, mentoring manager, frontier problems |
+| process_cost | 0.10 | rounds, take-home size, time to offer |
+| culture | 0.05 | culture signals, layoff history, posting honesty |
+
+Facts come from a per-posting file (`--general <file>`, keyed by posting id or firm). Real facts stay on the box; the repo has `general.synthetic.json` only.
+
+- **Unknowns are never guessed.** A sub-input with no value is `unknown`. A factor's value is the mean of its known sub-inputs; a factor with none known is listed in `unknown_factors`, left out, and the remaining weights are renormalized.
+- **Hard red flags veto.** Any entry in `red_flags` with `"hard": true` sets general and combined to 0 and `vetoed: true`; the preference score is still shown.
+
+### No double count between process_cost and preference flow
+
+The preference `flow` factor reads one signal: the `flow_est_0_5` column of `companies.csv` (how fast and clear the company's hiring is). `process_cost` reads only the general facts file, never that column. Speed is the one idea both could measure, so when `flow` is known for the posting, the `time_to_offer` sub-input is marked `deferred_to_preference_flow` and not counted; `process_cost` then rests on effort only (rounds, take-home size). When `flow` is unknown, `time_to_offer` counts as usual. The test `process_cost_and_preference_flow_never_read_the_same_signal` (`crates/core/tests/general.rs`) checks both: the signal names are disjoint, changing the flow column moves only preference, and changing process facts moves only general.
+
+```
+kanithanj select --run <id> --config contract/fixtures/selection --private <box private.json> --general <box general facts>
+kanithanj score --config contract/fixtures/selection --private <box private.json> --postings <postings.json> [--general <facts>]
+```

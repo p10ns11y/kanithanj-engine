@@ -151,7 +151,7 @@ fn read_resource(home: &Path, uri: &str) -> Result<String, String> {
                 .into_iter()
                 .flatten()
                 .filter(|x| x["gates_passed"] == true)
-                .map(|x| json!({"posting_id": x["posting_id"], "firm": x["firm"], "title": x["title"], "city": x["city"], "meets_criteria_pct": x["meets_criteria_pct"], "score": x["score"]}))
+                .map(|x| json!({"posting_id": x["posting_id"], "firm": x["firm"], "title": x["title"], "city": x["city"], "meets_criteria_pct": x["meets_criteria_pct"], "score": x["score"], "preference_score": x["preference_score"], "general_score": x["general_score"], "combined_score": x["combined_score"], "preference": x["preference"], "general": {"score": x["general"]["score"], "coverage": x["general"]["coverage"], "factors_used": x["general"]["factors_used"], "unknown_factors": x["general"]["unknown_factors"]}, "combined": x["combined"], "vetoed": x["general"]["vetoed"]}))
                 .collect();
             serde_json::to_string_pretty(&c).map_err(|e| e.to_string())
         }

@@ -62,6 +62,20 @@ enum Cmd {
         private: PathBuf,
         #[arg(long, default_value_t = 5)]
         top: usize,
+        /// General expert-layer facts per posting (box path). Without it the general layer is unknown.
+        #[arg(long)]
+        general: Option<PathBuf>,
+    },
+    /// Score postings from a JSON file (no run store): preference, general and combined per posting. Prints JSON.
+    Score {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        private: PathBuf,
+        #[arg(long)]
+        postings: PathBuf,
+        #[arg(long)]
+        general: Option<PathBuf>,
     },
     /// Score past applications as the pipeline would have and compare with their outcomes. Prints JSON.
     SelectEval {
@@ -333,6 +347,21 @@ fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn load_scorer_general(dir: &Path, private: &Path, general: Option<&Path>) -> Result<Scorer, String> {
+    let sc = load_scorer(dir, private)?;
+    match general {
+        Some(g) => Ok(Scorer::new(sc.into_config().with_general(&read_json(g)?))),
+        None => Ok(sc),
+    }
+}
+
+fn cmd_score(now: &str, dir: &Path, private: &Path, postings: &Path, general: Option<&Path>) -> Result<String, String> {
+    let sc = load_scorer_general(dir, private, general)?;
+    let posts: Vec<Posting> = serde_json::from_value(read_json(postings)?).map_err(|e| format!("postings: {e}"))?;
+    let traces = sc.rank(&posts, now)?;
+    serde_json::to_string_pretty(&json!(traces)).map(|x| x + "\n").map_err(|e| e.to_string())
+}
+
 fn load_scorer(dir: &Path, private: &Path) -> Result<Scorer, String> {
     let rd = |n: &str| std::fs::read_to_string(dir.join(n)).map_err(|e| format!("{}: {e}", dir.join(n).display()));
     let cfg = Config::load(
@@ -347,8 +376,8 @@ fn load_scorer(dir: &Path, private: &Path) -> Result<Scorer, String> {
     Ok(Scorer::new(cfg))
 }
 
-fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize) -> Result<(), String> {
-    let sc = load_scorer(dir, private)?;
+fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize, general: Option<&Path>) -> Result<(), String> {
+    let sc = load_scorer_general(dir, private, general)?;
     let posts: Vec<Posting> =
         serde_json::from_value(c.load("postings.json")?.unwrap_or(json!([]))).map_err(|e| e.to_string())?;
     c.emit(c.ev("pick", "running").model("det:select@1").data(json!({"candidates_in": posts.len()})))?;
@@ -368,7 +397,7 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize) -> Result<(),
     }
     let ranked: Vec<Value> = shown
         .iter()
-        .map(|t| json!({"id": t["posting_id"], "firm": t["firm"], "role": t["title"], "where": t["city"], "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"]}))
+        .map(|t| json!({"id": t["posting_id"], "firm": t["firm"], "role": t["title"], "where": t["city"], "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "preference_score": t["preference_score"], "general_score": t["general_score"], "combined_score": t["combined_score"], "preference": t["preference"], "general": {"score": t["general"]["score"], "coverage": t["general"]["coverage"], "factors_used": t["general"]["factors_used"], "unknown_factors": t["general"]["unknown_factors"]}, "combined": t["combined"], "vetoed": t["general"]["vetoed"]}))
         .collect();
     let ids: Vec<&Value> = shown.iter().map(|t| &t["posting_id"]).collect();
     let d = json!({"awaits": "approve", "fields": ids, "ranked": ranked, "gates_passed": pass.len(), "meets_100pct": full, "scored": traces.len(), "actions": ["approve", "steer"], "trace": "store/<run>/traces.json"});
@@ -376,13 +405,14 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize) -> Result<(),
     for t in &shown {
         let _ = writeln!(
             c.out,
-            "  {}  {} — {}  criteria {}% ({} unknown)  score {:.3}",
+            "  {}  {} — {}  criteria {}% ({} unknown)  score {:.3}  {}",
             t["posting_id"].as_str().unwrap_or_default(),
             t["firm"].as_str().unwrap_or_default(),
             t["title"].as_str().unwrap_or_default(),
             t["meets_criteria_pct"],
             t["unknown_factors"].as_array().map_or(0, Vec::len),
-            t["score"].as_f64().unwrap_or(0.0)
+            t["score"].as_f64().unwrap_or(0.0),
+            three_scores(t)
         );
     }
     let _ = writeln!(c.out, "{} scored, {} passed gates, {} meet 100% of criteria", traces.len(), pass.len(), full);
@@ -560,17 +590,31 @@ fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
     Err(format!("{id} not in this run"))
 }
 
+/// "preference P (cov 71%, 5 used)  general G (...)  combined C (...)": "unknown" for a missing layer,
+/// coverage = share of the layer's weight that was known, and "VETO" for a hard red flag.
+pub fn three_scores(t: &Value) -> String {
+    let f = |l: &Value| {
+        let s = l["score"].as_f64().map_or("unknown".into(), |x| format!("{x:.3}"));
+        let c = l["coverage"].as_f64().unwrap_or(0.0) * 100.0;
+        let n = l["factors_used"].as_array().map_or(0, Vec::len);
+        format!("{s} (cov {c:.0}%, {n} used)")
+    };
+    let veto = if t["general"]["vetoed"] == true { "  VETO (hard red flag)" } else { "" };
+    format!("preference {}  general {}  combined {}{veto}", f(&t["preference"]), f(&t["general"]), f(&t["combined"]))
+}
+
 /// `why` over a select trace: rank, gates, then each factor with value, weight, threshold and label.
 fn why_trace(c: &mut Ctx, id: &str, i: usize, n: usize, t: &Value) {
     let f = |v: &Value| v.as_f64().map_or("unknown".into(), |x| format!("{x:.2}"));
     let _ = writeln!(
         c.out,
-        "{id}: {} — {}; rank {} of {n} (det:select@1), criteria {}%, score {}",
+        "{id}: {} — {}; rank {} of {n} (det:select@1), criteria {}%, score {}; {}",
         t["firm"].as_str().unwrap_or_default(),
         t["title"].as_str().unwrap_or_default(),
         i + 1,
         t["meets_criteria_pct"],
-        f(&t["score"])
+        f(&t["score"]),
+        three_scores(t)
     );
     for g in t["gates"].as_array().into_iter().flatten() {
         let mark = if g["pass"] == true { "pass" } else { "FAIL" };
@@ -774,6 +818,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             let e = eval_outcomes(&sc, &read_json(outcomes)?, &now)?;
             return serde_json::to_string_pretty(&e).map(|x| x + "\n").map_err(|e| e.to_string());
         }
+        Cmd::Score { config, private, postings, general } => {
+            return cmd_score(&now, config, private, postings, general.as_deref());
+        }
         Cmd::Sweep { run, .. }
         | Cmd::Select { run, .. }
         | Cmd::Ingest { run, .. }
@@ -788,7 +835,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
     };
     match &cli.cmd {
         Cmd::Sweep { sources, .. } => cmd_sweep(&mut c, sources)?,
-        Cmd::Select { config, private, top, .. } => cmd_select(&mut c, config, private, *top)?,
+        Cmd::Select { config, private, top, general, .. } => {
+            cmd_select(&mut c, config, private, *top, general.as_deref())?
+        }
         Cmd::Ingest { pull, source_rank, .. } => cmd_ingest(&mut c, pull, source_rank)?,
         Cmd::Today { profile, history, postings, scores, top, .. } => {
             let o = TodayOpts {
@@ -810,6 +859,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Serve { .. }
         | Cmd::Followups { .. }
         | Cmd::SelectEval { .. }
+        | Cmd::Score { .. }
         | Cmd::Validate { .. }
         | Cmd::Extract { .. }
         | Cmd::OutcomesMigrate { .. }

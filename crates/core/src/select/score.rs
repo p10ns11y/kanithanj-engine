@@ -42,6 +42,8 @@ pub struct Config {
     pub private: Value,
     pub company_basis: String,
     pub city_basis: String,
+    /// General-layer facts {"postings": {posting_id or firm: facts}} (box file); Null = none given.
+    pub general: Value,
 }
 
 const FACTORS: [&str; 7] = ["role_fit", "city", "flow", "si_wave", "spacex_path", "freshness", "us_origin"];
@@ -69,6 +71,7 @@ impl Config {
             private: private.clone(),
             company_basis: String::new(),
             city_basis: String::new(),
+            general: Value::Null,
         };
         for r in parse_csv(cities)? {
             c.city_basis = r["basis"].clone();
@@ -123,6 +126,12 @@ impl Config {
             weights["thresholds"][f].as_f64().ok_or(format!("weights: thresholds.{f} missing"))?;
         }
         Ok(c)
+    }
+
+    /// General expert-layer facts per posting (see general.rs).
+    pub fn with_general(mut self, facts: &Value) -> Self {
+        self.general = facts.clone();
+        self
     }
 
     /// company_origin.csv: co,hq_country,us_founded,hq_source,hq_confidence.
@@ -197,6 +206,10 @@ enum Mode {
 impl Scorer {
     pub fn new(cfg: Config) -> Self {
         Scorer { cfg }
+    }
+
+    pub fn into_config(self) -> Config {
+        self.cfg
     }
 
     /// Named city first, then a named country or area, then remote. Remote maps to the home region only
@@ -372,7 +385,38 @@ impl Scorer {
             _ => 0.0,
         };
         let base = if den > 0.0 { Some(num / den) } else { None };
-        t.insert("score".into(), json!(base.map(|b| b * (1.0 - jw) + jw * joint)));
+        let pref = base.map(|b| b * (1.0 - jw) + jw * joint);
+        t.insert("score".into(), json!(pref));
+        t.insert("preference_score".into(), json!(pref));
+        let gcfg = &w["general"];
+        let gf = self.cfg.general["postings"]
+            .get(&p.posting_id)
+            .or_else(|| self.cfg.general["postings"].get(p.firm.to_lowercase()));
+        let gen = super::general::score_general(gcfg, gf, age, flow_v.is_some());
+        let ptotal: f64 = FACTORS.iter().map(|n| w["factor_weights"][*n].as_f64().unwrap_or(0.0)).sum();
+        let pcov = if ptotal > 0.0 { den / ptotal } else { 0.0 };
+        let pused: Vec<&Value> = factors.iter().filter(|f| !f["value"].is_null()).map(|f| &f["name"]).collect();
+        t.insert(
+            "preference".into(),
+            json!({"score": pref, "coverage": pcov, "factors_used": pused, "unknown_factors": unknown}),
+        );
+        t.insert("general_score".into(), gen["score"].clone());
+        let comb = super::general::combine(gcfg, pref, &gen);
+        t.insert("combined_score".into(), json!(comb));
+        let ccov = super::general::combined_coverage(gcfg, pcov, &gen);
+        let cused: Vec<String> = pused
+            .iter()
+            .map(|n| format!("preference.{}", n.as_str().unwrap_or_default()))
+            .chain(
+                gen["factors_used"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|n| format!("general.{}", n.as_str().unwrap_or_default())),
+            )
+            .collect();
+        t.insert("combined".into(), json!({"score": comb, "coverage": ccov, "factors_used": cused}));
+        t.insert("general".into(), gen);
         t.insert(
             "joint_bonus".into(),
             json!({"factors": ["flow", "spacex_path"], "weight": jw, "value": joint, "applied": joint > 0.0}),
@@ -451,7 +495,7 @@ impl Scorer {
         Ok((true, "no matching history".into()))
     }
 
-    /// Passing postings first, then criteria %, then score, then id.
+    /// Passing postings first, then criteria %, then combined score (= preference when no general facts), then id.
     pub fn rank(&self, posts: &[Posting], now: &str) -> Result<Vec<Value>, String> {
         let mut v: Vec<Value> = posts.iter().map(|p| self.score(p, now)).collect::<Result<_, _>>()?;
         let f = |t: &Value, k: &str| t[k].as_f64().unwrap_or(0.0);
@@ -459,7 +503,7 @@ impl Scorer {
             (a["gates_passed"] != true)
                 .cmp(&(b["gates_passed"] != true))
                 .then(f(b, "meets_criteria_pct").total_cmp(&f(a, "meets_criteria_pct")))
-                .then(f(b, "score").total_cmp(&f(a, "score")))
+                .then(f(b, "combined_score").total_cmp(&f(a, "combined_score")))
                 .then(a["posting_id"].as_str().cmp(&b["posting_id"].as_str()))
         });
         Ok(v)

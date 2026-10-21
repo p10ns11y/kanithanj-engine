@@ -137,5 +137,22 @@
   ],
   "weight": 0.1,
   "rule": "score = base*(1-weight) + weight*flow*spacex_path when both meet their thresholds, else base*(1-weight)"
+ },
+ "general": {
+  "note": "General expert layer (det), next to the preference layer. Weights can be changed here; unknown factors are left out and the rest renormalized. Final = blend.preference * preference + blend.general * general.",
+  "weights": {
+   "skill_match": 0.2,
+   "hire_likelihood": 0.15,
+   "niche_fit": 0.15,
+   "comp_stability": 0.15,
+   "location_visa": 0.1,
+   "growth": 0.1,
+   "process_cost": 0.1,
+   "culture": 0.05
+  },
+  "blend": {
+   "preference": 0.5,
+   "general": 0.5
+  }
  }
 }

@@ -256,3 +256,63 @@ fn ingest_select_and_eval_on_public_fixtures() {
     run(&["kanithanj", "outcomes-migrate", "--in", v2.to_str().unwrap(), "--out", v3.to_str().unwrap()]).unwrap();
     assert_eq!(std::fs::read_to_string(&v2).unwrap(), std::fs::read_to_string(&v3).unwrap());
 }
+
+#[test]
+fn select_with_general_prints_three_scores_with_coverage_and_score_cmd_returns_json() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path().to_str().unwrap();
+    let sel = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/selection");
+    let s = |n: &str| sel.join(n).to_str().unwrap().to_string();
+    let now = "2026-10-20T00:00:00+00:00";
+    let (pull, rank, private, gen) =
+        (s("pull.json"), s("source_rank.csv"), s("private.synthetic.json"), s("general.synthetic.json"));
+    let cfg = sel.to_str().unwrap();
+    run(&["kanithanj", "--home", h, "--now", now, "ingest", "--run", "run-g", "--pull", &pull, "--source-rank", &rank])
+        .unwrap();
+    let out = run(&[
+        "kanithanj",
+        "--home",
+        h,
+        "--now",
+        now,
+        "select",
+        "--run",
+        "run-g",
+        "--config",
+        cfg,
+        "--private",
+        &private,
+        "--general",
+        &gen,
+    ])
+    .unwrap();
+    assert!(out.contains("preference ") && out.contains(" general ") && out.contains(" combined "), "{out}");
+    assert!(out.contains("% cov") || out.contains("(cov "), "{out}");
+    let evs = read_run(&d.path().join("runs/run-g.jsonl")).unwrap();
+    let ranked = &evs.last().unwrap()["data"]["ranked"];
+    for r in ranked.as_array().unwrap() {
+        for k in ["preference", "general", "combined"] {
+            assert!(r[k].get("coverage").is_some() && r[k].get("factors_used").is_some(), "{k}: {r}");
+        }
+    }
+    let store = d.path().join("store/run-g/postings.json");
+    let j = run(&[
+        "kanithanj",
+        "--home",
+        h,
+        "--now",
+        now,
+        "score",
+        "--config",
+        cfg,
+        "--private",
+        &private,
+        "--postings",
+        store.to_str().unwrap(),
+        "--general",
+        &gen,
+    ])
+    .unwrap();
+    let v: serde_json::Value = serde_json::from_str(&j).unwrap();
+    assert!(v[0]["combined"]["coverage"].is_number(), "{}", v[0]);
+}
