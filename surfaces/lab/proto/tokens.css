@@ -1,10 +1,23 @@
-/* Neutral tokens (KSP-55 M2): greys only until the operator picks the visual reference. Lanes differ by shade
-   and label, not hue. */
+/* r6 polish tokens: warm paper / ink base, one hue per system lane (rule / quick / SI / you), one warning hue.
+   Light by default, dark via prefers-color-scheme. System font stacks only: nothing is fetched (Tauri CSP). */
 :root {
-  --paper: #f4f4f4; --ink: #161616; --ink-2: #5c5c5c; --line: #d6d6d6; --card: #ffffff;
-  --act: #161616; --act-ink: #ffffff;
-  --lane-rule: #8a8a8a; --lane-quick: #6b6b6b; --lane-si: #3d3d3d; --lane-you: #161616;
-  --mark-thin: #7a7a7a; --mark-veto: #000000; --mark-pending: #9a9a9a;
-  --r: 10px; --gap: 12px; --font: system-ui, sans-serif; --mono: ui-monospace, monospace;
-  --snap: 120ms; --pulse: 1.6s;
+  --paper: #f6f4ef; --paper-2: #efece5; --ink: #17171a; --ink-2: #63625e; --ink-3: #6f6d66; --line: #e2ded4; --card: #fffefb;
+  --act: #17171a; --act-ink: #fffefb; --focus: #3b5bdb;
+  --lane-rule: #6d6a62; --lane-quick: #0f8b8d; --lane-si: #6a4bd8; --lane-you: #c2410c;
+  --mark-thin: #a16207; --mark-veto: #b42318; --mark-pending: #2f6fb0;
+  --shadow: 0 1px 0 rgba(23,23,26,.04), 0 8px 24px -12px rgba(23,23,26,.18);
+  --r: 14px; --r-sm: 9px; --gap: 14px;
+  --font: "Inter var", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --snap: 140ms; --pulse: 2.2s; --ease: cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111113; --paper-2: #18181b; --ink: #f1efe9; --ink-2: #a9a7a0; --ink-3: #8f8d86; --line: #2a2a2e; --card: #1a1a1d;
+    --act: #f1efe9; --act-ink: #111113; --focus: #8ea2ff;
+    --lane-rule: #a29e94; --lane-quick: #35c4c0; --lane-si: #a58cff; --lane-you: #ff8a4c;
+    --mark-thin: #e0a63a; --mark-veto: #ff6b5e; --mark-pending: #6aa8ff;
+    --shadow: 0 1px 0 rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.7);
+  }
 }

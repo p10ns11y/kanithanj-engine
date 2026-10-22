@@ -7,7 +7,7 @@ export function mountTrace(el: HTMLElement | null, segs: Segment[], sp: { start:
   if (!el || !gsap || !segs.length) return null;
   const total = sp.end - sp.start || 1;
   el.innerHTML = `<div class="trace-bar">${segs.map((s) =>
-    `<div class="seg${s.waits ? ' seg-wait' : ''}" data-step="${s.step}" style="flex:${Math.max(0.4, s.end - s.start)}"><i class="fill"></i><span>${s.step}</span></div>`).join('')}</div>` +
+    `<div class="seg${s.waits ? ' seg-wait' : ''}" data-step="${s.step}" style="flex:${Math.max(0.4, s.end - s.start)}"><i class="fill"></i><span>${s.step}</span><b class="dots" aria-hidden="true">${s.lanes.map((l) => `<i class="dot-${l}"></i>`).join('')}</b></div>`).join('')}</div>` +
     `<input class="scrub" type="range" min="${sp.start}" max="${sp.end}" step="0.1" value="${sp.start}" aria-label="Scrub the run">`;
   const fills = [...el.querySelectorAll<HTMLElement>('.fill')];
   const scrub = el.querySelector<HTMLInputElement>('.scrub')!;
