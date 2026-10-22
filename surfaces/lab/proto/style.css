@@ -12,7 +12,7 @@ main { display: grid; min-height: 100dvh; max-width: 1180px; margin: 0 auto; pad
   grid-template-areas: "brand live" "char now" "rail now" "rail rows" "trace trace" }
 .top, #app { display: contents }
 .brand { grid-area: brand; margin: 0 0 18px; font: 600 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink) }
-.brand span { color: var(--ink-3); font-weight: 400; margin-left: .4em }
+.brand > span > span { color: var(--ink-3); font-weight: 400; margin-left: .4em }
 
 /* Stage: the one prepared action (P1). */
 .now { grid-area: now; align-self: start; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px;
@@ -114,3 +114,9 @@ body:not([data-state="ranked"]) .card:not(:first-child) { display: none }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
+
+/* Prototype badge: says plainly that the page replays synthetic data. */
+.brand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px }
+.proto-badge { margin: 0; display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 3px; border-radius: 999px; border: 1px dashed color-mix(in srgb, var(--mark-thin) 55%, var(--line));
+  font: 500 11px var(--font); letter-spacing: 0; text-transform: none; color: var(--ink-2); background: color-mix(in srgb, var(--mark-thin) 7%, transparent); white-space: nowrap }
+.proto-badge b { font: 600 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--card); background: var(--mark-thin); padding: 4px 7px; border-radius: 999px }
