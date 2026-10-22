@@ -62,3 +62,4 @@ select { font: 13px var(--font); background: var(--paper); color: var(--ink); bo
   .res { flex-direction: column; align-items: stretch } legend { float: none; width: 100% }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+.copy-note { display: block; margin-top: 4px; font-size: 12px; font-weight: 500 }

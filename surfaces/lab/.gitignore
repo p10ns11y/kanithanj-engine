@@ -5,4 +5,4 @@ proto/dist/
 live/dist/
 live/bridge/
 node_modules
-.'vitest.*.setup.js
+vitest.*.setup.js

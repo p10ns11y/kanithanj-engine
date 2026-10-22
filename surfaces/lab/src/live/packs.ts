@@ -7,7 +7,7 @@ export interface Pack {
 }
 
 const ATS = /https:\/\/(?:jobs\.ashbyhq\.com|job-boards(?:\.eu)?\.greenhouse\.io|boards\.greenhouse\.io|jobs(?:\.eu)?\.lever\.co|[a-z0-9-]+\.teamtailor\.com)\/[^\s)>`*]+/;
-const HIS = /\[(?:HE FILLS IN|HIS DECISION)\]|leave (?:it )?to him/i;
+const HIS = /\[(?:HE FILLS IN|HIS DECISION)\]|leave (?:it )?to him|fill (?:it )?himself/i;
 
 // PACK.md counts as v1; PACK-vN-... as vN. Highest wins, then the later name. Nothing under superseded/.
 export function packVersion(name: string): number | null {

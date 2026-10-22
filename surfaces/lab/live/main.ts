@@ -5,6 +5,7 @@ import { parseSse } from '../src/agui';
 import { stationsOf, type StationState } from '../src/live/run';
 import { ageDays, type Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
+import { copyable } from '../src/live/copy';
 import { mountCharacter } from '../proto/character-rive';
 import type { CharState } from '../src/character';
 
@@ -40,8 +41,11 @@ function queue() {
   <p class="hint">${state ? `${state.index} postings indexed · ${state.past} past applications imported (hidden unless you ask)` : ''}</p>`;
 }
 
+// Internal notes are shown as a warning but never copied (src/live/copy.ts).
+const notesHtml = (n: string[]) => (n.length ? `<small class="warn copy-note">Not copied: ${n.map(esc).join(' · ')}</small>` : '');
 function copyRow(label: string, value: string, his: boolean) {
-  return `<div class="fld${his ? ' his' : ''}"><dt>${esc(label)}</dt><dd>${his ? '<i>yours to fill</i> ' : ''}<span>${esc(value)}</span></dd>${his ? '' : `<button class="copy" data-copy="${esc(value)}" aria-label="Copy ${esc(label)}">Copy</button>`}</div>`;
+  const c = copyable(value);
+  return `<div class="fld${his ? ' his' : ''}"><dt>${esc(label)}</dt><dd>${his ? '<i>yours to fill</i> ' : ''}<span>${esc(value)}</span>${his ? '' : notesHtml(c.notes)}</dd>${his ? '' : `<button class="copy" data-copy="${esc(c.text)}" aria-label="Copy ${esc(label)}">Copy</button>`}</div>`;
 }
 
 function packView() {
@@ -53,7 +57,7 @@ function packView() {
   <article class="pack"><h3>${esc(c.row.firm)}<small>${esc(c.row.title)}</small></h3>
     <p class="meta"><a href="${esc(c.url ?? c.row.url)}" target="_blank" rel="noopener noreferrer">${esc(c.url ?? c.row.url)}</a> · ${fitText(c.row.fit, c.row.fitBy)} · ${ageText(c.row.posted)} · ${esc(c.row.status)}</p>
     ${p ? `<p class="meta">Pack <code>${esc(p.dir)}/${esc(p.file)}</code> · CV ${cvPath ? `<a href="/api/file?path=${encodeURIComponent(cvPath)}" target="_blank">${esc(p.cv.name)}</a>` : `<b class="warn">${esc(p.cv.name ?? 'none named')} not in this pack folder.</b> Current CVs (SI or AI wording is your call): ${(p.cvAlt ?? []).map((f) => `<a href="/api/file?path=${encodeURIComponent(f)}" target="_blank">${esc(f)}</a>`).join(' · ') || 'none found'}`}</p>` : '<p class="warn">No pack yet.</p>'}
-    ${p?.note ? `<section class="note"><h4>Note</h4><pre>${esc(p.note)}</pre><button class="copy" data-copy="${esc(p.note)}">Copy note</button></section>` : ''}
+    ${p?.note ? `<section class="note"><h4>Note</h4><pre>${esc(p.note)}</pre>${notesHtml(copyable(p.note).notes)}<button class="copy" data-copy="${esc(copyable(p.note).text)}">Copy note</button></section>` : ''}
     ${p?.fields.length ? `<dl class="fields">${p.fields.map((f) => copyRow(f.label + (f.required ? ' *' : ''), f.value, f.his)).join('')}</dl>` : '<p class="hint">This pack lists no form fields yet; the form decides.</p>'}
     ${c.followups ? `<section class="note"><h4>Follow-ups</h4><pre>${esc(c.followups)}</pre></section>` : ''}
     <p class="hint">kanithanj never submits. Submit is yours, on their site.</p>
@@ -100,7 +104,7 @@ async function prepare(row: Posting, pack: Pack | null) {
 
 stage.addEventListener('click', async (e) => {
   const t = (e.target as HTMLElement).closest('button'); if (!t) return;
-  if (t.dataset.copy !== undefined) { await navigator.clipboard?.writeText(t.dataset.copy); t.textContent = 'Copied'; setTimeout(() => (t.textContent = 'Copy'), 1200); return; }
+  if (t.dataset.copy !== undefined) { await navigator.clipboard?.writeText(t.dataset.copy); const was = t.textContent; t.textContent = 'Copied'; setTimeout(() => (t.textContent = was), 1200); return; }
   if (t.dataset.pack) {
     const p = state!.packs.find((x) => x.id === t.dataset.pack)!;
     const row: Posting = rows.find((x) => x.pack === p.id) ?? { url: p.url!, key: '', firm: p.firm, title: p.role, location: '', region: null, workplace: 'onsite', posted: null, fit: null, fitBy: null, gates: null, role: 'other', seniority: 'mid', sources: ['pack'], status: 'unknown', past: null, pack: p.id };
