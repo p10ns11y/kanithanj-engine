@@ -1,7 +1,7 @@
 /* r6 polish tokens: warm paper / ink base, one hue per system lane (rule / quick / SI / you), one warning hue.
    Light by default, dark via prefers-color-scheme. System font stacks only: nothing is fetched (Tauri CSP). */
 :root {
-  --paper: #f6f4ef; --paper-2: #efece5; --ink: #17171a; --ink-2: #63625e; --ink-3: #9a988f; --line: #e2ded4; --card: #fffefb;
+  --paper: #f6f4ef; --paper-2: #efece5; --ink: #17171a; --ink-2: #63625e; --ink-3: #6f6d66; --line: #e2ded4; --card: #fffefb;
   --act: #17171a; --act-ink: #fffefb; --focus: #3b5bdb;
   --lane-rule: #6d6a62; --lane-quick: #0f8b8d; --lane-si: #6a4bd8; --lane-you: #c2410c;
   --mark-thin: #a16207; --mark-veto: #b42318; --mark-pending: #2f6fb0;
@@ -14,7 +14,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #111113; --paper-2: #18181b; --ink: #f1efe9; --ink-2: #a9a7a0; --ink-3: #6e6c66; --line: #2a2a2e; --card: #1a1a1d;
+    --paper: #111113; --paper-2: #18181b; --ink: #f1efe9; --ink-2: #a9a7a0; --ink-3: #8f8d86; --line: #2a2a2e; --card: #1a1a1d;
     --act: #f1efe9; --act-ink: #111113; --focus: #8ea2ff;
     --lane-rule: #a29e94; --lane-quick: #35c4c0; --lane-si: #a58cff; --lane-you: #ff8a4c;
     --mark-thin: #e0a63a; --mark-veto: #ff6b5e; --mark-pending: #6aa8ff;

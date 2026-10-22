@@ -91,6 +91,7 @@ body:not([data-state="ranked"]) .card:not(:first-child) { display: none }
 .seg-wait { border-style: dashed; border-color: color-mix(in srgb, var(--lane-you) 45%, var(--line)) } .seg-wait .fill { background: color-mix(in srgb, var(--lane-you) 18%, transparent) }
 .seg-done span { color: var(--ink) }
 .seg .dots { position: absolute; right: 6px; top: 50%; translate: 0 -50%; display: flex; gap: 3px }
+.seg:has(.dots i) span { padding-right: 30px }
 .seg .dots i { width: 5px; height: 5px; border-radius: 50% } .dot-rule { background: var(--lane-rule) } .dot-quick { background: var(--lane-quick) } .dot-SI { background: var(--lane-si) } .dot-you { background: var(--lane-you) }
 .scrub { width: 100%; margin: 10px 0 0; height: 18px; accent-color: var(--ink); cursor: ew-resize; background: transparent }
 
