@@ -199,8 +199,12 @@ enum Cmd {
     /// Long-running JSON-line service on stdin/stdout over a scenario session.
     /// Ops: {"op":"replay"|"step"|"status"|"quit"} and {"op":"act","action":{..},"t":n}.
     Serve {
-        #[arg(long, required_unless_present_any = ["agui", "a2a"])]
+        #[arg(long, required_unless_present_any = ["agui", "a2a", "loop_cmds"])]
         scenario: Option<PathBuf>,
+        /// Serve the loop commands over JSON lines on the home's runs:
+        /// {"op":"cmd","args":["today"|"why"|"prepare"|"apply"|"submitted"|"followups"|..]} answers {"ok": text} or {"error"}.
+        #[arg(long = "loop", conflicts_with = "scenario")]
+        loop_cmds: bool,
         /// Serve A2A at this address: agent card + JSON-RPC tasks. Needs --fixtures.
         #[arg(long, requires = "fixtures")]
         a2a: Option<String>,
@@ -744,6 +748,7 @@ fn default_home() -> PathBuf {
 pub fn run(args: &[&str]) -> Result<String, String> {
     let cli = Cli::try_parse_from(args).map_err(|e| e.to_string())?;
     let home = cli.home.unwrap_or_else(default_home);
+    let now_arg = cli.now.clone();
     let now = cli.now.unwrap_or_else(|| Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
     let open = |run: &str| Ctx::open(&home, &now, run);
     let mut c = match &cli.cmd {
@@ -755,6 +760,10 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         }
         Cmd::Serve { agui: Some(addr), .. } => {
             agui::serve_agui(&home, addr, None, |a| eprintln!("AG-UI SSE on http://{a}/runs/<run_id>"))?;
+            return Ok(String::new());
+        }
+        Cmd::Serve { loop_cmds: true, .. } => {
+            serve_loop(&home, now_arg.as_deref(), std::io::stdin().lock(), std::io::stdout().lock())?;
             return Ok(String::new());
         }
         Cmd::Serve { scenario, .. } => {
@@ -925,4 +934,67 @@ pub fn serve<R: BufRead, W: Write>(scenario: &Value, input: R, mut out: W) -> Re
         }
     }
     Ok(())
+}
+
+/// Loop commands `serve --loop` accepts. Read-only or human-confirmed steps only; none of them submits anything.
+pub const LOOP_OPS: &[&str] =
+    &["today", "approve", "why", "prepare", "pack", "apply", "submitted", "confirm", "followups", "status", "steer"];
+
+/// Serve the R1 loop commands over JSON lines until EOF or `{"op":"quit"}`.
+/// Each `{"op":"cmd","args":[..]}` runs one command against `home` (events go to the run log as usual)
+/// and answers `{"ok": stdout}` or `{"error", "op"}`. A bad line never ends the service.
+pub fn serve_loop<R: BufRead, W: Write>(home: &Path, now: Option<&str>, input: R, mut out: W) -> Result<(), String> {
+    let put = |v: &Value, out: &mut W| -> Result<(), String> {
+        writeln!(out, "{v}").and_then(|_| out.flush()).map_err(|e| e.to_string())
+    };
+    for line in input.lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let v: Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(e) => {
+                put(&json!({"error": format!("bad json: {e}")}), &mut out)?;
+                continue;
+            }
+        };
+        let op = v["op"].as_str().unwrap_or_default();
+        let reply = match op {
+            "quit" => {
+                put(&json!({"bye": true}), &mut out)?;
+                return Ok(());
+            }
+            "cmd" => loop_cmd(home, now, &v["args"]),
+            other => Err(format!("unknown op {other}")),
+        };
+        match reply {
+            Ok(text) => put(&json!({ "ok": text }), &mut out)?,
+            Err(e) => put(&json!({"error": e, "op": op}), &mut out)?,
+        }
+    }
+    Ok(())
+}
+
+fn loop_cmd(home: &Path, now: Option<&str>, args: &Value) -> Result<String, String> {
+    let args: Vec<&str> = args
+        .as_array()
+        .ok_or("args: array of strings expected")?
+        .iter()
+        .map(|a| a.as_str().ok_or("args: array of strings expected"))
+        .collect::<Result<_, _>>()?;
+    let name = *args.first().ok_or("args: empty")?;
+    if !LOOP_OPS.contains(&name) {
+        return Err(format!("not a loop command: {name}"));
+    }
+    if args.iter().any(|a| *a == "--home" || *a == "--now") {
+        return Err("--home and --now are set by the service".into());
+    }
+    let h = home.to_str().ok_or("home: not utf-8")?;
+    let mut a = vec!["kanithanj", "--home", h];
+    if let Some(n) = now {
+        a.extend(["--now", n]);
+    }
+    a.extend(args);
+    run(&a)
 }
