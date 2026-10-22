@@ -21,3 +21,23 @@ npm ci && npm test && npm run typecheck
 npx vite build proto --outDir dist && python3 -m http.server -d proto/dist 8831
 ```
 - `src-tauri/` (KSP-62): Tauri 2 desktop shell around the web build. Linux build deps: `pkg-config libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libglib2.0-dev libgtk-3-dev librsvg2-dev`. Build: `npx tauri build --no-bundle --ci` (runs `build:web` first). CI job `tauri-desktop` does the same: no bundling, no signing, no auto-update.
+
+## Live mode (KSP-55 live)
+
+`live/` is the live page: search with filters, the pack queue, the apply view with answers to copy, and "I submitted it".
+It runs only on 127.0.0.1 and reads all personal data at runtime from local paths; none of it is in git.
+The fixture prototype (`proto/`, `npm run build:web`) is unchanged and keeps its Prototype badge; the live page has none.
+
+```
+scripts/lab-live.sh PACKS_DIR [DATA_DIR]      # build, one-time history import, then http://127.0.0.1:4180/
+scripts/lab-live-bundle.sh OUT_DIR            # on the box: copy packs + job index + posting-check + history into one folder
+```
+
+- Pure parts are in `src/live/` (tested on synthetic data): `packs.ts` (newest pack per posting, fields, note, CV),
+  `search.ts` (one index from the pipeline's ingest + select and `KANITHANJ_JOBS`, deduped by URL; rule filters for region,
+  workplace, role, level, freshness and fit; rule ranking), `draft.ts` (a v0 pack from CLAIMS.md rows with a link or a number,
+  verbatim; the note stays for him), `run.ts` (the `serve --loop` lines for one chosen posting, stations from the run).
+- `live/server.ts` is the local bridge: it drives `kanithanj serve --loop` (today, approve, prepare, apply, submitted, followups)
+  and proxies `serve --agui` (`GET /runs/<run_id>`). `apply` only returns the posting URL; `submitted` is sent only on his tap.
+- `scripts/appdb.py` is the local app DB (SQLite): a one-time, read-only (`mode=ro`) import of the old collab-finder DB,
+  the week37 ledger and WATCHLIST.json, idempotent, with counts. Search hides roles he applied to or was rejected from.

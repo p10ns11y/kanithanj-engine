@@ -1,0 +1,64 @@
+/* Live page: same tokens as the r6 prototype. D2 rail + stage on wide screens, D1 single column on narrow. */
+* { box-sizing: border-box }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px }
+a { color: var(--ink); text-underline-offset: 3px } a:hover { color: var(--lane-you) }
+main { display: grid; max-width: 1240px; margin: 0 auto; padding: 28px 32px 48px; column-gap: 40px; grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-areas: "brand brand" "char stage" "rail stage" "rail find"; grid-template-rows: auto auto auto 1fr }
+.brand { grid-area: brand; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; font: 600 13px var(--mono); letter-spacing: .14em; text-transform: uppercase }
+.brand > span > span { color: var(--ink-3); font-weight: 400; margin-left: .4em }
+.local { margin: 0; font: 500 11.5px var(--mono); letter-spacing: .04em; text-transform: none; color: var(--lane-quick); padding: 5px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--lane-quick) 12%, transparent); border: 1px solid color-mix(in srgb, var(--lane-quick) 30%, transparent) }
+.character { grid-area: char; width: 96px; height: 96px; margin: -6px 0 10px }
+.character canvas { width: 96px; height: 96px; display: none } .character[data-rive="on"] .char2d { display: none } .character[data-rive="on"] canvas { display: block }
+.char2d { width: 60px; height: 60px; margin: 18px; border-radius: 50%; --c: var(--lane-rule); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, #fff 35%, var(--c)), var(--c)); box-shadow: 0 8px 20px -8px var(--c); transition: background var(--snap) }
+.character[data-state="working"] .char2d { --c: var(--ink-2) } .character[data-state="needs_user"] .char2d { --c: var(--lane-you); transform: translateY(-5px) } .character[data-state="done"] .char2d { --c: var(--ink-3) }
+.rail { grid-area: rail; align-self: start; position: sticky; top: 24px; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: st }
+.st { position: relative; display: flex; gap: 6px; align-items: center; padding: 9px 10px 9px 34px; border-radius: var(--r-sm); color: var(--ink-3); font-size: 14px; text-transform: capitalize; counter-increment: st }
+.st::before { content: counter(st); position: absolute; left: 6px; top: 50%; translate: 0 -50%; width: 20px; height: 20px; display: grid; place-items: center; font: 600 10px var(--mono); border-radius: 50%; border: 1.5px solid var(--line); background: var(--paper) }
+.st-done { color: var(--ink-2) } .st-done::before { content: "✓"; background: var(--ink); color: var(--paper); border-color: var(--ink) }
+.st-you { color: var(--ink); background: var(--card); box-shadow: var(--shadow); font-weight: 600 } .st-you::before { border-color: var(--lane-you); color: var(--lane-you) }
+.st-running::before { border-color: var(--lane-si) }
+.tag { font: 600 9.5px/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 4px 7px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent) }
+.tag-you { --c: var(--lane-you) }
+.stage { grid-area: stage; min-width: 0 }
+.now { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px; padding: 24px 28px; background: var(--card); border: 1px solid var(--line); border-radius: calc(var(--r) + 6px); box-shadow: var(--shadow); margin-bottom: 18px; position: relative; overflow: hidden }
+.now::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--lane-you) }
+.now h2 { margin: 0; font: 500 clamp(21px, 2.3vw, 28px)/1.15 var(--display) } .now .tag { margin: 0 }
+.next { font: 600 15px var(--font); color: var(--act-ink); background: var(--act); border: 0; border-radius: 999px; padding: 13px 22px; cursor: pointer; white-space: nowrap; transition: transform var(--snap) var(--ease) }
+.next:hover { transform: translateY(-1px) } .next:active { transform: translateY(1px) scale(.98) }
+.queue { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--gap) }
+.pk, .pack { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 10px; align-content: start }
+.pk .next { justify-self: start; padding: 10px 18px; font-size: 14px }
+h3 { margin: 0; font: 600 17px/1.3 var(--font) } h3 small, h4 small { display: block; color: var(--ink-2); font-weight: 400; font-size: 13.5px; margin-top: 2px }
+.meta { margin: 0; font: 12.5px/1.5 var(--mono); color: var(--ink-3); overflow-wrap: anywhere } .meta b { color: var(--ink) }
+.warn { color: var(--mark-veto); font-weight: 600 } .ok { color: var(--lane-quick); font-weight: 600 }
+.hint { color: var(--ink-3); font-size: 13px; margin: 12px 0 0 }
+.note h4 { margin: 4px 0; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3) }
+.note pre { margin: 0 0 8px; white-space: pre-wrap; font: 14px/1.55 var(--font); background: var(--paper-2); border-radius: var(--r-sm); padding: 12px 14px }
+.fields { margin: 0; display: grid; gap: 6px }
+.fld { display: grid; grid-template-columns: 170px 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: var(--r-sm); background: var(--paper-2) }
+.fld dt { font: 600 12px var(--font); color: var(--ink-2) } .fld dd { margin: 0; overflow-wrap: anywhere; font-size: 14px }
+.fld.his { background: color-mix(in srgb, var(--lane-you) 9%, var(--paper-2)) } .fld.his i { color: var(--lane-you); font-style: normal; font-weight: 600; font-size: 12px }
+.copy, .mini, .ghost { font: 600 12.5px var(--font); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer }
+.copy:hover, .mini:hover, .ghost:hover { border-color: var(--ink) } .ghost { justify-self: start }
+.find { grid-area: find; margin-top: 28px; min-width: 0 }
+.filters { display: grid; gap: 10px; padding: 16px 18px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r) }
+.filters input[type=search] { font: 15px var(--font); padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink) }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13.5px }
+legend { float: left; width: 96px; font: 600 10.5px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); padding-top: 3px }
+label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer } input[type=checkbox] { accent-color: var(--ink) }
+select { font: 13px var(--font); background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px }
+.count { font: 12px var(--mono); color: var(--ink-3); margin: 12px 4px 8px }
+.results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
+.res { display: flex; justify-content: space-between; gap: 14px; align-items: center; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm) }
+.res.sel { border-color: color-mix(in srgb, var(--lane-you) 55%, var(--line)); box-shadow: var(--shadow) }
+.res h4 { margin: 0 0 3px; font: 600 14.5px var(--font) } .res h4 small { display: inline; margin-left: 6px }
+.acts { display: flex; gap: 10px; align-items: center; white-space: nowrap; font-size: 13px }
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; grid-template-areas: "brand" "rail" "stage" "find"; padding: 18px 16px 40px }
+  .character { display: none } .rail { position: static; display: flex; overflow-x: auto; gap: 4px; margin-bottom: 14px }
+  .st { padding: 7px 10px 7px 30px; white-space: nowrap } .now { grid-template-columns: 1fr; padding: 18px } .fld { grid-template-columns: 1fr auto } .fld dt { grid-column: 1 / -1 }
+  .res { flex-direction: column; align-items: stretch } legend { float: none; width: 100% }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }

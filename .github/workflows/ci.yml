@@ -38,6 +38,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build:live
+      - run: python3 -m unittest discover -s ../../scripts/tests
   schema:
     runs-on: ubuntu-latest
     steps:

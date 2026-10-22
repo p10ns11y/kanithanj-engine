@@ -1,0 +1,188 @@
+// Live lab bridge (KSP-55 live). Local only: binds 127.0.0.1. Serves the live UI, reads the packs, the job index and
+// the local app DB at runtime, and drives `kanithanj serve --loop` and `serve --agui`. It never submits anything:
+// `apply` returns the posting URL, and `submitted` is only sent when the person taps "I submitted it".
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
+import { join, resolve, extname, sep } from 'node:path';
+import { parsePack, pickPackFile, dedupePacks, canonUrl, type Pack } from '../src/live/packs';
+import { fromPipeline, fromIndex, dedupe, applyChecks, markPast, markPacks, filter, rank, type Posting, type Filters, type Check, type PastRow } from '../src/live/search';
+import { parseClaims, cvChoices, draftPack, draftDir } from '../src/live/draft';
+import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE } from '../src/live/run';
+
+const env = (k: string, d = '') => process.env[k] ?? d;
+const C = {
+  port: Number(env('PORT', '4180')), aguiPort: Number(env('AGUI_PORT', '4181')),
+  bin: env('KANITHANJ_BIN'), home: env('KANITHANJ_HOME'), ui: env('KANITHANJ_UI'),
+  packs: env('KANITHANJ_PACKS_DIR'), only: env('KANITHANJ_ONLY').split(',').filter(Boolean),
+  claims: env('KANITHANJ_CLAIMS'), cvDir: env('KANITHANJ_CV_DIR'), jobs: env('KANITHANJ_JOBS'),
+  pull: env('KANITHANJ_PULL'), pullScript: env('KANITHANJ_PULL_SCRIPT'), selConfig: env('KANITHANJ_SELECT_CONFIG'),
+  priv: env('KANITHANJ_PRIVATE'), sourceRank: env('KANITHANJ_SOURCE_RANK'), check: env('KANITHANJ_POSTING_CHECK'),
+  appdb: env('KANITHANJ_APPDB'), appdbPy: env('KANITHANJ_APPDB_PY'),
+};
+for (const k of ['bin', 'home', 'ui', 'packs'] as const) if (!C[k]) { console.error(`missing ${k} (see scripts/lab-live.sh)`); process.exit(2); }
+mkdirSync(C.home, { recursive: true });
+const today = () => new Date().toISOString().slice(0, 10);
+const log = (...a: unknown[]) => console.error('[lab-live]', ...a);
+
+// ---------- core: serve --loop (one JSON line in, one out) and serve --agui ----------
+const kj = (args: string[]) => [...(['--home', C.home]), ...args];
+const loop: ChildProcess = spawn(C.bin, kj(['serve', '--loop']), { stdio: ['pipe', 'pipe', 'inherit'] });
+const waiting: ((v: any) => void)[] = [];
+createInterface({ input: loop.stdout! }).on('line', (l) => { const w = waiting.shift(); try { w?.(JSON.parse(l)); } catch { w?.({ error: l }); } });
+const send = (line: string) => new Promise<any>((r) => { waiting.push(r); loop.stdin!.write(`${line}\n`); });
+const sendAll = async (lines: string[]) => { const out = []; for (const l of lines) out.push(await send(l)); return out; };
+const agui: ChildProcess = spawn(C.bin, kj(['serve', '--agui', `127.0.0.1:${C.aguiPort}`]), { stdio: ['ignore', 'inherit', 'inherit'] });
+for (const p of [loop, agui]) p.on('exit', (c) => { log('core exited', c); process.exit(1); });
+
+// ---------- data ----------
+function loadPacks(): Pack[] {
+  const all = readdirSync(C.packs, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'superseded').flatMap((d) => {
+    const files = readdirSync(join(C.packs, d.name)); const f = pickPackFile(files);
+    return f ? [parsePack(d.name, f, readFileSync(join(C.packs, d.name, f), 'utf8'), files)] : [];
+  });
+  return dedupePacks(all, C.only);
+}
+function loadPast(): { past: PastRow[]; seen: number; companies: number } {
+  if (!C.appdb || !existsSync(C.appdb)) return { past: [], seen: 0, companies: 0 };
+  return JSON.parse(execFileSync('python3', [C.appdbPy, 'export', '--db', C.appdb], { encoding: 'utf8' }));
+}
+const SEARCH_RUN = () => `run-search-${today()}`;
+function runPipeline(): string {
+  if (!C.pull || !existsSync(C.pull)) return 'no pull file';
+  const run = SEARCH_RUN();
+  if (existsSync(join(C.home, 'store', run, 'traces.json'))) return `${run} (already built today)`;
+  execFileSync(C.bin, kj(['ingest', '--run', run, '--pull', C.pull, ...(C.sourceRank ? ['--source-rank', C.sourceRank] : [])]), { stdio: 'ignore' });
+  if (C.selConfig && C.priv) execFileSync(C.bin, kj(['select', '--run', run, '--config', C.selConfig, '--private', C.priv, '--top', '8']), { stdio: 'ignore' });
+  return run;
+}
+function pipelineRows(): Posting[] {
+  const d = join(C.home, 'store', SEARCH_RUN());
+  if (!existsSync(join(d, 'postings.json'))) return [];
+  const tr = existsSync(join(d, 'traces.json')) ? JSON.parse(readFileSync(join(d, 'traces.json'), 'utf8')) : [];
+  return fromPipeline(JSON.parse(readFileSync(join(d, 'postings.json'), 'utf8')), tr);
+}
+const checksFile = () => join(C.home, 'checks.json');
+let checks: Check[] = existsSync(checksFile()) ? JSON.parse(readFileSync(checksFile(), 'utf8')) : [];
+function runChecks(urls: string[]): Check[] {
+  const known = new Set(checks.map((c) => canonUrl(c.url)));
+  const todo = urls.filter((u) => !known.has(canonUrl(u)) && /ashbyhq|greenhouse|lever|teamtailor|platsbanken|myworkdayjobs/.test(u)).slice(0, 40);
+  if (C.check && todo.length) {
+    try {
+      const out = JSON.parse(execFileSync('python3', [C.check, ...todo], { encoding: 'utf8', timeout: 120_000 }));
+      checks = [...checks, ...out.map((o: any) => ({ url: o.url, status: o.status, posted_date: o.posted_date ?? null }))];
+      writeFileSync(checksFile(), JSON.stringify(checks));
+    } catch (e) { log('posting_check failed', String(e)); }
+  }
+  return checks;
+}
+
+let packs: Pack[] = loadPacks();
+let pastDb = loadPast();
+let index: Posting[] = [];
+function rebuild() {
+  packs = loadPacks();
+  const fromPacks = packs.filter((p) => p.url).map((p) => fromIndex(JSON.stringify({ url: p.url, company: p.firm, title: p.role, source: 'pack' }))[0]);
+  const jobs = C.jobs && existsSync(C.jobs) ? fromIndex(readFileSync(C.jobs, 'utf8')) : [];
+  index = markPacks(markPast(applyChecks(dedupe([...pipelineRows(), ...jobs, ...fromPacks]), checks), pastDb.past), packs);
+  log(`index ${index.length} rows (jobs file ${jobs.length}), packs ${packs.length}, past ${pastDb.past.length}`);
+}
+
+// ---------- http ----------
+const list = <T extends string>(v: string | null) => (v ? (v.split(',').filter(Boolean) as T[]) : undefined);
+const num = (v: string | null) => (v === null || v === '' ? null : Number(v));
+function filtersOf(q: URLSearchParams): Filters {
+  return { q: q.get('q') ?? '', region: list(q.get('region')), workplace: list(q.get('workplace')), role: list(q.get('role')),
+    seniority: list(q.get('seniority')), maxAge: num(q.get('maxAge')), keepUndated: q.get('undated') === '1', minFit: num(q.get('minFit')), showPast: q.get('past') === '1' };
+}
+const json = (res: ServerResponse, code: number, v: unknown) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(v)); };
+const body = (req: IncomingMessage) => new Promise<any>((r) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.riv': 'application/octet-stream', '.wasm': 'application/wasm', '.pdf': 'application/pdf' };
+const inside = (root: string, p: string) => { const r = resolve(root), x = resolve(p); return x.startsWith(r + sep) ? x : null; };
+const byUrl = (u: string) => index.find((r) => r.key === canonUrl(u));
+
+async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const p = url.pathname;
+  if (p === '/api/state') return json(res, 200, { packs: packs.map((k) => ({ ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) })), past: pastDb.past.length, seen: pastDb.seen, companies: pastDb.companies, index: index.length, today: today(), jobsFile: !!C.jobs && existsSync(C.jobs) });
+  if (p === '/api/search') {
+    const f = filtersOf(url.searchParams);
+    const hits = rank(filter(index, f, today()));
+    return json(res, 200, { total: index.length, shown: hits.length, rows: hits.slice(0, 120) });
+  }
+  if (p === '/api/check' && req.method === 'POST') {
+    const { urls = [] } = await body(req);
+    runChecks(urls); rebuild();
+    return json(res, 200, { checked: checks.length });
+  }
+  if (p === '/api/refresh' && req.method === 'POST') {
+    if (C.pullScript) { const dir = join(C.home, 'pull'); mkdirSync(dir, { recursive: true }); execFileSync('python3', [C.pullScript], { cwd: dir, timeout: 300_000, stdio: 'ignore' }); C.pull = join(dir, 'live_roles_desc.json'); }
+    const run = runPipeline(); rebuild();
+    return json(res, 200, { run, index: index.length });
+  }
+  if (p === '/api/draft' && req.method === 'POST') {
+    const { url: u } = await body(req); const r = u && byUrl(u);
+    if (!r) return json(res, 404, { error: 'not in index' });
+    if (r.pack) return json(res, 200, { pack: r.pack, existed: true });
+    const basis = [...packs].reverse().find((x) => x.fields.length >= 6);
+    const md = draftPack({ firm: r.firm, title: r.title, url: r.url, posted: r.posted, text: '', today: today(),
+      claims: C.claims && existsSync(C.claims) ? parseClaims(readFileSync(C.claims, 'utf8')) : [],
+      cvs: C.cvDir && existsSync(C.cvDir) ? cvChoices(readdirSync(C.cvDir), r.firm) : [],
+      basis: basis?.fields ?? [], basisFrom: basis ? basis.dir : 'no basis pack' });
+    const dir = draftDir(today(), r.firm, r.title);
+    mkdirSync(join(C.packs, dir), { recursive: true });
+    const file = join(C.packs, dir, 'PACK-v0-draft.md');
+    if (!existsSync(file)) writeFileSync(file, md);
+    C.only.push(r.firm.toLowerCase()); rebuild();
+    return json(res, 200, { pack: dir, existed: false });
+  }
+  if (p === '/api/run/prepare' && req.method === 'POST') {
+    const { url: u } = await body(req); const r = u && byUrl(u);
+    if (!r) return json(res, 404, { error: 'not in index' });
+    const run = runIdOf(r.key, today()), dir = join(C.home, 'lab', run);
+    mkdirSync(dir, { recursive: true });
+    const files = { profile: join(dir, 'profile.json'), postings: join(dir, 'postings.json') };
+    writeFileSync(files.profile, JSON.stringify(PROFILE));
+    writeFileSync(files.postings, JSON.stringify([corePosting(r, new Date().toISOString())]));
+    const out = existsSync(join(C.home, 'runs', `${run}.jsonl`)) ? [] : await sendAll(loopCmds.prepare(run, postingIdOf(r), files));
+    return json(res, 200, { run, out });
+  }
+  if (p === '/api/run/apply' && req.method === 'POST') {
+    const { run } = await body(req); const [o] = await sendAll(loopCmds.apply(run));
+    return json(res, 200, { url: applyUrl(o.ok), out: o });
+  }
+  if (p === '/api/run/submitted' && req.method === 'POST') {
+    const { run, by } = await body(req);
+    if (by !== 'you') return json(res, 400, { error: 'only his tap sends submitted' });
+    const [o] = await sendAll(loopCmds.submitted(run)); const [f] = await sendAll(loopCmds.followups());
+    return json(res, 200, { out: o, followups: f });
+  }
+  if (p === '/api/file') {
+    const roots = [C.packs, C.cvDir].filter(Boolean);
+    const want = url.searchParams.get('path') ?? '';
+    const hit = roots.map((r) => inside(r, join(r, want))).find((x) => x && existsSync(x) && extname(x) === '.pdf' && !x.includes(`${sep}superseded${sep}`));
+    if (!hit) return json(res, 404, { error: 'no such pdf' });
+    res.writeHead(200, { 'content-type': 'application/pdf' }); return res.end(readFileSync(hit));
+  }
+  return json(res, 404, { error: 'unknown' });
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+  try {
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/runs/')) {
+      const r = await fetch(`http://127.0.0.1:${C.aguiPort}${url.pathname}`);
+      res.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'text/plain' }); return res.end(await r.text());
+    }
+    const f = inside(C.ui, join(C.ui, url.pathname === '/' ? 'index.html' : url.pathname)) ?? '';
+    if (!f || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream' }); res.end(readFileSync(f));
+  } catch (e) { log(e); json(res, 500, { error: String(e) }); }
+}).listen(C.port, '127.0.0.1', () => {
+  try { if (C.pull) log('pipeline', runPipeline()); } catch (e) { log('pipeline failed', String(e)); }
+  rebuild();
+  log(`live lab on http://127.0.0.1:${C.port}/  (Ctrl-C stops it and the core)`);
+});
+process.on('SIGINT', () => { loop.kill(); agui.kill(); process.exit(0); });
+process.on('SIGTERM', () => { loop.kill(); agui.kill(); process.exit(0); });

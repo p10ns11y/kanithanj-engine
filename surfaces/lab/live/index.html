@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>kanithanj · live</title><link rel="stylesheet" href="../proto/tokens.css"><link rel="stylesheet" href="./live.css"></head>
+<body><main>
+<header class="brand"><span>kanithanj <span>live</span></span><p class="local">Local only · you press Submit</p></header>
+<ol id="rail" class="rail" aria-label="Run"></ol>
+<section id="stage" class="stage" aria-live="polite"></section>
+<section class="find">
+  <form id="filters" class="filters" autocomplete="off">
+    <input id="q" name="q" type="search" placeholder="Search firm, role, place  ( / )" aria-label="Search">
+    <fieldset><legend>Where</legend>
+      <label><input type="checkbox" name="region" value="SE" checked>SE</label><label><input type="checkbox" name="region" value="EU" checked>EU</label><label><input type="checkbox" name="region" value="US">US</label>
+      <label><input type="checkbox" name="workplace" value="remote" checked>Remote</label><label><input type="checkbox" name="workplace" value="onsite" checked>On-site</label><label><input type="checkbox" name="workplace" value="hybrid" checked>Hybrid</label></fieldset>
+    <fieldset><legend>Role</legend>
+      <label><input type="checkbox" name="role" value="fullstack">Full-stack</label><label><input type="checkbox" name="role" value="frontend">Frontend</label><label><input type="checkbox" name="role" value="backend">Backend</label><label><input type="checkbox" name="role" value="platform">Platform</label><label><input type="checkbox" name="role" value="fde">FDE</label><label><input type="checkbox" name="role" value="applied">Applied SI</label></fieldset>
+    <fieldset><legend>Level</legend>
+      <label><input type="checkbox" name="seniority" value="mid">Mid</label><label><input type="checkbox" name="seniority" value="senior">Senior</label><label><input type="checkbox" name="seniority" value="staff">Staff</label><label><input type="checkbox" name="seniority" value="lead">Lead</label></fieldset>
+    <fieldset><legend>Fresh &amp; fit</legend>
+      <label>Posted within <select name="maxAge"><option value="7">7 d</option><option value="14">14 d</option><option value="21" selected>21 d</option><option value="45">45 d</option><option value="">any</option></select></label>
+      <label><input type="checkbox" name="undated" value="1">keep undated</label>
+      <label>Fit ≥ <select name="minFit"><option value="">any</option><option value="0.5">0.50</option><option value="0.6">0.60</option><option value="0.7">0.70</option></select></label>
+      <label><input type="checkbox" name="past" value="1">show applied / rejected</label></fieldset>
+  </form>
+  <p id="count" class="count"></p>
+  <ol id="results" class="results"></ol>
+</section>
+</main><script type="module" src="./main.ts"></script></body></html>
