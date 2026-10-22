@@ -6,7 +6,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "mutate": "stryker run",
-    "build:web": "vite build proto --outDir dist --emptyOutDir --base ./"
+    "build:web": "vite build proto --outDir dist --emptyOutDir --base ./",
+    "build:live": "vite build --config live/vite.config.ts && vite build --ssr live/server.ts --outDir live/bridge --emptyOutDir"
   },
   "dependencies": {
     "@rive-app/canvas": "2.45.0",

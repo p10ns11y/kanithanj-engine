@@ -2,3 +2,7 @@
 reports/
 node_modules/
 proto/dist/
+live/dist/
+live/bridge/
+node_modules
+vitest.*.setup.js
