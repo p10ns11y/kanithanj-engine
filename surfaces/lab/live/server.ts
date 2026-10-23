@@ -20,6 +20,7 @@ const C = {
   pull: env('KANITHANJ_PULL'), pullScript: env('KANITHANJ_PULL_SCRIPT'), selConfig: env('KANITHANJ_SELECT_CONFIG'),
   priv: env('KANITHANJ_PRIVATE'), sourceRank: env('KANITHANJ_SOURCE_RANK'), check: env('KANITHANJ_POSTING_CHECK'),
   appdb: env('KANITHANJ_APPDB'), appdbPy: env('KANITHANJ_APPDB_PY'),
+  stateBin: env('KANITHANJ_STATE_BIN'), stateDb: env('KANITHANJ_STATE_DB'),
 };
 for (const k of ['bin', 'home', 'ui', 'packs'] as const) if (!C[k]) { console.error(`missing ${k} (see scripts/lab-live.sh)`); process.exit(2); }
 mkdirSync(C.home, { recursive: true });
@@ -163,6 +164,20 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const hit = roots.map((r) => inside(r, join(r, want))).find((x) => x && existsSync(x) && extname(x) === '.pdf' && !x.includes(`${sep}superseded${sep}`));
     if (!hit) return json(res, 404, { error: 'no such pdf' });
     res.writeHead(200, { 'content-type': 'application/pdf' }); return res.end(readFileSync(hit));
+  }
+  // Profile confirm (session 2): the core owns claim state; the UI only asks it to verify, reject, reopen or correct.
+  if (p === '/api/profile' || p === '/api/claim') {
+    if (!C.stateBin || !C.stateDb) return json(res, 503, { error: 'profile store not configured (KANITHANJ_STATE_BIN, KANITHANJ_STATE_DB)' });
+    const st = (args: string[]) => execFileSync(C.stateBin, [C.stateDb, ...args], { encoding: 'utf8' });
+    if (p === '/api/profile') return json(res, 200, JSON.parse(st(['profile'])));
+    if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+    const { id, event, value } = await body(req);
+    if (typeof id !== 'string') return json(res, 400, { error: 'id required' });
+    try {
+      if (typeof value === 'string') return json(res, 200, { id: st(['correct', id, value]).trim() });
+      if (!['VERIFY', 'REJECT', 'REOPEN'].includes(event)) return json(res, 400, { error: 'event must be VERIFY, REJECT or REOPEN' });
+      return json(res, 200, { status: st(['claim', id, event]).trim() });
+    } catch (e: any) { return json(res, 409, { error: String(e.stderr ?? e).trim() }); }
   }
   return json(res, 404, { error: 'unknown' });
 }

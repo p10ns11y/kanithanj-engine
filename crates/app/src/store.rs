@@ -31,20 +31,26 @@ pub const MIGRATIONS: &[&str] = &[
      CREATE TABLE action_log (
        seq INTEGER PRIMARY KEY AUTOINCREMENT, instance TEXT NOT NULL, action TEXT NOT NULL, inverse TEXT NOT NULL,
        undone INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL);",
+    // 2: profile graph columns (kind, skill tier, correction link) and preferences.
+    "ALTER TABLE claim ADD COLUMN kind TEXT NOT NULL DEFAULT 'fact';
+     ALTER TABLE claim ADD COLUMN tier TEXT CHECK (tier IN ('proven','declared','implied'));
+     ALTER TABLE claim ADD COLUMN replaces TEXT REFERENCES claim(id);
+     CREATE INDEX claim_subject ON claim(subject);
+     CREATE TABLE pref (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);",
 ];
 
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
     charts: BTreeMap<String, Chart>,
     device: String,
     was_clean: bool,
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
-fn e(x: impl std::fmt::Display) -> String {
+pub(crate) fn e(x: impl std::fmt::Display) -> String {
     x.to_string()
 }
 
@@ -146,6 +152,18 @@ impl Store {
         patch: Value,
         guard: &mut dyn FnMut(&str) -> bool,
     ) -> Result<Option<Step>, String> {
+        self.send_with(instance, event, patch, guard, &mut |_, _| Ok(()))
+    }
+
+    /// Like `send`, plus `hook` writes related rows (e.g. the claim's status) in the same transaction.
+    pub fn send_with(
+        &mut self,
+        instance: &str,
+        event: &str,
+        patch: Value,
+        guard: &mut dyn FnMut(&str) -> bool,
+        hook: &mut dyn FnMut(&rusqlite::Transaction, &Step) -> Result<(), String>,
+    ) -> Result<Option<Step>, String> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
         let (chart_id, snap, seq): (String, String, i64) = tx
             .query_row("SELECT chart, snapshot, seq FROM chart_instance WHERE id=?1", [instance], |r| {
@@ -183,6 +201,7 @@ impl Store {
             params![instance, after, seq + 1, at],
         )
         .map_err(e)?;
+        hook(&tx, &step)?;
         tx.commit().map_err(e)?;
         Ok(Some(step))
     }

@@ -8,6 +8,7 @@ const defs: Record<string, { id: string }> = {
   app: JSON.parse(readFileSync(new URL('app.json', dir), 'utf8')),
   queue: JSON.parse(readFileSync(new URL('profile-queue.json', dir), 'utf8')),
   claim: JSON.parse(readFileSync(new URL('claim.json', dir), 'utf8')),
+  first_run: JSON.parse(readFileSync(new URL('first-run.json', dir), 'utf8')),
 };
 type Row = { chart: string; guards: Record<string, boolean>; events: string[]; configs: string[][] };
 

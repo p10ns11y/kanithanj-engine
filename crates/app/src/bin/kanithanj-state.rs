@@ -3,6 +3,9 @@
 //!   kanithanj-state <db> send <instance> <chart> <EVENT> [guard=true ...]
 //!   kanithanj-state <db> check          (snapshot == replay for every instance)
 //!   kanithanj-state <db> drive <n>      (cycle synthetic events; used by the kill -9 test)
+//!   kanithanj-state <db> import-linkedin <export-dir> | import-github <repos.json>
+//!   kanithanj-state <db> profile | export | claim <id> <EVENT> | correct <id> <value> | pref <key> <value>
+//!   kanithanj-state <db> first-run <EVENT>   (guards read from the database)
 //! Never submits anything; it only moves chart state.
 use kanithanj_app::{bundled, store::Store, CHARTS};
 use serde_json::json;
@@ -28,6 +31,10 @@ const CYCLE: [&str; 12] = [
     "NAV.BACK",
     "NAV.BACK",
 ];
+
+fn arg(args: &[String], i: usize) -> Result<&str, String> {
+    args.get(i).map(String::as_str).ok_or_else(|| format!("missing argument {i}"))
+}
 
 fn run(args: &[String]) -> Result<String, String> {
     let db = args.first().ok_or("usage: kanithanj-state <db> <show|send|check|drive>")?;
@@ -79,7 +86,28 @@ fn run(args: &[String]) -> Result<String, String> {
             }
             format!("drove {n}\n")
         }
-        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive>".into()),
+        Some("import-linkedin") => format!("{} claims added\n", st.import_linkedin(Path::new(arg(args, 2)?))?),
+        Some("import-github") => format!("{} claims added\n", st.import_github(Path::new(arg(args, 2)?))?),
+        Some("profile") => serde_json::to_string_pretty(&st.profile_view()?).map_err(|e| e.to_string())? + "\n",
+        Some("export") => serde_json::to_string_pretty(&st.export_verified()?).map_err(|e| e.to_string())? + "\n",
+        Some("claim") => match st.claim_event(arg(args, 2)?, arg(args, 3)?)? {
+            Some(s) => format!("{s}\n"),
+            None => return Err(format!("{} not allowed for {}", arg(args, 3)?, arg(args, 2)?)),
+        },
+        Some("correct") => format!("{}\n", st.correct(arg(args, 2)?, arg(args, 3)?)?),
+        Some("pref") => {
+            st.set_pref(arg(args, 2)?, arg(args, 3)?)?;
+            "ok\n".into()
+        }
+        Some("first-run") => {
+            let g = st.first_run_guards()?;
+            st.ensure("first_run", "first_run", json!({}))?;
+            match st.send("first_run", arg(args, 2)?, json!({}), &mut |n| g.get(n).copied().unwrap_or(false))? {
+                Some(s) => format!("{}\n", s.after.value.join("  ")),
+                None => return Err(format!("{} not allowed now (guards: {g:?})", arg(args, 2)?)),
+            }
+        }
+        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run>".into()),
     };
     st.close()?;
     Ok(out)
