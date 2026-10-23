@@ -21,7 +21,8 @@ pub const CLOSED_PHRASES: &[&str] = &[
 
 /// Query keys that name a job (same list as canonUrl in surfaces/lab and scripts/appdb.py). They are kept, in this
 /// order, so `/jobs/search?gh_jid=1` and `?gh_jid=2` stay two postings.
-pub const JOB_KEYS: [&str; 3] = ["gh_jid", "ashby_jid", "jid"];
+pub const JOB_KEYS: [&str; 9] =
+    ["gh_jid", "ashby_jid", "jid", "jobId", "job_id", "jobid", "career_job_req_id", "requisitionId", "reqId"];
 
 /// Lowercase host, no scheme/fragment/trailing slash, query reduced to JOB_KEYS; greenhouse board hosts unified;
 /// `/application` dropped.

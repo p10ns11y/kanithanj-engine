@@ -256,3 +256,14 @@ fn urls_and_checks_cannot_be_deleted_and_closed_cannot_reopen() {
     assert!(c.execute("DELETE FROM posting", []).is_err());
     assert!(c.execute("UPDATE posting SET status='open'", []).is_err());
 }
+
+#[test]
+fn other_ats_query_ids_are_kept_and_tracking_is_dropped() {
+    assert_eq!(
+        canon_url("https://careers.x.test/job?career_job_req_id=123&utm_source=li&utm_medium=x&gclid=g&fbclid=f"),
+        "careers.x.test/job?career_job_req_id=123"
+    );
+    assert_eq!(canon_url("https://x.test/apply?jobId=55&ref=feed"), "x.test/apply?jobId=55");
+    assert_ne!(canon_url("https://x.test/jobs?requisitionId=1"), canon_url("https://x.test/jobs?requisitionId=2"));
+    assert_eq!(canon_url("https://x.test/jobs/9?utm_campaign=c&lever-source=s"), "x.test/jobs/9");
+}

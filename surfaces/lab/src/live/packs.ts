@@ -73,8 +73,8 @@ export function parsePack(dir: string, file: string, md: string, files: string[]
 }
 
 // Canonical URL for dedupe: https, lower-case host, no trailing slash, no hash, and only the query keys that name a job
-// (gh_jid, ashby_jid, jid); scripts/appdb.py applies the same rule.
-const JOB_KEYS = ['gh_jid', 'ashby_jid', 'jid'];
+// (gh_jid, ashby_jid, jid, plus jobId/job_id/jobid, SuccessFactors career_job_req_id, requisitionId, reqId); scripts/appdb.py applies the same rule.
+const JOB_KEYS = ['gh_jid', 'ashby_jid', 'jid', 'jobId', 'job_id', 'jobid', 'career_job_req_id', 'requisitionId', 'reqId'];
 export function canonUrl(u: string): string {
   try {
     const x = new URL(u.trim());
