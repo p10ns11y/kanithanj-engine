@@ -7,7 +7,12 @@ import { createInterface } from 'node:readline';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve, extname, sep } from 'node:path';
 import { parsePack, pickPackFile, dedupePacks, canonUrl, type Pack } from '../src/live/packs';
-import { fromPipeline, fromIndex, dedupe, applyChecks, markPast, markPacks, filter, rank, type Posting, type Filters, type Check, type PastRow } from '../src/live/search';
+import type { Posting } from '../src/live/search';
+
+interface Check { url: string; status: string; posted_date: string | null }
+interface PastRow { url: string | null; firm: string; title: string; kind: 'applied' | 'rejected' }
+// Search filters as the core reads them (crates/app/src/search.rs Filters).
+interface Filters { q: string; region?: string[]; workplace?: string[]; role?: string[]; seniority?: string[]; maxAge: number | null; keepUndated: boolean; minFit: number | null; showPast: boolean }
 import { parseClaims, cvChoices, draftPack, draftDir } from '../src/live/draft';
 import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE } from '../src/live/run';
 
@@ -58,12 +63,6 @@ function runPipeline(): string {
   if (C.selConfig && C.priv) execFileSync(C.bin, kj(['select', '--run', run, '--config', C.selConfig, '--private', C.priv, '--top', '8']), { stdio: 'ignore' });
   return run;
 }
-function pipelineRows(): Posting[] {
-  const d = join(C.home, 'store', SEARCH_RUN());
-  if (!existsSync(join(d, 'postings.json'))) return [];
-  const tr = existsSync(join(d, 'traces.json')) ? JSON.parse(readFileSync(join(d, 'traces.json'), 'utf8')) : [];
-  return fromPipeline(JSON.parse(readFileSync(join(d, 'postings.json'), 'utf8')), tr);
-}
 const checksFile = () => join(C.home, 'checks.json');
 let checks: Check[] = existsSync(checksFile()) ? JSON.parse(readFileSync(checksFile(), 'utf8')) : [];
 function runChecks(urls: string[]): Check[] {
@@ -81,13 +80,29 @@ function runChecks(urls: string[]): Check[] {
 
 let packs: Pack[] = loadPacks();
 let pastDb = loadPast();
+// The core owns the search index, filters and ranking: we only hand it the inputs (paths and lists) and read
+// the kanithanj.cli/v1 envelope back. `index` is the full unfiltered list, kept for /api/state and drafting.
 let index: Posting[] = [];
+function searchInputs() {
+  const d = join(C.home, 'store', SEARCH_RUN());
+  return {
+    pipeline_postings: join(d, 'postings.json'), pipeline_traces: join(d, 'traces.json'),
+    jobs: C.jobs && existsSync(C.jobs) ? C.jobs : null,
+    packs: packs.filter((p) => p.url).map((p) => ({ id: p.id, url: p.url, firm: p.firm, role: p.role })),
+    checks, past: pastDb.past,
+  };
+}
+function coreSearch(filters: Partial<Filters>, limit: number) {
+  if (!C.stateBin || !C.stateDb) throw new Error('search needs the core (KANITHANJ_STATE_BIN, KANITHANJ_STATE_DB)');
+  const args = JSON.stringify({ inputs: searchInputs(), filters, date: today(), limit });
+  const out = JSON.parse(execFileSync(C.stateBin, [C.stateDb, 'call', 'search', args], { encoding: 'utf8', maxBuffer: 1 << 28 }));
+  if (!out.ok) throw new Error(out.error);
+  return out.data as { total: number; matched: number; shown: number; rows: Posting[] };
+}
 function rebuild() {
   packs = loadPacks();
-  const fromPacks = packs.filter((p) => p.url).map((p) => fromIndex(JSON.stringify({ url: p.url, company: p.firm, title: p.role, source: 'pack' }))[0]);
-  const jobs = C.jobs && existsSync(C.jobs) ? fromIndex(readFileSync(C.jobs, 'utf8')) : [];
-  index = markPacks(markPast(applyChecks(dedupe([...pipelineRows(), ...jobs, ...fromPacks]), checks), pastDb.past), packs);
-  log(`index ${index.length} rows (jobs file ${jobs.length}), packs ${packs.length}, past ${pastDb.past.length}`);
+  try { index = coreSearch({ showPast: true }, 1_000_000).rows; } catch (e) { log(String(e)); index = []; }
+  log(`index ${index.length} open rows, packs ${packs.length}, past ${pastDb.past.length}`);
 }
 
 // ---------- http ----------
@@ -101,15 +116,17 @@ const json = (res: ServerResponse, code: number, v: unknown) => { res.writeHead(
 const body = (req: IncomingMessage) => new Promise<any>((r) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.riv': 'application/octet-stream', '.wasm': 'application/wasm', '.pdf': 'application/pdf' };
 const inside = (root: string, p: string) => { const r = resolve(root), x = resolve(p); return x.startsWith(r + sep) ? x : null; };
-const byUrl = (u: string) => index.find((r) => r.key === canonUrl(u));
+const byUrl = (u: string) => index.find((r) => canonUrl(r.url) === canonUrl(u));
 
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const p = url.pathname;
   if (p === '/api/state') return json(res, 200, { packs: packs.map((k) => ({ ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) })), past: pastDb.past.length, seen: pastDb.seen, companies: pastDb.companies, index: index.length, today: today(), jobsFile: !!C.jobs && existsSync(C.jobs) });
   if (p === '/api/search') {
     const f = filtersOf(url.searchParams);
-    const hits = rank(filter(index, f, today()));
-    return json(res, 200, { total: index.length, shown: hits.length, rows: hits.slice(0, 120) });
+    try {
+      const r = coreSearch(f, 120);
+      return json(res, 200, { total: r.total, shown: r.matched, rows: r.rows });
+    } catch (e) { return json(res, 503, { error: String(e) }); }
   }
   if (p === '/api/check' && req.method === 'POST') {
     const { urls = [] } = await body(req);

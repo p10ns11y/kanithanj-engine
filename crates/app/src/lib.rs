@@ -1,12 +1,16 @@
 //! kanithanj-app: statechart interpreter and local SQLite persistence (sessions 1-2).
 //! The charts are JSON in contract/statecharts; this crate runs them and saves every transition.
 //! Nothing here submits anything.
+pub mod acp;
+pub mod api;
 pub mod chart;
 pub mod csv;
 pub mod matching;
+pub mod mcp;
 pub mod posting;
 pub mod postings;
 pub mod profile;
+pub mod search;
 pub mod store;
 pub mod today;
 
