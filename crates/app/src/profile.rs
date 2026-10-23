@@ -85,7 +85,19 @@ impl Store {
                 )
                 .map_err(e)?;
             if n == 0 {
-                continue;
+                // Resume a claim left in `missing` by an interrupted import; anything else is never touched
+                // (rejected and superseded stay final).
+                let st: String =
+                    self.conn.query_row("SELECT status FROM claim WHERE id=?1", [&id], |r| r.get(0)).map_err(e)?;
+                if st != "missing" {
+                    continue;
+                }
+                if self.evidence_count(&id)? > 0 {
+                    self.ensure(&format!("claim:{id}"), "claim", json!({}))?;
+                    self.claim_event(&id, "EVIDENCE.ADDED")?;
+                    added += 1;
+                    continue;
+                }
             }
             self.conn
                 .execute(
@@ -106,9 +118,9 @@ impl Store {
         let skills = std::fs::read_to_string(dir.join("Skills.csv")).unwrap_or_default();
         let digest = sha(format!("{pos}\u{0}{skills}").as_bytes());
         let src = format!("linkedin:{}", &digest[..12]);
-        if !self.add_source(&src, "linkedin", &digest)? {
-            return Ok(0);
-        }
+        // Always walk the claims: existing ones are skipped, so re-import is a no-op, and a claim left
+        // in `missing` by an interrupted import is resumed (see `add_claims`).
+        self.add_source(&src, "linkedin", &digest)?;
         let mut claims = vec![];
         for (row, r) in crate::csv::records(&pos) {
             let get = |k: &str| r.get(k).cloned().unwrap_or_default();
@@ -163,9 +175,9 @@ impl Store {
         let repos: Value = serde_json::from_slice(&raw).map_err(e)?;
         let digest = sha(&raw);
         let src = format!("github:{}", &digest[..12]);
-        if !self.add_source(&src, "github", &digest)? {
-            return Ok(0);
-        }
+        // Always walk the claims: existing ones are skipped, so re-import is a no-op, and a claim left
+        // in `missing` by an interrupted import is resumed (see `add_claims`).
+        self.add_source(&src, "github", &digest)?;
         let mut claims = vec![];
         for r in repos.as_array().ok_or("expected a JSON array of repos")? {
             if r["fork"] == true || r["archived"] == true || r["private"] == true {

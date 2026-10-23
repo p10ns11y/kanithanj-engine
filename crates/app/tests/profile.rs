@@ -31,8 +31,8 @@ fn status(s: &Store, id: &str) -> String {
 
 #[test]
 fn dates_and_slugs() {
-    assert_eq!(month("Oct 2021").unwrap(), "2021-10");
-    assert_eq!(month("january 2023").unwrap(), "2023-01");
+    assert_eq!(month("Apr 2019").unwrap(), "2019-04");
+    assert_eq!(month("july 2020").unwrap(), "2020-07");
     assert_eq!(month("2019").unwrap(), "2019");
     assert_eq!(month(" ").unwrap(), "");
     assert!(month("Foo 2020").is_err());
@@ -72,13 +72,13 @@ fn imports_enter_as_check_and_are_idempotent() {
         .filter(|g| g["kind"] == "role")
         .map(|g| g["subject"].as_str().unwrap().to_string())
         .collect();
-    assert!(roles.contains(&"role:bluefjord-ab:engineering-team-lead:2021-10".to_string()));
-    assert!(roles.contains(&"role:bluefjord-ab:senior-software-engineer:2023-01".to_string()));
+    assert!(roles.contains(&"role:bluefjord-ab:engineering-team-lead:2019-04".to_string()));
+    assert!(roles.contains(&"role:bluefjord-ab:senior-software-engineer:2020-07".to_string()));
     let ev = &v["entities"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|g| g["subject"] == "role:northwind-labs:frontend-engineer:2018-03")
+        .find(|g| g["subject"] == "role:northwind-labs:frontend-engineer:2016-03")
         .unwrap()["claims"][0]["evidence"][0];
     assert_eq!(ev["locator"], "Positions.csv row 3");
     // check claims score 0: nothing is exported yet
@@ -93,7 +93,7 @@ fn verify_reject_reopen_and_correct() {
     let mut s = open(&db);
     s.import_linkedin(&fx("linkedin")).unwrap();
     s.import_github(&fx("github-repos.json")).unwrap();
-    let r = "role:bluefjord-ab:senior-software-engineer:2023-01";
+    let r = "role:bluefjord-ab:senior-software-engineer:2020-07";
     for p in ["company", "title", "start", "end"] {
         assert_eq!(s.claim_event(&format!("{r}:{p}"), "VERIFY").unwrap().as_deref(), Some("verified"));
     }
@@ -108,7 +108,7 @@ fn verify_reject_reopen_and_correct() {
     let ex = s.export_verified().unwrap();
     assert_eq!(
         ex["roles"],
-        json!([{"company": "Bluefjord AB", "end": "2024-12", "start": "2023-01", "title": "Senior Software Engineer"}])
+        json!([{"company": "Bluefjord AB", "end": "2022-02", "start": "2020-07", "title": "Senior Software Engineer"}])
     );
     assert_eq!(ex["skills"], json!([{"name": "React 18", "tier": "declared"}, {"name": "Rust", "tier": "proven"}]));
     s.close().unwrap();
@@ -129,7 +129,7 @@ fn first_run_guards_follow_the_data() {
     s.import_linkedin(&fx("linkedin")).unwrap();
     s.import_github(&fx("github-repos.json")).unwrap();
     assert!(s.first_run_guards().unwrap()["atLeastOneSourceParsed"]);
-    let r = "role:bluefjord-ab:engineering-team-lead:2021-10";
+    let r = "role:bluefjord-ab:engineering-team-lead:2019-04";
     for p in ["company", "title", "start"] {
         s.claim_event(&format!("{r}:{p}"), "VERIFY").unwrap();
     }
@@ -172,4 +172,29 @@ fn first_run_chart_walks_to_done() {
         st = c.send(&st, ev, &mut |n| ok(n)).unwrap().unwrap().after;
     }
     assert_eq!(st.value, ["first_run.done"]);
+}
+
+#[test]
+fn interrupted_import_resumes_and_rejected_stays_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("k.db");
+    let fx = fx("linkedin");
+    let mut st = open(&db);
+    let n = st.import_linkedin(&fx).unwrap();
+    assert!(n > 0);
+    st.close().unwrap();
+    // Simulate a crash between the claim insert and its chart step.
+    let c = rusqlite::Connection::open(&db).unwrap();
+    c.execute("UPDATE claim SET status='missing' WHERE id='skill:rust:declared'", []).unwrap();
+    c.execute("DELETE FROM transition_log WHERE instance='claim:skill:rust:declared'", []).unwrap();
+    c.execute("DELETE FROM chart_instance WHERE id='claim:skill:rust:declared'", []).unwrap();
+    drop(c);
+    let mut st = open(&db);
+    assert_eq!(st.claim_event("skill:react:declared", "REJECT").unwrap().as_deref(), Some("rejected"));
+    assert_eq!(st.import_linkedin(&fx).unwrap(), 1);
+    assert_eq!(st.import_linkedin(&fx).unwrap(), 0);
+    assert_eq!(status(&st, "skill:rust:declared"), "check");
+    assert_eq!(status(&st, "skill:react:declared"), "rejected");
+    assert_eq!(st.import_linkedin(&fx).unwrap(), 0);
+    assert_eq!(status(&st, "skill:react:declared"), "rejected");
 }
