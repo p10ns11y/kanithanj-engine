@@ -903,13 +903,18 @@
                   "claim": "project:statechart-lab:language",
                   "tier": "proven",
                   "points": 1.0,
-                  "unverified": "skill:typescript:declared"
+                  "unverified": "skill:typescript:declared",
+                  "state": "confirmed",
+                  "alternative": false
                 }
               ],
               "years": 5,
               "years_ok": false,
               "status": "partial",
-              "points": 0.5
+              "points": 0.5,
+              "missing": [
+                "5+ years"
+              ]
             },
             {
               "text": "Experience with React",
@@ -920,13 +925,16 @@
                   "claim": "skill:react:declared",
                   "tier": "declared",
                   "points": 0.4,
-                  "unverified": null
+                  "unverified": null,
+                  "state": "confirmed",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
               "status": "partial",
-              "points": 0.4
+              "points": 0.4,
+              "missing": []
             },
             {
               "text": "PostgreSQL in production",
@@ -937,13 +945,18 @@
                   "claim": null,
                   "tier": "missing",
                   "points": 0.0,
-                  "unverified": null
+                  "unverified": null,
+                  "state": "not_found",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
               "status": "missing",
-              "points": 0.0
+              "points": 0.0,
+              "missing": [
+                "PostgreSQL"
+              ]
             },
             {
               "text": "Rust",
@@ -954,13 +967,16 @@
                   "claim": null,
                   "tier": "missing",
                   "points": 0.0,
-                  "unverified": "skill:rust:declared"
+                  "unverified": "skill:rust:declared",
+                  "state": "unconfirmed",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
-              "status": "missing",
-              "points": 0.0
+              "status": "needs_yes",
+              "points": 0.0,
+              "missing": []
             }
           ],
           "required_coverage": 0.3,
@@ -969,6 +985,12 @@
           "missing": [
             "5+ years",
             "PostgreSQL"
+          ],
+          "unconfirmed": [
+            {
+              "skill": "Rust",
+              "claim": "skill:rust:declared"
+            }
           ]
         }
       }
@@ -1038,13 +1060,18 @@
                       "claim": "project:statechart-lab:language",
                       "tier": "proven",
                       "points": 1.0,
-                      "unverified": "skill:typescript:declared"
+                      "unverified": "skill:typescript:declared",
+                      "state": "confirmed",
+                      "alternative": false
                     }
                   ],
                   "years": 5,
                   "years_ok": false,
                   "status": "partial",
-                  "points": 0.5
+                  "points": 0.5,
+                  "missing": [
+                    "5+ years"
+                  ]
                 },
                 {
                   "text": "Experience with React",
@@ -1055,13 +1082,16 @@
                       "claim": "skill:react:declared",
                       "tier": "declared",
                       "points": 0.4,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "confirmed",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "partial",
-                  "points": 0.4
+                  "points": 0.4,
+                  "missing": []
                 },
                 {
                   "text": "PostgreSQL in production",
@@ -1072,13 +1102,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "PostgreSQL"
+                  ]
                 },
                 {
                   "text": "Rust",
@@ -1089,13 +1124,16 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": "skill:rust:declared"
+                      "unverified": "skill:rust:declared",
+                      "state": "unconfirmed",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
-                  "status": "missing",
-                  "points": 0.0
+                  "status": "needs_yes",
+                  "points": 0.0,
+                  "missing": []
                 }
               ],
               "required_coverage": 0.3,
@@ -1104,6 +1142,12 @@
               "missing": [
                 "5+ years",
                 "PostgreSQL"
+              ],
+              "unconfirmed": [
+                {
+                  "skill": "Rust",
+                  "claim": "skill:rust:declared"
+                }
               ]
             }
           },
@@ -1140,20 +1184,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Agents",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "LLM",
+                    "Agents"
+                  ]
                 },
                 {
                   "text": "TypeScript and Node.js",
@@ -1164,20 +1216,27 @@
                       "claim": "project:statechart-lab:language",
                       "tier": "proven",
                       "points": 1.0,
-                      "unverified": "skill:typescript:declared"
+                      "unverified": "skill:typescript:declared",
+                      "state": "confirmed",
+                      "alternative": false
                     },
                     {
                       "skill": "Node.js",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "partial",
-                  "points": 0.5
+                  "points": 0.5,
+                  "missing": [
+                    "Node.js"
+                  ]
                 },
                 {
                   "text": "Go or Kotlin",
@@ -1188,20 +1247,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Kotlin",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Go",
+                    "Kotlin"
+                  ]
                 },
                 {
                   "text": "MCP",
@@ -1212,13 +1279,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "MCP"
+                  ]
                 }
               ],
               "required_coverage": 0.16666666666666666,
@@ -1230,7 +1302,8 @@
                 "Node.js",
                 "Go",
                 "Kotlin"
-              ]
+              ],
+              "unconfirmed": []
             }
           },
           {
@@ -1267,13 +1340,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Python"
+                  ]
                 },
                 {
                   "text": "Machine learning pipelines",
@@ -1284,13 +1362,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Machine learning"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -1299,7 +1382,8 @@
               "missing": [
                 "Python",
                 "Machine learning"
-              ]
+              ],
+              "unconfirmed": []
             }
           },
           {
@@ -1344,13 +1428,19 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": 8,
                   "years_ok": false,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Java",
+                    "8+ years"
+                  ]
                 },
                 {
                   "text": "Kafka and distributed systems",
@@ -1361,20 +1451,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Distributed systems",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Kafka",
+                    "Distributed systems"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -1385,7 +1483,8 @@
                 "8+ years",
                 "Kafka",
                 "Distributed systems"
-              ]
+              ],
+              "unconfirmed": []
             }
           },
           {
@@ -1429,13 +1528,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Ruby"
+                  ]
                 },
                 {
                   "text": "SQL",
@@ -1446,13 +1550,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "SQL"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -1461,7 +1570,8 @@
               "missing": [
                 "Ruby",
                 "SQL"
-              ]
+              ],
+              "unconfirmed": []
             }
           }
         ]
@@ -1524,20 +1634,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Agents",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "LLM",
+                    "Agents"
+                  ]
                 },
                 {
                   "text": "TypeScript and Node.js",
@@ -1548,20 +1666,27 @@
                       "claim": "project:statechart-lab:language",
                       "tier": "proven",
                       "points": 1.0,
-                      "unverified": "skill:typescript:declared"
+                      "unverified": "skill:typescript:declared",
+                      "state": "confirmed",
+                      "alternative": false
                     },
                     {
                       "skill": "Node.js",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "partial",
-                  "points": 0.5
+                  "points": 0.5,
+                  "missing": [
+                    "Node.js"
+                  ]
                 },
                 {
                   "text": "Go or Kotlin",
@@ -1572,20 +1697,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Kotlin",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Go",
+                    "Kotlin"
+                  ]
                 },
                 {
                   "text": "MCP",
@@ -1596,13 +1729,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "MCP"
+                  ]
                 }
               ],
               "required_coverage": 0.16666666666666666,
@@ -1614,7 +1752,8 @@
                 "Node.js",
                 "Go",
                 "Kotlin"
-              ]
+              ],
+              "unconfirmed": []
             }
           },
           {
@@ -1656,13 +1795,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Ruby"
+                  ]
                 },
                 {
                   "text": "SQL",
@@ -1673,13 +1817,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "SQL"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -1688,7 +1837,8 @@
               "missing": [
                 "Ruby",
                 "SQL"
-              ]
+              ],
+              "unconfirmed": []
             }
           }
         ]
@@ -1751,20 +1901,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Agents",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "LLM",
+                    "Agents"
+                  ]
                 },
                 {
                   "text": "TypeScript and Node.js",
@@ -1775,20 +1933,27 @@
                       "claim": "project:statechart-lab:language",
                       "tier": "proven",
                       "points": 1.0,
-                      "unverified": "skill:typescript:declared"
+                      "unverified": "skill:typescript:declared",
+                      "state": "confirmed",
+                      "alternative": false
                     },
                     {
                       "skill": "Node.js",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "partial",
-                  "points": 0.5
+                  "points": 0.5,
+                  "missing": [
+                    "Node.js"
+                  ]
                 },
                 {
                   "text": "Go or Kotlin",
@@ -1799,20 +1964,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Kotlin",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Go",
+                    "Kotlin"
+                  ]
                 },
                 {
                   "text": "MCP",
@@ -1823,13 +1996,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "MCP"
+                  ]
                 }
               ],
               "required_coverage": 0.16666666666666666,
@@ -1841,7 +2019,8 @@
                 "Node.js",
                 "Go",
                 "Kotlin"
-              ]
+              ],
+              "unconfirmed": []
             }
           },
           {
@@ -1883,13 +2062,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Ruby"
+                  ]
                 },
                 {
                   "text": "SQL",
@@ -1900,13 +2084,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "SQL"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -1915,7 +2104,8 @@
               "missing": [
                 "Ruby",
                 "SQL"
-              ]
+              ],
+              "unconfirmed": []
             }
           }
         ]
@@ -2174,20 +2364,28 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       },
                       {
                         "skill": "Agents",
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "LLM",
+                      "Agents"
+                    ]
                   },
                   {
                     "text": "TypeScript and Node.js",
@@ -2198,20 +2396,27 @@
                         "claim": "project:statechart-lab:language",
                         "tier": "proven",
                         "points": 1.0,
-                        "unverified": "skill:typescript:declared"
+                        "unverified": "skill:typescript:declared",
+                        "state": "confirmed",
+                        "alternative": false
                       },
                       {
                         "skill": "Node.js",
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "partial",
-                    "points": 0.5
+                    "points": 0.5,
+                    "missing": [
+                      "Node.js"
+                    ]
                   },
                   {
                     "text": "Go or Kotlin",
@@ -2222,20 +2427,28 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       },
                       {
                         "skill": "Kotlin",
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "Go",
+                      "Kotlin"
+                    ]
                   },
                   {
                     "text": "MCP",
@@ -2246,13 +2459,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "MCP"
+                    ]
                   }
                 ],
                 "required_coverage": 0.16666666666666666,
@@ -2264,7 +2482,8 @@
                   "Node.js",
                   "Go",
                   "Kotlin"
-                ]
+                ],
+                "unconfirmed": []
               }
             }
           },
@@ -2313,13 +2532,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "Ruby"
+                    ]
                   },
                   {
                     "text": "SQL",
@@ -2330,13 +2554,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "SQL"
+                    ]
                   }
                 ],
                 "required_coverage": 0.0,
@@ -2345,7 +2574,8 @@
                 "missing": [
                   "Ruby",
                   "SQL"
-                ]
+                ],
+                "unconfirmed": []
               }
             }
           }
@@ -2389,20 +2619,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Agents",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "LLM",
+                    "Agents"
+                  ]
                 },
                 {
                   "text": "TypeScript and Node.js",
@@ -2413,20 +2651,27 @@
                       "claim": "project:statechart-lab:language",
                       "tier": "proven",
                       "points": 1.0,
-                      "unverified": "skill:typescript:declared"
+                      "unverified": "skill:typescript:declared",
+                      "state": "confirmed",
+                      "alternative": false
                     },
                     {
                       "skill": "Node.js",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "partial",
-                  "points": 0.5
+                  "points": 0.5,
+                  "missing": [
+                    "Node.js"
+                  ]
                 },
                 {
                   "text": "Go or Kotlin",
@@ -2437,20 +2682,28 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     },
                     {
                       "skill": "Kotlin",
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Go",
+                    "Kotlin"
+                  ]
                 },
                 {
                   "text": "MCP",
@@ -2461,13 +2714,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "MCP"
+                  ]
                 }
               ],
               "required_coverage": 0.16666666666666666,
@@ -2479,7 +2737,8 @@
                 "Node.js",
                 "Go",
                 "Kotlin"
-              ]
+              ],
+              "unconfirmed": []
             }
           }
         },
@@ -2512,7 +2771,7 @@
         },
         {
           "keys": "y",
-          "error": "shortlisting arrives with triage; y verifies claims in the queue"
+          "error": "nothing on this card needs your yes"
         },
         {
           "keys": ":",
@@ -5121,20 +5380,28 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         },
                         {
                           "skill": "Agents",
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "LLM",
+                        "Agents"
+                      ]
                     },
                     {
                       "text": "TypeScript and Node.js",
@@ -5145,20 +5412,27 @@
                           "claim": "project:statechart-lab:language",
                           "tier": "proven",
                           "points": 1.0,
-                          "unverified": "skill:typescript:declared"
+                          "unverified": "skill:typescript:declared",
+                          "state": "confirmed",
+                          "alternative": false
                         },
                         {
                           "skill": "Node.js",
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "partial",
-                      "points": 0.5
+                      "points": 0.5,
+                      "missing": [
+                        "Node.js"
+                      ]
                     },
                     {
                       "text": "Go or Kotlin",
@@ -5169,20 +5443,28 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         },
                         {
                           "skill": "Kotlin",
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "Go",
+                        "Kotlin"
+                      ]
                     },
                     {
                       "text": "MCP",
@@ -5193,13 +5475,18 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "MCP"
+                      ]
                     }
                   ],
                   "required_coverage": 0.16666666666666666,
@@ -5211,7 +5498,8 @@
                     "Node.js",
                     "Go",
                     "Kotlin"
-                  ]
+                  ],
+                  "unconfirmed": []
                 }
               }
             },
@@ -5260,13 +5548,18 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "Ruby"
+                      ]
                     },
                     {
                       "text": "SQL",
@@ -5277,13 +5570,18 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "SQL"
+                      ]
                     }
                   ],
                   "required_coverage": 0.0,
@@ -5292,7 +5590,8 @@
                   "missing": [
                     "Ruby",
                     "SQL"
-                  ]
+                  ],
+                  "unconfirmed": []
                 }
               }
             }
@@ -5342,13 +5641,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "Ruby"
+                    ]
                   },
                   {
                     "text": "SQL",
@@ -5359,13 +5663,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "SQL"
+                    ]
                   }
                 ],
                 "required_coverage": 0.0,
@@ -5374,7 +5683,8 @@
                 "missing": [
                   "Ruby",
                   "SQL"
-                ]
+                ],
+                "unconfirmed": []
               }
             }
           },
@@ -5417,13 +5727,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Ruby"
+                  ]
                 },
                 {
                   "text": "SQL",
@@ -5434,13 +5749,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "SQL"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -5449,7 +5769,8 @@
               "missing": [
                 "Ruby",
                 "SQL"
-              ]
+              ],
+              "unconfirmed": []
             }
           },
           "voice": {
@@ -5548,20 +5869,28 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         },
                         {
                           "skill": "Agents",
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "LLM",
+                        "Agents"
+                      ]
                     },
                     {
                       "text": "TypeScript and Node.js",
@@ -5572,20 +5901,27 @@
                           "claim": "project:statechart-lab:language",
                           "tier": "proven",
                           "points": 1.0,
-                          "unverified": "skill:typescript:declared"
+                          "unverified": "skill:typescript:declared",
+                          "state": "confirmed",
+                          "alternative": false
                         },
                         {
                           "skill": "Node.js",
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "partial",
-                      "points": 0.5
+                      "points": 0.5,
+                      "missing": [
+                        "Node.js"
+                      ]
                     },
                     {
                       "text": "Go or Kotlin",
@@ -5596,20 +5932,28 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         },
                         {
                           "skill": "Kotlin",
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "Go",
+                        "Kotlin"
+                      ]
                     },
                     {
                       "text": "MCP",
@@ -5620,13 +5964,18 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "MCP"
+                      ]
                     }
                   ],
                   "required_coverage": 0.16666666666666666,
@@ -5638,7 +5987,8 @@
                     "Node.js",
                     "Go",
                     "Kotlin"
-                  ]
+                  ],
+                  "unconfirmed": []
                 }
               }
             },
@@ -5687,13 +6037,18 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "Ruby"
+                      ]
                     },
                     {
                       "text": "SQL",
@@ -5704,13 +6059,18 @@
                           "claim": null,
                           "tier": "missing",
                           "points": 0.0,
-                          "unverified": null
+                          "unverified": null,
+                          "state": "not_found",
+                          "alternative": false
                         }
                       ],
                       "years": null,
                       "years_ok": null,
                       "status": "missing",
-                      "points": 0.0
+                      "points": 0.0,
+                      "missing": [
+                        "SQL"
+                      ]
                     }
                   ],
                   "required_coverage": 0.0,
@@ -5719,7 +6079,8 @@
                   "missing": [
                     "Ruby",
                     "SQL"
-                  ]
+                  ],
+                  "unconfirmed": []
                 }
               }
             }
@@ -5769,13 +6130,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "Ruby"
+                    ]
                   },
                   {
                     "text": "SQL",
@@ -5786,13 +6152,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "SQL"
+                    ]
                   }
                 ],
                 "required_coverage": 0.0,
@@ -5801,7 +6172,8 @@
                 "missing": [
                   "Ruby",
                   "SQL"
-                ]
+                ],
+                "unconfirmed": []
               }
             }
           },
@@ -5844,13 +6216,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Ruby"
+                  ]
                 },
                 {
                   "text": "SQL",
@@ -5861,13 +6238,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "SQL"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -5876,7 +6258,8 @@
               "missing": [
                 "Ruby",
                 "SQL"
-              ]
+              ],
+              "unconfirmed": []
             }
           },
           "voice": {
@@ -5976,20 +6359,28 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       },
                       {
                         "skill": "Agents",
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "LLM",
+                      "Agents"
+                    ]
                   },
                   {
                     "text": "TypeScript and Node.js",
@@ -6000,20 +6391,27 @@
                         "claim": "project:statechart-lab:language",
                         "tier": "proven",
                         "points": 1.0,
-                        "unverified": "skill:typescript:declared"
+                        "unverified": "skill:typescript:declared",
+                        "state": "confirmed",
+                        "alternative": false
                       },
                       {
                         "skill": "Node.js",
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "partial",
-                    "points": 0.5
+                    "points": 0.5,
+                    "missing": [
+                      "Node.js"
+                    ]
                   },
                   {
                     "text": "Go or Kotlin",
@@ -6024,20 +6422,28 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       },
                       {
                         "skill": "Kotlin",
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "Go",
+                      "Kotlin"
+                    ]
                   },
                   {
                     "text": "MCP",
@@ -6048,13 +6454,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "MCP"
+                    ]
                   }
                 ],
                 "required_coverage": 0.16666666666666666,
@@ -6066,7 +6477,8 @@
                   "Node.js",
                   "Go",
                   "Kotlin"
-                ]
+                ],
+                "unconfirmed": []
               }
             }
           },
@@ -6115,13 +6527,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "Ruby"
+                    ]
                   },
                   {
                     "text": "SQL",
@@ -6132,13 +6549,18 @@
                         "claim": null,
                         "tier": "missing",
                         "points": 0.0,
-                        "unverified": null
+                        "unverified": null,
+                        "state": "not_found",
+                        "alternative": false
                       }
                     ],
                     "years": null,
                     "years_ok": null,
                     "status": "missing",
-                    "points": 0.0
+                    "points": 0.0,
+                    "missing": [
+                      "SQL"
+                    ]
                   }
                 ],
                 "required_coverage": 0.0,
@@ -6147,7 +6569,8 @@
                 "missing": [
                   "Ruby",
                   "SQL"
-                ]
+                ],
+                "unconfirmed": []
               }
             }
           }
@@ -6197,13 +6620,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "Ruby"
+                  ]
                 },
                 {
                   "text": "SQL",
@@ -6214,13 +6642,18 @@
                       "claim": null,
                       "tier": "missing",
                       "points": 0.0,
-                      "unverified": null
+                      "unverified": null,
+                      "state": "not_found",
+                      "alternative": false
                     }
                   ],
                   "years": null,
                   "years_ok": null,
                   "status": "missing",
-                  "points": 0.0
+                  "points": 0.0,
+                  "missing": [
+                    "SQL"
+                  ]
                 }
               ],
               "required_coverage": 0.0,
@@ -6229,7 +6662,8 @@
               "missing": [
                 "Ruby",
                 "SQL"
-              ]
+              ],
+              "unconfirmed": []
             }
           }
         },
@@ -6272,13 +6706,18 @@
                     "claim": null,
                     "tier": "missing",
                     "points": 0.0,
-                    "unverified": null
+                    "unverified": null,
+                    "state": "not_found",
+                    "alternative": false
                   }
                 ],
                 "years": null,
                 "years_ok": null,
                 "status": "missing",
-                "points": 0.0
+                "points": 0.0,
+                "missing": [
+                  "Ruby"
+                ]
               },
               {
                 "text": "SQL",
@@ -6289,13 +6728,18 @@
                     "claim": null,
                     "tier": "missing",
                     "points": 0.0,
-                    "unverified": null
+                    "unverified": null,
+                    "state": "not_found",
+                    "alternative": false
                   }
                 ],
                 "years": null,
                 "years_ok": null,
                 "status": "missing",
-                "points": 0.0
+                "points": 0.0,
+                "missing": [
+                  "SQL"
+                ]
               }
             ],
             "required_coverage": 0.0,
@@ -6304,7 +6748,8 @@
             "missing": [
               "Ruby",
               "SQL"
-            ]
+            ],
+            "unconfirmed": []
           }
         },
         "voice": {

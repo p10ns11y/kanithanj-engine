@@ -1,6 +1,8 @@
 //! Profile graph (session 2): every fact is a claim with evidence. Imports enter as `check`; only you
 //! move a claim to `verified` or `rejected`. Corrections add a new claim and supersede the old one.
-//! Sources here: the LinkedIn official export (Positions.csv, Skills.csv) and GitHub public repos JSON.
+//! Sources here: the LinkedIn official export (Positions.csv, Skills.csv), GitHub public repos JSON (primary
+//! language, topics, and manifests such as package.json / Cargo.toml / pyproject.toml / go.mod when the repo
+//! object carries them under `manifests`), and a sourced CV claims table (CLAIMS.md). Every fact enters as check.
 use crate::store::{e, now, Store};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
@@ -52,12 +54,169 @@ type ClaimRow = (String, String, String, String, String, String, Option<String>)
 
 struct NewClaim {
     subject: String,
-    predicate: &'static str,
+    predicate: String,
     value: String,
     kind: &'static str,
     tier: Option<&'static str>,
     locator: String,
     quote: String,
+}
+
+/// One row of a `| # | Claim | Source |` table: (number, claim, source). Header and rule rows are skipped.
+pub fn cv_row(line: &str) -> Option<(u32, &str, &str)> {
+    let cells: Vec<&str> = line.trim().strip_prefix('|')?.strip_suffix('|')?.split('|').map(str::trim).collect();
+    let [n, claim, source @ ..] = cells.as_slice() else { return None };
+    let n: u32 = n.parse().ok()?;
+    (!claim.is_empty()).then_some((n, *claim, source.first().copied().unwrap_or("")))
+}
+
+/// Dependency names (as written in manifests) that name a known skill.
+const DEPS: &[(&str, &str)] = &[
+    ("vue", "Vue"),
+    ("nuxt", "Vue"),
+    ("react", "React"),
+    ("react-dom", "React"),
+    ("next", "Next.js"),
+    ("svelte", "Svelte"),
+    ("@sveltejs/kit", "Svelte"),
+    ("typescript", "TypeScript"),
+    ("xstate", "XState"),
+    ("graphql", "GraphQL"),
+    ("pg", "PostgreSQL"),
+    ("postgres", "PostgreSQL"),
+    ("psycopg", "PostgreSQL"),
+    ("psycopg2", "PostgreSQL"),
+    ("tokio-postgres", "PostgreSQL"),
+    ("redis", "Redis"),
+    ("ioredis", "Redis"),
+    ("kafkajs", "Kafka"),
+    ("rdkafka", "Kafka"),
+    ("three", "WebGL"),
+    ("tailwindcss", "CSS"),
+    ("sass", "CSS"),
+    ("vitest", "Testing"),
+    ("jest", "Testing"),
+    ("mocha", "Testing"),
+    ("@playwright/test", "Testing"),
+    ("playwright", "Testing"),
+    ("pytest", "Testing"),
+    ("@modelcontextprotocol/sdk", "MCP"),
+    ("mcp", "MCP"),
+    ("rmcp", "MCP"),
+    ("openai", "LLM"),
+    ("@anthropic-ai/sdk", "LLM"),
+    ("anthropic", "LLM"),
+    ("langchain", "LLM"),
+    ("ai", "LLM"),
+    ("torch", "Machine learning"),
+    ("scikit-learn", "Machine learning"),
+    ("tensorflow", "Machine learning"),
+    ("rusqlite", "SQL"),
+    ("sqlx", "SQL"),
+    ("sqlite3", "SQL"),
+    ("better-sqlite3", "SQL"),
+];
+
+fn dep_skill(name: &str) -> Option<&'static str> {
+    let n = name.trim().trim_matches('"').to_lowercase();
+    DEPS.iter().find(|(d, _)| *d == n).map(|(_, s)| *s)
+}
+
+/// Skills a manifest file proves, each with a short reason (the dependency or file that shows it).
+pub fn manifest_skills(file: &str, text: &str) -> Vec<(&'static str, String)> {
+    let base = file.rsplit('/').next().unwrap_or(file);
+    let mut out: Vec<(&'static str, String)> = vec![];
+    let mut push = |s: &'static str, why: String| {
+        if !out.iter().any(|(x, _)| *x == s) {
+            out.push((s, why));
+        }
+    };
+    let mut deps: Vec<String> = vec![];
+    match base {
+        "package.json" => {
+            push("Node.js", "package.json".into());
+            push("JavaScript", "package.json".into());
+            if let Ok(v) = serde_json::from_str::<Value>(text) {
+                for k in ["dependencies", "devDependencies", "peerDependencies"] {
+                    deps.extend(v[k].as_object().into_iter().flatten().map(|(d, _)| d.clone()));
+                }
+            }
+        }
+        "Cargo.toml" => {
+            push("Rust", "Cargo.toml".into());
+            deps.extend(toml_deps(text));
+        }
+        "pyproject.toml" | "requirements.txt" | "setup.py" | "Pipfile" => {
+            push("Python", base.into());
+            if base == "requirements.txt" {
+                deps.extend(
+                    text.lines().map(|l| l.split(|c: char| "=<>~![; #".contains(c)).next().unwrap_or("").to_string()),
+                );
+            } else {
+                // dependency names in quotes: "openai>=1", "torch"
+                deps.extend(
+                    text.split('"')
+                        .skip(1)
+                        .step_by(2)
+                        .map(|d| d.split(|c: char| "=<>~![; ".contains(c)).next().unwrap_or("").to_string()),
+                );
+                deps.extend(toml_deps(text));
+            }
+        }
+        "go.mod" => {
+            push("Go", "go.mod".into());
+            deps.extend(
+                text.lines()
+                    .filter_map(|l| l.split_whitespace().next())
+                    .map(|m| m.rsplit('/').next().unwrap_or(m).to_string()),
+            );
+        }
+        "Gemfile" => push("Ruby", "Gemfile".into()),
+        "mix.exs" => push("Elixir", "mix.exs".into()),
+        "build.gradle" | "build.gradle.kts" | "pom.xml" => {
+            push(if base.ends_with(".kts") { "Kotlin" } else { "Java" }, base.into())
+        }
+        "Package.swift" => push("Swift", "Package.swift".into()),
+        "Dockerfile" | "docker-compose.yml" | "compose.yaml" => push("Docker", base.into()),
+        _ if file.starts_with(".github/workflows/") => push("CI/CD", file.into()),
+        _ => {}
+    }
+    for d in deps {
+        if let Some(s) = dep_skill(&d) {
+            push(s, format!("{base} depends on {}", d.trim()));
+        }
+    }
+    out
+}
+
+/// Dependency keys of the `[dependencies]`-like tables of a TOML file (`name = ...` lines).
+fn toml_deps(text: &str) -> Vec<String> {
+    let mut on = false;
+    let mut out = vec![];
+    for l in text.lines().map(str::trim) {
+        if l.starts_with('[') {
+            on = l.contains("dependencies");
+            continue;
+        }
+        if on {
+            if let Some((k, _)) = l.split_once('=') {
+                out.push(k.trim().to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Skills a GitHub topic names (`reactjs`, `typescript`, `ai-agents`): hyphens read as spaces.
+pub fn topic_skills(topic: &str) -> Vec<&'static str> {
+    let t = topic.replace('-', " ");
+    let mut out = crate::matching::skills_in(&t);
+    for (k, s) in [("reactjs", "React"), ("nextjs", "Next.js"), ("nodejs", "Node.js"), ("vuejs", "Vue")] {
+        if t.split_whitespace().any(|w| w == k) && !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
 }
 
 impl Store {
@@ -142,7 +301,7 @@ impl Store {
             {
                 claims.push(NewClaim {
                     subject: subject.clone(),
-                    predicate: p,
+                    predicate: p.into(),
                     value: v,
                     kind: "role",
                     tier: None,
@@ -158,7 +317,7 @@ impl Store {
             }
             claims.push(NewClaim {
                 subject: format!("skill:{}", slug(&name)),
-                predicate: "declared",
+                predicate: "declared".into(),
                 value: name.trim().to_string(),
                 kind: "skill",
                 tier: Some("declared"),
@@ -188,17 +347,18 @@ impl Store {
             let quote = format!("{url} ({})", r["language"].as_str().unwrap_or("no language"));
             claims.push(NewClaim {
                 subject: subject.clone(),
-                predicate: "repo",
+                predicate: "repo".into(),
                 value: url.to_string(),
                 kind: "project",
                 tier: None,
                 locator: url.to_string(),
                 quote: quote.clone(),
             });
-            if let Some(lang) = r["language"].as_str() {
+            let lang = r["language"].as_str();
+            if let Some(lang) = lang {
                 claims.push(NewClaim {
-                    subject,
-                    predicate: "language",
+                    subject: subject.clone(),
+                    predicate: "language".into(),
                     value: lang.to_string(),
                     kind: "project",
                     tier: Some("proven"),
@@ -206,8 +366,88 @@ impl Store {
                     quote,
                 });
             }
+            // Beyond the primary language: manifests (proven: the code depends on it) and topics (declared).
+            let mut seen: Vec<String> = lang.map(slug).into_iter().collect();
+            let manifests = r["manifests"].as_object();
+            for (file, text) in manifests.into_iter().flatten() {
+                let Some(text) = text.as_str() else { continue };
+                for (skill, why) in manifest_skills(file, text) {
+                    if seen.contains(&slug(skill)) {
+                        continue;
+                    }
+                    seen.push(slug(skill));
+                    claims.push(NewClaim {
+                        subject: subject.clone(),
+                        predicate: format!("uses:{}", slug(skill)),
+                        value: skill.to_string(),
+                        kind: "project",
+                        tier: Some("proven"),
+                        locator: format!("{url} {file}"),
+                        quote: format!("{file}: {why}"),
+                    });
+                }
+            }
+            for t in r["topics"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                for skill in topic_skills(t) {
+                    if seen.contains(&slug(skill)) {
+                        continue;
+                    }
+                    seen.push(slug(skill));
+                    claims.push(NewClaim {
+                        subject: subject.clone(),
+                        predicate: format!("uses:{}", slug(skill)),
+                        value: skill.to_string(),
+                        kind: "project",
+                        tier: Some("declared"),
+                        locator: format!("{url} topics"),
+                        quote: format!("topic: {t}"),
+                    });
+                }
+            }
         }
-        self.add_claims(&src, "github-repos/1", claims)
+        self.add_claims(&src, "github-repos/2", claims)
+    }
+
+    /// Import a sourced CV claims table (`| # | Claim | Source / evidence |`, as in CLAIMS.md). Each row becomes a
+    /// `cv:<n>` statement claim with its source as evidence, plus one declared skill claim per known skill named in
+    /// the claim text. Everything enters as check: found, not confirmed. Re-importing the same file is a no-op.
+    pub fn import_cv(&mut self, file: &Path) -> Result<usize, String> {
+        let raw = std::fs::read_to_string(file).map_err(|x| format!("{}: {x}", file.display()))?;
+        let digest = sha(raw.as_bytes());
+        let src = format!("cv:{}", &digest[..12]);
+        self.add_source(&src, "cv", &digest)?;
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("CLAIMS.md").to_string();
+        let mut claims = vec![];
+        for (line_no, line) in raw.lines().enumerate() {
+            let Some((n, claim, source)) = cv_row(line) else { continue };
+            let subject = format!("cv:{n}");
+            let locator = format!("{name} row {n} (line {})", line_no + 1);
+            let quote = format!("{claim} | {source}");
+            claims.push(NewClaim {
+                subject: subject.clone(),
+                predicate: "statement".into(),
+                value: claim.to_string(),
+                kind: "cv",
+                tier: None,
+                locator: locator.clone(),
+                quote: quote.clone(),
+            });
+            for skill in crate::matching::skills_in(claim) {
+                claims.push(NewClaim {
+                    subject: subject.clone(),
+                    predicate: format!("uses:{}", slug(skill)),
+                    value: skill.to_string(),
+                    kind: "skill",
+                    tier: Some("declared"),
+                    locator: locator.clone(),
+                    quote: quote.clone(),
+                });
+            }
+        }
+        if claims.is_empty() {
+            return Err(format!("{}: no claims table rows (| # | Claim | Source |)", file.display()));
+        }
+        self.add_claims(&src, "cv-claims/1", claims)
     }
 
     fn evidence_count(&self, id: &str) -> Result<i64, String> {
@@ -293,7 +533,7 @@ impl Store {
     pub fn first_run_guards(&self) -> Result<BTreeMap<String, bool>, String> {
         let parsed: i64 = self
             .conn
-            .query_row("SELECT count(*) FROM source WHERE kind IN ('linkedin','github')", [], |r| r.get(0))
+            .query_row("SELECT count(*) FROM source WHERE kind IN ('linkedin','github','cv')", [], |r| r.get(0))
             .map_err(e)?;
         let ex = self.export_verified()?;
         let role_ok = ex["roles"].as_array().is_some_and(|r| r.iter().any(|x| x["start"].is_string()));
@@ -330,8 +570,11 @@ impl Store {
                 "skill" => {
                     skills.entry(slug(&value)).or_insert((value, "declared"));
                 }
-                "project" if pred == "language" && tier.as_deref() == Some("proven") => {
+                "project" if (pred == "language" || pred.starts_with("uses:")) && tier.as_deref() == Some("proven") => {
                     skills.insert(slug(&value), (value, "proven"));
+                }
+                "project" if pred.starts_with("uses:") => {
+                    skills.entry(slug(&value)).or_insert((value, "declared"));
                 }
                 _ => {}
             }

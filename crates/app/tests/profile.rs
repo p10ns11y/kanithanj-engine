@@ -198,3 +198,125 @@ fn interrupted_import_resumes_and_rejected_stays_rejected() {
     assert_eq!(st.import_linkedin(&fx).unwrap(), 0);
     assert_eq!(status(&st, "skill:react:declared"), "rejected");
 }
+
+fn ids(s: &Store) -> Vec<(String, String, String)> {
+    let v = s.profile_view().unwrap();
+    v["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|g| g["claims"].as_array().unwrap().clone())
+        .map(|c| {
+            let ev = &c["evidence"][0];
+            (
+                c["id"].as_str().unwrap().to_string(),
+                c["status"].as_str().unwrap().to_string(),
+                format!("{} | {}", ev["locator"].as_str().unwrap_or(""), ev["quote"].as_str().unwrap_or("")),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn github_reads_manifests_and_topics() {
+    use kanithanj_app::profile::{manifest_skills, topic_skills};
+    let d = tempfile::tempdir().unwrap();
+    let mut s = open(&d.path().join("k.db"));
+    let n = s.import_github(&fx("github-repos-manifests.json")).unwrap();
+    let all = ids(&s);
+    let get = |id: &str| all.iter().find(|x| x.0 == id).unwrap_or_else(|| panic!("no {id}: {all:#?}"));
+    // package.json: Node.js + JavaScript from the file, Vue/XState/Testing from deps; TypeScript is the language
+    for (id, why) in [
+        ("project:statechart-lab:uses:node-js", "package.json"),
+        ("project:statechart-lab:uses:vue", "package.json depends on vue"),
+        ("project:statechart-lab:uses:xstate", "package.json depends on xstate"),
+        ("project:statechart-lab:uses:testing", "package.json depends on vitest"),
+        ("project:statechart-lab:uses:ci-cd", ".github/workflows/ci.yml"),
+        ("project:statechart-lab:uses:agents", "topic: ai-agents"),
+        ("project:tiny-sqlite-log:uses:sql", "Cargo.toml depends on rusqlite"),
+        ("project:py-notes:uses:python", "pyproject.toml"),
+        ("project:py-notes:uses:llm", "pyproject.toml depends on openai"),
+        ("project:py-notes:uses:go", "go.mod"),
+    ] {
+        let c = get(id);
+        assert_eq!(c.1, "check", "{id}: found, not confirmed");
+        assert!(c.2.contains(why), "{id}: evidence {:?} names {why:?}", c.2);
+    }
+    assert!(!all.iter().any(|x| x.0 == "project:statechart-lab:uses:typescript"), "language already a claim");
+    assert!(!all.iter().any(|x| x.0 == "project:tiny-sqlite-log:uses:rust"), "language already a claim");
+    assert!(!all.iter().any(|x| x.0.starts_with("project:someone-elses-lib")), "forks skipped");
+    // manifest skills are proven, topic skills declared
+    let tier = |id: &str| {
+        s.profile_view().unwrap()["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g["claims"].as_array().unwrap().clone())
+            .find(|c| c["id"] == id)
+            .unwrap()["tier"]
+            .clone()
+    };
+    assert_eq!(tier("project:statechart-lab:uses:vue"), json!("proven"));
+    assert_eq!(tier("project:statechart-lab:uses:agents"), json!("declared"));
+    // Today sees them as unconfirmed facts; re-import is a no-op
+    let p = s.profile_facts().unwrap();
+    assert!(p.facts.iter().any(|f| f.skill == "Node.js" && f.status == "check"));
+    assert_eq!(s.import_github(&fx("github-repos-manifests.json")).unwrap(), 0);
+    assert!(n > 10);
+    // verified manifest facts count as proven skills
+    assert_eq!(s.claim_event("project:statechart-lab:uses:vue", "VERIFY").unwrap().as_deref(), Some("verified"));
+    let ex = s.export_verified().unwrap();
+    assert!(ex["skills"].as_array().unwrap().contains(&json!({"name": "Vue", "tier": "proven"})));
+    // pure parts
+    assert_eq!(
+        manifest_skills("package.json", "not json").iter().map(|x| x.0).collect::<Vec<_>>(),
+        ["Node.js", "JavaScript"]
+    );
+    assert_eq!(
+        manifest_skills("requirements.txt", "torch==2.1\n# c\nredis>=5").iter().map(|x| x.0).collect::<Vec<_>>(),
+        ["Python", "Machine learning", "Redis"]
+    );
+    assert_eq!(manifest_skills("README.md", "vue").len(), 0);
+    assert_eq!(topic_skills("nextjs"), ["Next.js"]);
+    assert_eq!(topic_skills("reactjs"), ["React"]);
+    assert!(topic_skills("high-quality").is_empty());
+}
+
+#[test]
+fn cv_claims_enter_as_check_with_their_source() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = open(&d.path().join("k.db"));
+    let n = s.import_cv(&fx("cv-claims.md")).unwrap();
+    let all = ids(&s);
+    let get = |id: &str| all.iter().find(|x| x.0 == id).unwrap_or_else(|| panic!("no {id}: {all:#?}"));
+    for id in [
+        "cv:1:statement",
+        "cv:1:uses:typescript",
+        "cv:1:uses:node-js",
+        "cv:1:uses:vue",
+        "cv:2:uses:rust",
+        "cv:3:statement",
+    ] {
+        assert_eq!(get(id).1, "check", "{id}");
+    }
+    assert!(get("cv:1:uses:vue").2.contains("cv-claims.md row 1"));
+    assert!(
+        get("cv:1:uses:vue").2.contains("README of synthetic-dev/statechart-lab"),
+        "source column kept as evidence"
+    );
+    // the titles row is kept verbatim: both roles with their dates, the later one last
+    assert!(get("cv:3:statement")
+        .2
+        .contains("Engineering Team Lead Apr 2019–Jun 2020, then Senior SE Jul 2020–Feb 2022"));
+    assert!(!all.iter().any(|x| x.0.starts_with("cv:x")), "rows outside a numbered table are skipped");
+    assert_eq!(n, all.len());
+    assert_eq!(s.import_cv(&fx("cv-claims.md")).unwrap(), 0, "re-import is a no-op");
+    assert!(s.profile_facts().unwrap().facts.iter().any(|f| f.claim == "cv:1:uses:vue" && f.tier == "declared"));
+    assert!(s.first_run_guards().unwrap()["atLeastOneSourceParsed"]);
+    let e = d.path().join("empty.md");
+    std::fs::write(&e, "# nothing\n").unwrap();
+    assert!(s.import_cv(&e).unwrap_err().contains("no claims table rows"));
+    assert_eq!(kanithanj_app::profile::cv_row("| 7 | x | y |"), Some((7, "x", "y")));
+    assert_eq!(kanithanj_app::profile::cv_row("|---|---|---|"), None);
+    assert_eq!(kanithanj_app::profile::cv_row("| # | Claim | Source |"), None);
+}

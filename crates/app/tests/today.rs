@@ -28,6 +28,9 @@ fn skills_and_weights() {
     );
     assert!(skills_in("we go to market").is_empty(), "plain 'go' is not Go");
     assert!(skills_in("Javascripting").is_empty());
+    assert_eq!(skills_in("either Vue or React."), ["React", "Vue"], "a full stop ends the name");
+    assert_eq!(skills_in("node.js and react.js"), ["React", "Node.js"]);
+    assert!(skills_in("reacts.").is_empty());
     assert_eq!(skills_in("C++ and C#"), ["C++", "C#"]);
     assert_eq!(
         (tier_weight("proven"), tier_weight("implied"), tier_weight("declared"), tier_weight("check")),
@@ -40,13 +43,21 @@ fn every_requirement_is_explained() {
     let d = "What you need:\n- 5+ years with TypeScript\n- React\n- Rust\n- Go or Kotlin\n- Strong ownership\nNice to have:\n- JavaScript";
     let m = match_posting(&parse("Senior Engineer", d), &prof());
     let st: Vec<&str> = m.items.iter().map(|i| i.status).collect();
-    assert_eq!(st, ["covered", "partial", "missing", "missing", "unscored", "partial"]);
+    assert_eq!(st, ["covered", "partial", "needs_yes", "missing", "unscored", "partial"]);
     // React is proven through Next.js (implied 0.6), which beats the declared 0.4 claim
     assert_eq!((m.items[1].covers[0].tier.as_str(), m.items[1].covers[0].points), ("implied", 0.6));
     // Rust is in the profile but unverified: shown, scores 0
     assert_eq!(m.items[2].covers[0].unverified.as_deref(), Some("c:Rust"));
+    assert_eq!(m.items[2].covers[0].state, "unconfirmed");
+    assert_eq!(m.items[0].covers[0].state, "confirmed");
+    assert_eq!(m.items[3].covers[0].state, "not_found");
     assert_eq!(m.items[5].covers[0].tier, "implied");
-    assert_eq!(m.missing, ["Rust", "Go", "Kotlin"]);
+    // Rust was found but waits for your yes: it is not missing
+    assert_eq!(m.missing, ["Go", "Kotlin"]);
+    assert_eq!(
+        m.unconfirmed.iter().map(|u| (u.skill.as_str(), u.claim.as_str())).collect::<Vec<_>>(),
+        [("Rust", "c:Rust")]
+    );
     assert!(m.skill_match > 0.0 && m.skill_match < 1.0);
     let short = Profile { months: 12, ..prof() };
     let m = match_posting(&parse("x", d), &short);
@@ -250,4 +261,61 @@ fn region_filter_keeps_unplaceable_locations_as_pending() {
     let r = score(&input("Senior Software Engineer", "Hybrid, HQ", "", &p, Some(1)), &prof(), &f).unwrap();
     assert!(r.pending.iter().any(|x| x.starts_with("region unknown")), "{:?}", r.pending);
     assert!(score(&input("Senior Software Engineer", "Berlin", "", &p, Some(1)), &prof(), &f).is_none());
+}
+
+/// The operator's n8n-shaped card: TypeScript/JavaScript found in repos but unconfirmed, Node.js and Vue not found.
+/// Only the not-found skills are missing; found ones say "needs your yes" and score 0 until confirmed.
+#[test]
+fn three_requirement_states() {
+    let p = Profile {
+        facts: vec![fact("TypeScript", "proven", "check"), fact("JavaScript", "proven", "check")],
+        months: 0,
+    };
+    let d = "Requirements:\n- Fullstack JavaScript/TypeScript experience\n- Hands-on with TypeScript, Node.js, and either Vue or React";
+    let m = match_posting(&parse("Senior Product Engineer", d), &p);
+    let st = |i: usize| m.items[i].covers.iter().map(|c| (c.skill.as_str(), c.state)).collect::<Vec<_>>();
+    assert_eq!(st(0), [("TypeScript", "unconfirmed"), ("JavaScript", "unconfirmed")]);
+    assert_eq!(m.items[0].status, "needs_yes");
+    assert_eq!(
+        st(1),
+        [("TypeScript", "unconfirmed"), ("React", "not_found"), ("Node.js", "not_found"), ("Vue", "not_found")]
+    );
+    assert_eq!(m.items[1].status, "missing");
+    assert_eq!(m.skill_match, 0.0, "found-unconfirmed scores 0");
+    assert_eq!(m.missing, ["React", "Vue", "Node.js"], "only not-found is missing");
+    assert_eq!(
+        kanithanj_app::matching::slots(
+            "TypeScript, Node.js, and either Vue or React",
+            &["TypeScript", "React", "Node.js", "Vue"]
+        ),
+        vec![vec![0], vec![1, 3], vec![2]]
+    );
+    assert_eq!(m.unconfirmed.iter().map(|u| u.skill.as_str()).collect::<Vec<_>>(), ["TypeScript", "JavaScript"]);
+    // Your yes on TypeScript makes it score; JavaScript is then implied (0.6) and no longer waits.
+    let p2 = Profile {
+        facts: vec![fact("TypeScript", "proven", "verified"), fact("JavaScript", "proven", "check")],
+        months: 0,
+    };
+    let m2 = match_posting(&parse("Senior Product Engineer", d), &p2);
+    assert_eq!(m2.items[0].covers[0].state, "confirmed");
+    assert_eq!(m2.items[0].covers[1].state, "confirmed");
+    assert!(m2.skill_match > 0.0);
+    // Implied-only and unconfirmed: TypeScript found unconfirmed means JavaScript is found too (needs your yes).
+    let p3 = Profile { facts: vec![fact("TypeScript", "proven", "check")], months: 0 };
+    let m3 = match_posting(&parse("x", "Requirements:\n- JavaScript"), &p3);
+    assert_eq!(
+        (m3.items[0].covers[0].state, m3.items[0].covers[0].unverified.as_deref()),
+        ("unconfirmed", Some("c:TypeScript"))
+    );
+    // Rejected claims are not found.
+    let p4 = Profile { facts: vec![fact("TypeScript", "proven", "rejected")], months: 0 };
+    let m4 = match_posting(&parse("x", "Requirements:\n- TypeScript"), &p4);
+    assert_eq!(m4.items[0].covers[0].state, "not_found");
+    assert_eq!(m4.missing, ["TypeScript"]);
+    // An alternative waiting on a yes is not missing.
+    let m5 = match_posting(&parse("x", "Requirements:\n- Go or TypeScript"), &p3);
+    assert_eq!((m5.items[0].status, m5.missing.len()), ("needs_yes", 0));
+    let alt: Vec<(&str, bool)> = m5.items[0].covers.iter().map(|c| (c.skill.as_str(), c.alternative)).collect();
+    assert_eq!(alt, [("TypeScript", false), ("Go", true)], "Go is an alternative to the found TypeScript");
+    assert!(m.items[1].covers.iter().all(|c| !c.alternative), "Vue or React: neither found, both missing");
 }

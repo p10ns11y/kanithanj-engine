@@ -302,7 +302,7 @@ impl Store {
     pub fn profile_facts(&self) -> Result<Profile, String> {
         let mut st = self
             .conn
-            .prepare("SELECT id, kind, predicate, value, status, tier FROM claim WHERE status IN ('verified','check') AND (kind='skill' OR (kind='project' AND predicate='language'))")
+            .prepare("SELECT id, kind, predicate, value, status, tier FROM claim WHERE status IN ('verified','check') AND (kind='skill' OR (kind='project' AND (predicate='language' OR predicate LIKE 'uses:%')))")
             .map_err(e)?;
         let facts = st
             .query_map([], |r| {
@@ -395,6 +395,47 @@ impl Store {
         let parsed = crate::posting::parse(&title, &desc);
         let m = crate::matching::match_posting(&parsed, &self.profile_facts()?);
         Ok(json!({"posting_id": id, "company": company, "title": title, "match": m}))
+    }
+
+    /// The rows of the last Today list, in the order they were ranked, with each match re-explained against the
+    /// profile as it is now: a claim you just confirmed (or reopened, or undid) shows on the card at once, and its
+    /// skill points move the score. Order never changes here; `R` re-ranks.
+    pub fn live_today_rows(&self) -> Result<Vec<Value>, String> {
+        use rusqlite::OptionalExtension;
+        let Some(t) = self.last_today()? else { return Ok(vec![]) };
+        let p = self.profile_facts()?;
+        let mut out = vec![];
+        for r in t["rows"].as_array().into_iter().flatten() {
+            let mut r = r.clone();
+            let row: Option<(String, String)> = self
+                .conn
+                .query_row(
+                    "SELECT title, description FROM posting WHERE id=?1",
+                    [r["id"].as_i64().unwrap_or(-1)],
+                    |x| Ok((x.get(0)?, x.get(1)?)),
+                )
+                .optional()
+                .map_err(e)?;
+            if let Some((title, desc)) = row {
+                let m = match_posting(&crate::posting::parse(&title, &desc), &p);
+                let old = (r["match"]["skill_match"].as_f64().unwrap_or(0.0) * 20.0).round() as i64;
+                let new = (m.skill_match * 20.0).round() as i64;
+                if let Some(sc) = r["score"].as_i64() {
+                    r["score"] = json!((sc - old + new).clamp(0, 100));
+                }
+                if let Some(rs) = r["reasons"].as_array_mut() {
+                    for x in rs.iter_mut() {
+                        if x.as_str().is_some_and(|s| s.contains("skill match")) {
+                            *x =
+                                json!(format!("+{new} skill match {:.0}% from verified claims", m.skill_match * 100.0));
+                        }
+                    }
+                }
+                r["match"] = serde_json::to_value(&m).map_err(e)?;
+            }
+            out.push(r);
+        }
+        Ok(out)
     }
 
     /// The last Today list exactly as it was shown.
