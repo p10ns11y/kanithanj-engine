@@ -2110,7 +2110,8 @@
           "why": false,
           "last": null,
           "history": [],
-          "message": null
+          "message": null,
+          "readback": null
         },
         "meta": {
           "as_of": "2026-10-23",
@@ -2482,7 +2483,11 @@
             }
           }
         },
-        "detail": null
+        "detail": null,
+        "voice": {
+          "mic": "muted",
+          "note": null
+        }
       }
     }
   },
@@ -2564,7 +2569,8 @@
             "history": [
               "today"
             ],
-            "message": "claim_verify: project:tiny-sqlite-log:repo verified · u undoes"
+            "message": "claim_verify: project:tiny-sqlite-log:repo verified · u undoes",
+            "readback": null
           },
           "meta": null,
           "count": 16,
@@ -2927,7 +2933,11 @@
               ]
             }
           },
-          "detail": null
+          "detail": null,
+          "voice": {
+            "mic": "muted",
+            "note": null
+          }
         }
       }
     }
@@ -2971,7 +2981,8 @@
             "history": [
               "today"
             ],
-            "message": "claim_verify: role:bluefjord-ab:engineering-team-lead:2019-04:company verified · u undoes"
+            "message": "claim_verify: role:bluefjord-ab:engineering-team-lead:2019-04:company verified · u undoes",
+            "readback": null
           },
           "meta": null,
           "count": 15,
@@ -3313,7 +3324,11 @@
               ]
             }
           },
-          "detail": null
+          "detail": null,
+          "voice": {
+            "mic": "muted",
+            "note": null
+          }
         }
       }
     }
@@ -3389,7 +3404,8 @@
             "history": [
               "today"
             ],
-            "message": "undo: {\"undone\":{\"op\":\"claim_verify\",\"args\":{\"id\":\"project:tiny-sqlite-log:repo\"}}} · u undoes"
+            "message": "undo: {\"undone\":{\"op\":\"claim_verify\",\"args\":{\"id\":\"project:tiny-sqlite-log:repo\"}}} · u undoes",
+            "readback": null
           },
           "meta": null,
           "count": 17,
@@ -3773,7 +3789,11 @@
               ]
             }
           },
-          "detail": null
+          "detail": null,
+          "voice": {
+            "mic": "muted",
+            "note": null
+          }
         }
       }
     }
@@ -3808,7 +3828,8 @@
             "history": [
               "today"
             ],
-            "message": "claim_verify: skill:xstate:declared verified · u undoes"
+            "message": "claim_verify: skill:xstate:declared verified · u undoes",
+            "readback": null
           },
           "meta": null,
           "count": 16,
@@ -4171,7 +4192,11 @@
               ]
             }
           },
-          "detail": null
+          "detail": null,
+          "voice": {
+            "mic": "muted",
+            "note": null
+          }
         }
       }
     }
@@ -4189,6 +4214,415 @@
         "applied": [
           {
             "keys": ":reject skill:accessibility:declared<Enter>",
+            "op": "claim_reject",
+            "args": {
+              "id": "skill:accessibility:declared"
+            },
+            "readback": "Reject skill:accessibility:declared? Rejected is final · y or Enter: yes · n or Esc: no"
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 2,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today"
+            ],
+            "message": "Reject skill:accessibility:declared? Rejected is final · y or Enter: yes · n or Esc: no",
+            "readback": {
+              "keys": ":reject skill:accessibility:declared<Enter>",
+              "op": "claim_reject",
+              "args": {
+                "id": "skill:accessibility:declared"
+              },
+              "source": "keys",
+              "prompt": "Reject skill:accessibility:declared? Rejected is final · y or Enter: yes · n or Esc: no"
+            }
+          },
+          "meta": null,
+          "count": 16,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:repo",
+              "label": "project:tiny-sqlite-log:repo = https://github.com/synthetic-dev/tiny-sqlite-log",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:accessibility:declared",
+              "label": "skill:accessibility:declared = Accessibility",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:accessibility:declared",
+                "predicate": "declared",
+                "value": "Accessibility",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 5",
+                    "quote": "Accessibility"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "muted",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "keys",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": "y",
+            "confirms": ":reject skill:accessibility:declared<Enter>",
             "op": "claim_reject",
             "args": {
               "id": "skill:accessibility:declared"
@@ -4212,7 +4646,8 @@
             "history": [
               "today"
             ],
-            "message": "claim_reject: skill:accessibility:declared rejected · u undoes"
+            "message": "claim_reject: skill:accessibility:declared rejected · u undoes",
+            "readback": null
           },
           "meta": null,
           "count": 15,
@@ -4554,7 +4989,11 @@
               ]
             }
           },
-          "detail": null
+          "detail": null,
+          "voice": {
+            "mic": "muted",
+            "note": null
+          }
         }
       }
     }
@@ -4618,7 +5057,8 @@
               "today",
               "queue"
             ],
-            "message": null
+            "message": null,
+            "readback": null
           },
           "meta": {
             "as_of": "2026-10-23",
@@ -5011,6 +5451,10 @@
                 "SQL"
               ]
             }
+          },
+          "voice": {
+            "mic": "muted",
+            "note": null
           }
         }
       }
@@ -5040,7 +5484,8 @@
               "today",
               "queue"
             ],
-            "message": "counts work only on moves"
+            "message": "counts work only on moves",
+            "readback": null
           },
           "meta": {
             "as_of": "2026-10-23",
@@ -5433,6 +5878,10 @@
                 "SQL"
               ]
             }
+          },
+          "voice": {
+            "mic": "muted",
+            "note": null
           }
         }
       }
@@ -5463,7 +5912,8 @@
             "today",
             "queue"
           ],
-          "message": null
+          "message": null,
+          "readback": null
         },
         "meta": {
           "as_of": "2026-10-23",
@@ -5856,6 +6306,3105 @@
               "SQL"
             ]
           }
+        },
+        "voice": {
+          "mic": "muted",
+          "note": null
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "error": "the mic is closed (muted): nothing heard, nothing logged"
+    }
+  },
+  {
+    "op": "voice_start",
+    "result": {
+      "error": "the mic is closed (muted)"
+    }
+  },
+  {
+    "op": "mic",
+    "result": {
+      "ok": {
+        "mic": "listening"
+      }
+    }
+  },
+  {
+    "op": "keys",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": "gq",
+            "op": "nav",
+            "args": {
+              "screen": "queue"
+            },
+            "result": {}
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 0,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today",
+              "queue",
+              "today"
+            ],
+            "message": null,
+            "readback": null
+          },
+          "meta": null,
+          "count": 15,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:repo",
+              "label": "project:tiny-sqlite-log:repo = https://github.com/synthetic-dev/tiny-sqlite-log",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:statechart-lab:repo",
+            "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:statechart-lab:repo",
+              "predicate": "repo",
+              "value": "https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/statechart-lab",
+                  "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "listening",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "voice_start",
+    "result": {
+      "ok": {
+        "utterance": 1,
+        "focus": {
+          "kind": "claim",
+          "id": "project:statechart-lab:repo",
+          "screen": "queue"
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "ok": {
+        "log_id": 1,
+        "utterance": "next, reject that, no wait, verify it",
+        "addressed": true,
+        "steps": [
+          {
+            "clause": "next",
+            "command": "j",
+            "applied": [
+              {
+                "keys": "j",
+                "op": "nav",
+                "args": {
+                  "motion": "down",
+                  "count": 1
+                },
+                "result": {}
+              }
+            ]
+          },
+          {
+            "clause": "verify it",
+            "command": ":verify project:tiny-sqlite-log:repo",
+            "applied": [
+              {
+                "keys": ":verify project:tiny-sqlite-log:repo<Enter>",
+                "op": "claim_verify",
+                "args": {
+                  "id": "project:tiny-sqlite-log:repo"
+                },
+                "readback": "Verify project:tiny-sqlite-log:repo? · y or Enter: yes · n or Esc: no"
+              }
+            ]
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 1,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today",
+              "queue",
+              "today"
+            ],
+            "message": "✓ next  ·  ? verify it: Verify project:tiny-sqlite-log:repo? · y or Enter: yes · n or Esc: no",
+            "readback": {
+              "keys": ":verify project:tiny-sqlite-log:repo<Enter>",
+              "op": "claim_verify",
+              "args": {
+                "id": "project:tiny-sqlite-log:repo"
+              },
+              "source": "voice",
+              "prompt": "Verify project:tiny-sqlite-log:repo? · y or Enter: yes · n or Esc: no"
+            }
+          },
+          "meta": null,
+          "count": 15,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:repo",
+              "label": "project:tiny-sqlite-log:repo = https://github.com/synthetic-dev/tiny-sqlite-log",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:repo",
+            "label": "project:tiny-sqlite-log:repo = https://github.com/synthetic-dev/tiny-sqlite-log",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:repo",
+              "predicate": "repo",
+              "value": "https://github.com/synthetic-dev/tiny-sqlite-log",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "listening",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "ok": {
+        "log_id": 2,
+        "utterance": "yes",
+        "addressed": true,
+        "steps": [
+          {
+            "clause": "yes",
+            "command": "y",
+            "applied": [
+              {
+                "keys": "y",
+                "confirms": ":verify project:tiny-sqlite-log:repo<Enter>",
+                "op": "claim_verify",
+                "args": {
+                  "id": "project:tiny-sqlite-log:repo"
+                },
+                "result": {
+                  "id": "project:tiny-sqlite-log:repo",
+                  "status": "verified"
+                }
+              }
+            ]
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 1,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today",
+              "queue",
+              "today"
+            ],
+            "message": "✓ yes",
+            "readback": null
+          },
+          "meta": null,
+          "count": 14,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "listening",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "ok": {
+        "log_id": 3,
+        "utterance": "down two",
+        "addressed": false,
+        "steps": [],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 1,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today",
+              "queue",
+              "today"
+            ],
+            "message": "not addressed: window not focused and no wake word; logged, not acted on",
+            "readback": null
+          },
+          "meta": null,
+          "count": 14,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "listening",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "ok": {
+        "log_id": 4,
+        "utterance": "kanithanj, down two, reject it",
+        "addressed": true,
+        "steps": [
+          {
+            "clause": "down two",
+            "command": "2j",
+            "applied": [
+              {
+                "keys": "2j",
+                "op": "nav",
+                "args": {
+                  "motion": "down",
+                  "count": 2
+                },
+                "result": {}
+              }
+            ]
+          },
+          {
+            "clause": "reject it",
+            "command": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title",
+            "applied": [
+              {
+                "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
+                "op": "claim_reject",
+                "args": {
+                  "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
+                },
+                "readback": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+              }
+            ]
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 3,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today",
+              "queue",
+              "today"
+            ],
+            "message": "✓ down two  ·  ? reject it: Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no",
+            "readback": {
+              "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
+              "op": "claim_reject",
+              "args": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
+              },
+              "source": "voice",
+              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+            }
+          },
+          "meta": null,
+          "count": 14,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "predicate": "title",
+              "value": "Engineering Team Lead",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "listening",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "ok": {
+        "log_id": 5,
+        "utterance": "no",
+        "addressed": false,
+        "steps": [],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 3,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today",
+              "queue",
+              "today"
+            ],
+            "message": "not addressed: window not focused and no wake word; logged, not acted on",
+            "readback": {
+              "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
+              "op": "claim_reject",
+              "args": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
+              },
+              "source": "voice",
+              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+            }
+          },
+          "meta": null,
+          "count": 14,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "predicate": "title",
+              "value": "Engineering Team Lead",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "listening",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "ok": {
+        "log_id": 6,
+        "utterance": "stop listening, next",
+        "addressed": true,
+        "steps": [
+          {
+            "clause": "stop listening",
+            "command": ":mute",
+            "op": "mic",
+            "result": {
+              "mic": "muted"
+            }
+          },
+          {
+            "clause": "next",
+            "rejected": "the mic closed before this"
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 3,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today",
+              "queue",
+              "today"
+            ],
+            "message": "✓ stop listening  ·  ✗ next: the mic closed before this",
+            "readback": {
+              "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
+              "op": "claim_reject",
+              "args": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
+              },
+              "source": "voice",
+              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+            }
+          },
+          "meta": null,
+          "count": 14,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "predicate": "title",
+              "value": "Engineering Team Lead",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          "detail": null,
+          "voice": {
+            "mic": "muted",
+            "note": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "voice",
+    "result": {
+      "error": "the mic is closed (muted): nothing heard, nothing logged"
+    }
+  },
+  {
+    "op": "voice_audio",
+    "result": {
+      "error": "the mic is closed (muted): nothing heard, nothing logged"
+    }
+  },
+  {
+    "op": "voice_log",
+    "result": {
+      "ok": [
+        {
+          "id": 6,
+          "at": "<time>",
+          "utterance": "stop listening, next",
+          "addressed": true,
+          "start_focus": null,
+          "steps": [
+            {
+              "clause": "stop listening",
+              "command": ":mute",
+              "op": "mic",
+              "result": {
+                "mic": "muted"
+              }
+            },
+            {
+              "clause": "next",
+              "rejected": "the mic closed before this"
+            }
+          ],
+          "source": "text"
+        },
+        {
+          "id": 5,
+          "at": "<time>",
+          "utterance": "no",
+          "addressed": false,
+          "start_focus": null,
+          "steps": [],
+          "source": "text"
+        }
+      ]
+    }
+  },
+  {
+    "op": "mic",
+    "result": {
+      "error": "unknown mic state loud"
+    }
+  },
+  {
+    "op": "view",
+    "result": {
+      "ok": {
+        "view": {
+          "screen": "queue",
+          "cursor": 3,
+          "mode": "normal",
+          "pending": "",
+          "query": "",
+          "open": false,
+          "why": false,
+          "last": "y",
+          "history": [
+            "today",
+            "queue",
+            "today"
+          ],
+          "message": "✓ stop listening  ·  ✗ next: the mic closed before this",
+          "readback": {
+            "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
+            "op": "claim_reject",
+            "args": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
+            },
+            "source": "voice",
+            "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+          }
+        },
+        "meta": null,
+        "count": 14,
+        "items": [
+          {
+            "kind": "claim",
+            "id": "project:statechart-lab:repo",
+            "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:statechart-lab:repo",
+              "predicate": "repo",
+              "value": "https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/statechart-lab",
+                  "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "predicate": "company",
+              "value": "Bluefjord AB",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "predicate": "title",
+              "value": "Engineering Team Lead",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "predicate": "start",
+              "value": "2019-04",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "predicate": "end",
+              "value": "2020-06",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+            "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "predicate": "company",
+              "value": "Bluefjord AB",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 1",
+                  "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+            "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "predicate": "end",
+              "value": "2022-02",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 1",
+                  "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+            "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "predicate": "company",
+              "value": "Northwind Labs",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 3",
+                  "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+            "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "predicate": "title",
+              "value": "Frontend Engineer",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 3",
+                  "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+            "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "predicate": "start",
+              "value": "2016-03",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 3",
+                  "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+            "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "predicate": "end",
+              "value": "2019-03",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 3",
+                  "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "skill:rust:declared",
+            "label": "skill:rust:declared = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "skill:rust:declared",
+              "predicate": "declared",
+              "value": "Rust",
+              "status": "check",
+              "tier": "declared",
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Skills.csv row 3",
+                  "quote": "Rust"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "claim",
+            "id": "skill:typescript:declared",
+            "label": "skill:typescript:declared = TypeScript",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "skill:typescript:declared",
+              "predicate": "declared",
+              "value": "TypeScript",
+              "status": "check",
+              "tier": "declared",
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Skills.csv row 1",
+                  "quote": "TypeScript"
+                }
+              ]
+            }
+          }
+        ],
+        "focused": {
+          "kind": "claim",
+          "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+          "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+          "status": "check",
+          "url": null,
+          "row": {
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+            "predicate": "title",
+            "value": "Engineering Team Lead",
+            "status": "check",
+            "tier": null,
+            "evidence": [
+              {
+                "source": "linkedin:e3483bc398e3",
+                "locator": "Positions.csv row 2",
+                "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+              }
+            ]
+          }
+        },
+        "detail": null,
+        "voice": {
+          "mic": "muted",
+          "note": null
         }
       }
     }

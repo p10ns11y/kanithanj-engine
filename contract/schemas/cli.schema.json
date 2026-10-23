@@ -24,6 +24,7 @@
         "filters",
         "keys",
         "match",
+        "mic",
         "nav",
         "ops",
         "parse",
@@ -35,7 +36,11 @@
         "today-last",
         "today_last",
         "undo",
-        "view"
+        "view",
+        "voice",
+        "voice_audio",
+        "voice_log",
+        "voice_start"
       ]
     },
     "ok": {

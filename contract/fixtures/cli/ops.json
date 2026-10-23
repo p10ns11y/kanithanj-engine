@@ -356,6 +356,108 @@
       }
     },
     {
+      "name": "mic",
+      "title": "Mic state",
+      "description": "STATEFUL: muted (mic fully closed: nothing heard or logged), ptt or listening. Starts muted after a crash.",
+      "effect": "stateful",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "muted",
+              "ptt",
+              "listening"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "voice_start",
+      "title": "Speech started",
+      "description": "STATEFUL: fixes references (the focus) at the moment speech starts; keys pressed meanwhile still apply at once.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "voice",
+      "title": "Run an utterance",
+      "description": "DESTRUCTIVE (via readback only): runs a final transcript through the voiced-Vim grammar as CCM commands. Verify, reject, reopen and fix wait for a yes. Logged.",
+      "effect": "destructive",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "final transcript from local speech-to-text"
+          },
+          "focused": {
+            "type": "boolean",
+            "description": "the app window has focus; otherwise the wake word is needed",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "voice_audio",
+      "title": "Run a recording",
+      "description": "DESTRUCTIVE (via readback only): transcribes a local WAV on this device (whisper.cpp, never the cloud), then runs it like voice.",
+      "effect": "destructive",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "local 16 kHz mono WAV; transcribed on this device by whisper.cpp"
+          },
+          "focused": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "voice_log",
+      "title": "Voice log",
+      "description": "Recent utterances with their clauses, commands, ops and results. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 20
+          }
+        }
+      }
+    },
+    {
       "name": "search",
       "title": "Search the job index",
       "description": "Builds the live search index from local files and lists (pipeline, job index, packs, checks, past), then filters and ranks it. Read only.",

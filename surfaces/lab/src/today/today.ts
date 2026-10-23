@@ -5,10 +5,10 @@ export type Item = { text: string; class: string; covers: Cover[]; years: number
 export type Match = { items: Item[]; skill_match: number; missing: string[] };
 export type Row = { id: number; url: string; company: string; title: string; location: string; region: string; age_days: number | null; score: number; reasons: string[]; pending: string[]; match: Match };
 export type Claim = { id: string; predicate: string; value: string; status: string; tier: string | null; evidence: { source: string; locator: string; quote: string }[] };
-export type View = { screen: 'today' | 'queue' | 'profile'; cursor: number; mode: 'normal' | 'search' | 'cmdline'; pending: string; query: string; open: boolean; why: boolean; message: string | null };
+export type View = { screen: 'today' | 'queue' | 'profile'; cursor: number; mode: 'normal' | 'search' | 'cmdline'; pending: string; query: string; open: boolean; why: boolean; message: string | null; readback?: { prompt: string; source: string } | null };
 export type Meta = { as_of: string; considered: number; passed_filters: number; shown: number; by_region: Record<string, number> };
 export type ScreenItem = { kind: 'posting' | 'claim'; id: string; label: string; status: string | null; url: string | null; row: Row | Claim };
-export type Screen = { view: View; meta: Meta | null; count: number; items: ScreenItem[]; detail: Row | Claim | null };
+export type Screen = { view: View; meta: Meta | null; count: number; items: ScreenItem[]; detail: Row | Claim | null; voice?: { mic: 'muted' | 'ptt' | 'listening'; note: string | null } };
 
 const NAMED: Record<string, string> = {
   Enter: '<Enter>', Escape: '<Esc>', Backspace: '<BS>', ArrowDown: '<Down>', ArrowUp: '<Up>', Tab: '<Tab>', ' ': '<Space>', '<': '<lt>',
@@ -60,6 +60,13 @@ function modeLine(v: View): string {
   return `<p class="tw-mode">NORMAL${pending} · ${HINTS[v.screen]}${v.query ? ` · filter “${esc(v.query)}”` : ''}</p>`;
 }
 
+const MIC = { muted: 'mic closed · :listen or :ptt to open', ptt: 'push to talk · hold the mic button', listening: 'listening · say “stop listening” or :mute' };
+// Mic state from the core. Muted means the mic is closed: the glue holds no audio stream at all.
+export function mic(s: Screen): string {
+  const m = s.voice?.mic ?? 'muted';
+  return `<p class="tw-mic" data-mic="${m}">${m === 'muted' ? '○' : '●'} ${MIC[m]}${s.voice?.note ? ` · ${esc(s.voice.note)}` : ''}</p>`;
+}
+
 function head(s: Screen): string {
   const m = s.meta;
   if (s.view.screen === 'today' && m) {
@@ -82,8 +89,9 @@ function line(it: ScreenItem, current: boolean): string {
 // The whole screen, from the core's payload.
 export function render(s: Screen): string {
   const v = s.view;
-  const msg = v.message ? `<p class="tw-msg">${esc(v.message)}</p>` : '';
-  const top = `${head(s)}${modeLine(v)}${msg}`;
+  const rb = v.readback ? `<p class="tw-readback" role="alert">${esc(v.readback.prompt)}</p>` : '';
+  const msg = v.message && !v.readback ? `<p class="tw-msg">${esc(v.message)}</p>` : '';
+  const top = `${head(s)}${mic(s)}${modeLine(v)}${rb}${msg}`;
   if (!s.items.length) return `${top}<p class="tw-empty">${v.screen === 'today' ? 'No postings match.' : 'Nothing here.'}</p>`;
   const list = s.items.map((it, i) => line(it, i === v.cursor)).join('');
   const d = s.detail ? ('match' in s.detail ? detail(s.detail as Row, v.why) : claimDetail(s.detail as Claim)) : '';

@@ -13,7 +13,9 @@ pub mod postings;
 pub mod profile;
 pub mod search;
 pub mod store;
+pub mod stt;
 pub mod today;
+pub mod voice;
 
 pub const CHARTS: [(&str, &str); 4] = [
     ("app", include_str!("../../../contract/statecharts/app.json")),

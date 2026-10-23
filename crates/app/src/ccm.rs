@@ -35,6 +35,8 @@ pub struct View {
     pub last: Option<String>,
     pub history: Vec<String>,
     pub message: Option<String>,
+    /// A risky command waiting for yes (y / Enter / "yes") or no (n / Esc / "no"). Survives restarts, unapplied.
+    pub readback: Option<Value>,
 }
 
 impl Default for View {
@@ -50,6 +52,7 @@ impl Default for View {
             last: None,
             history: vec![],
             message: None,
+            readback: None,
         }
     }
 }
@@ -263,6 +266,9 @@ pub fn parse_ex(text: &str, ctx: &Ctx) -> Result<(&'static str, Value), String> 
         "undo" | "u" => ("undo", json!({})),
         "redo" => ("redo", json!({})),
         "filters" | "postings" | "profile" | "export" | "view" => (api::op(cmd).unwrap().name, json!({})),
+        "listen" | "ptt" | "mute" => {
+            ("mic", json!({"state": match cmd { "listen" => "listening", "ptt" => "ptt", _ => "muted" }}))
+        }
         "goto" | "g" => (
             "nav",
             json!({"screen": rest.first().filter(|s| SCREENS.contains(s)).ok_or("usage: :goto today|queue|profile")?}),
@@ -357,8 +363,10 @@ impl Store {
         } else {
             None
         };
+        let vs = self.voice_state()?;
         Ok(json!({"view": v, "meta": meta, "count": items.len(), "items": items, "focused": focused,
-            "detail": if v.open { focused.map(|f| f.row.clone()) } else { None }}))
+            "detail": if v.open { focused.map(|f| f.row.clone()) } else { None },
+            "voice": {"mic": vs["mic"], "note": vs["note"]}}))
     }
 
     /// The `nav` operation: moves, screens, open/back, why, modes and search. View state only.
@@ -444,6 +452,11 @@ impl Store {
     /// Run a key sequence through the grammar. Each complete command is one operation-table call (through
     /// `api::call`, so it is logged for undo like any other call); incomplete keys stay pending.
     pub fn keys(&mut self, keys: &str) -> Result<Value, String> {
+        self.keys_as(keys, "keys")
+    }
+
+    /// As `keys`, from a named input (`keys` or `voice`). Risky commands for that input wait for a readback.
+    pub fn keys_as(&mut self, keys: &str, source: &str) -> Result<Value, String> {
         let mut applied = vec![];
         let mut said: Option<String> = None;
         let mut queue: Vec<String> = {
@@ -459,6 +472,38 @@ impl Store {
         };
         while !queue.is_empty() {
             let v = self.view_state()?;
+            // A pending readback takes the next key: y / Enter confirm, n / Esc cancel, anything else cancels it.
+            if let (Some(rb), "normal") = (v.readback.clone(), v.mode.as_str()) {
+                let mut v = v;
+                v.readback = None;
+                let t = queue[0].as_str();
+                let (op, args) = (rb["op"].as_str().unwrap_or("").to_string(), rb["args"].clone());
+                if t == "y" || t == "<Enter>" {
+                    self.save_view(&v)?;
+                    let r = api::call(self, &op, &args);
+                    let mut v = self.view_state()?;
+                    v.message = Some(match &r {
+                        Ok(x) => format!("{op}: {} · u undoes", short(x)),
+                        Err(e) => e.clone(),
+                    });
+                    said = v.message.clone();
+                    self.save_view(&v)?;
+                    applied.push(match r {
+                        Ok(x) => json!({"keys": t, "confirms": rb["keys"], "op": op, "args": args, "result": x}),
+                        Err(e) => json!({"keys": t, "confirms": rb["keys"], "op": op, "args": args, "error": e}),
+                    });
+                    queue.remove(0);
+                    continue;
+                }
+                v.message = Some(format!("cancelled: {}", rb["prompt"].as_str().unwrap_or("")));
+                said = v.message.clone();
+                self.save_view(&v)?;
+                applied.push(json!({"keys": t, "cancels": rb["keys"]}));
+                if t == "n" || t == "<Esc>" {
+                    queue.remove(0);
+                }
+                continue;
+            }
             let items = self.items(&v)?;
             let ctx = Ctx { view: &v, focused: items.get(v.cursor), len: items.len() };
             let (step, used) = parse_one(&queue, &ctx);
@@ -491,10 +536,28 @@ impl Store {
                     }
                     None => applied.push(json!({"keys": ".", "error": "nothing to repeat"})),
                 },
+                Step::Call { keys, op, args } if risky(op, source) => {
+                    let mut v = v;
+                    let prompt = readback_prompt(op, &args);
+                    if v.mode == "cmdline" && keys.starts_with(':') {
+                        v.mode = "normal".into();
+                        v.pending.clear();
+                    }
+                    v.readback =
+                        Some(json!({"keys": keys, "op": op, "args": args, "source": source, "prompt": prompt}));
+                    v.message = Some(prompt.clone());
+                    said = v.message.clone();
+                    if !keys.starts_with(':') {
+                        v.last = Some(keys.clone());
+                    }
+                    self.save_view(&v)?;
+                    applied.push(json!({"keys": keys, "op": op, "args": args, "readback": prompt}));
+                }
                 Step::Call { keys, op, args } => {
                     let r = api::call(self, op, &args);
                     let mut v = self.view_state()?;
-                    if v.mode == "cmdline" && keys.starts_with(':') {
+                    // An ex command (`:...<Enter>`) returns to normal mode; the bare `:` key opens cmdline.
+                    if v.mode == "cmdline" && keys.starts_with(':') && keys.ends_with("<Enter>") {
                         v.mode = "normal".into();
                         v.pending.clear();
                     }
@@ -523,15 +586,20 @@ impl Store {
 
     /// A command string: `:ex command`, or anything else as keys.
     pub fn command(&mut self, text: &str) -> Result<Value, String> {
+        self.command_as(text, "keys")
+    }
+
+    /// As `command`, from a named input (`keys` or `voice`).
+    pub fn command_as(&mut self, text: &str, source: &str) -> Result<Value, String> {
         match text.strip_prefix(':') {
             Some(ex) => {
                 let mut v = self.view_state()?;
                 v.mode = "cmdline".into();
                 v.pending = ex.trim().into();
                 self.save_view(&v)?;
-                self.keys("<Enter>")
+                self.keys_as("<Enter>", source)
             }
-            None => self.keys(text),
+            None => self.keys_as(text, source),
         }
     }
 
@@ -559,6 +627,23 @@ impl Store {
         }
         Ok(Value::Array(out))
     }
+}
+
+/// Tier 2 (plan §9): reject and fix always read back; by voice, verify and reopen do too.
+pub fn risky(op: &str, source: &str) -> bool {
+    matches!(op, "claim_reject" | "claim_fix") || (source == "voice" && matches!(op, "claim_verify" | "claim_reopen"))
+}
+
+pub fn readback_prompt(op: &str, args: &Value) -> String {
+    let id = args["id"].as_str().unwrap_or("");
+    let what = match op {
+        "claim_reject" => format!("Reject {id}? Rejected is final"),
+        "claim_fix" => format!("Set {id} to “{}”? The old value is superseded", args["value"].as_str().unwrap_or("")),
+        "claim_verify" => format!("Verify {id}?"),
+        "claim_reopen" => format!("Reopen {id}?"),
+        _ => format!("Run {op}?"),
+    };
+    format!("{what} · y or Enter: yes · n or Esc: no")
 }
 
 fn short(v: &Value) -> String {

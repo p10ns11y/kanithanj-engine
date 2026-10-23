@@ -1,6 +1,6 @@
 // Thin Today/Queue/Profile client: key tokens out, screen in (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { token, render, detail, claimDetail, cover, type Row, type Claim, type Screen, type View } from '../src/today/today';
+import { token, render, mic, detail, claimDetail, cover, type Row, type Claim, type Screen, type View } from '../src/today/today';
 
 const row = (id: number, title: string, company: string, region: string, extra: Partial<Row> = {}): Row => ({
   id, url: `https://jobs.example/${id}`, company, title, location: region === 'SE' ? 'Stockholm' : 'Berlin', region, age_days: 3, score: 80 - id,
@@ -62,7 +62,7 @@ describe('screen', () => {
     expect(claimDetail({ ...C, tier: null, evidence: [] })).toBe('<section class="tw-detail"><h2>Rust <small>skill:rust:declared</small></h2><p class="tw-sm">check</p><ol class="tw-items"><li>No evidence.</li></ol></section>');
   });
   it('today list: header, mode line, cursor, detail from the core', () => {
-    expect(render(S())).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mode">NORMAL · j/k move · Enter open · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true"><b class="tw-score">79</b><span class="tw-title">Senior Product Engineer</span><span class="tw-co">Synthwave · Stockholm</span><span class="tw-meta">SE · 3d · match 44% · missing 1</span></li><li><b class="tw-score">78</b><span class="tw-title">Full-Stack Engineer, Agents</span><span class="tw-co">Orbitkit · Berlin</span><span class="tw-meta">EU · date ? · match 100%</span></li></ol></div>');
+    expect(render(S())).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · Enter open · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true"><b class="tw-score">79</b><span class="tw-title">Senior Product Engineer</span><span class="tw-co">Synthwave · Stockholm</span><span class="tw-meta">SE · 3d · match 44% · missing 1</span></li><li><b class="tw-score">78</b><span class="tw-title">Full-Stack Engineer, Agents</span><span class="tw-co">Orbitkit · Berlin</span><span class="tw-meta">EU · date ? · match 100%</span></li></ol></div>');
     expect(render(S({ cursor: 1, open: true }, { detail: R2 }))).toContain('<li aria-current="true"><b class="tw-score">78</b>');
     expect(render(S({ open: true }, { detail: R2 }))).toContain('</ol><section class="tw-detail"><h2>Full-Stack Engineer, Agents');
     expect(render(S({ why: true }, { detail: R1 }))).toContain('<ul class="tw-why">');
@@ -71,18 +71,31 @@ describe('screen', () => {
     expect(render(S({ mode: 'search', pending: 'a<' }))).toContain('<p class="tw-mode" data-mode="search">/a&#60;▏ · Enter keeps the filter, Esc clears it</p>');
     expect(render(S({ mode: 'cmdline', pending: 'verify x' }))).toContain('<p class="tw-mode" data-mode="cmdline">:verify x▏ · Enter runs, Esc cancels</p>');
     expect(render(S({ message: 'counts work <only> on moves' }))).toContain('</p><p class="tw-msg">counts work &#60;only&#62; on moves</p><div');
-    expect(render(S({}, { items: [], count: 0 }))).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mode">NORMAL · j/k move · Enter open · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><p class="tw-empty">No postings match.</p>');
+    expect(render(S({}, { items: [], count: 0 }))).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · Enter open · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><p class="tw-empty">No postings match.</p>');
     expect(render(S({}, { meta: { ...meta, as_of: '<x>' } }))).toContain('as of &#60;x&#62;');
     expect(render(S({}, { meta: null }))).toContain('<p class="tw-head">Today · 2 claims</p>');
   });
   it('queue and profile lists show claims', () => {
     const q: Screen = { view: { ...V, screen: 'queue' }, meta: null, count: 1, items: [{ kind: 'claim', id: C.id, label: C.id, status: 'check', url: null, row: C }], detail: null };
-    expect(render(q)).toBe('<p class="tw-head">Queue · 1 to check</p><p class="tw-mode">NORMAL · j/k move · y verify · n reject (final) · e fix · Enter open · . repeat · u undo · Ctrl-r redo · gt today</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true" data-status="check"><b class="tw-score">check</b><span class="tw-title">Rust</span><span class="tw-co">skill:rust:declared</span><span class="tw-meta">declared</span></li></ol></div>');
+    expect(render(q)).toBe('<p class="tw-head">Queue · 1 to check</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · y verify · n reject (final) · e fix · Enter open · . repeat · u undo · Ctrl-r redo · gt today</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true" data-status="check"><b class="tw-score">check</b><span class="tw-title">Rust</span><span class="tw-co">skill:rust:declared</span><span class="tw-meta">declared</span></li></ol></div>');
     const p: Screen = { ...q, view: { ...q.view, screen: 'profile', open: true }, items: [{ ...q.items[0], row: { ...C, tier: null } }], detail: C };
     const h = render(p);
-    expect(h).toContain('<p class="tw-head">Profile · 1 claims</p><p class="tw-mode">NORMAL · j/k move · o reopen · y verify · e fix · Enter open · u undo · Ctrl-r redo · gt today</p>');
+    expect(h).toContain('<p class="tw-head">Profile · 1 claims</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · o reopen · y verify · e fix · Enter open · u undo · Ctrl-r redo · gt today</p>');
     expect(h).toContain('<span class="tw-meta">declared</span>');
     expect(h).toContain('<section class="tw-detail"><h2>Rust');
     expect(render({ ...q, items: [], count: 0 })).toContain('<p class="tw-empty">Nothing here.</p>');
+  });
+  it('voice: mic state, readback instead of the message, action strip', () => {
+    const q: Screen = { view: { ...V, screen: 'queue' }, meta: null, count: 1, items: [{ kind: 'claim', id: C.id, label: C.id, status: 'check', url: null, row: C }], detail: null };
+    expect(mic(q)).toBe('<p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p>');
+    expect(mic({ ...q, voice: { mic: 'listening', note: null } })).toBe('<p class="tw-mic" data-mic="listening">● listening · say “stop listening” or :mute</p>');
+    expect(mic({ ...q, voice: { mic: 'ptt', note: null } })).toBe('<p class="tw-mic" data-mic="ptt">● push to talk · hold the mic button</p>');
+    expect(mic({ ...q, voice: { mic: 'muted', note: 'after <crash>' } })).toBe('<p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open · after &#60;crash&#62;</p>');
+    const rb = render({ ...q, view: { ...q.view, message: 'hidden', readback: { prompt: 'Reject <x>? · y or Enter: yes', source: 'keys' } } });
+    expect(rb).toContain('<p class="tw-readback" role="alert">Reject &#60;x&#62;? · y or Enter: yes</p>');
+    expect(rb).not.toContain('hidden');
+    const strip = render({ ...q, view: { ...q.view, message: '✓ next  ·  ✗ submit it: nothing is ever submitted by voice', readback: null } });
+    expect(strip).toContain('<p class="tw-msg">✓ next  ·  ✗ submit it: nothing is ever submitted by voice</p>');
+    expect(strip).not.toContain('tw-readback');
   });
 });
