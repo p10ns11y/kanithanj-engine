@@ -179,6 +179,14 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       return json(res, 200, { status: st(['claim', id, event]).trim() });
     } catch (e: any) { return json(res, 409, { error: String(e.stderr ?? e).trim() }); }
   }
+  // Today (session 4): the core ranks and persists the list as shown; GET returns the last list, POST rebuilds it.
+  if (p === '/api/today') {
+    if (!C.stateBin || !C.stateDb) return json(res, 503, { error: 'profile store not configured (KANITHANJ_STATE_BIN, KANITHANJ_STATE_DB)' });
+    const st = (args: string[]) => JSON.parse(execFileSync(C.stateBin, [C.stateDb, ...args], { encoding: 'utf8' }));
+    // Thin client: the core owns ranking; we only unwrap the kanithanj.cli/v1 envelope.
+    const last = req.method === 'POST' ? null : st(['today-last'])?.data;
+    return json(res, 200, last ?? st(['today', today()]).data);
+  }
   return json(res, 404, { error: 'unknown' });
 }
 

@@ -48,6 +48,18 @@ def main():
             if ok != want_ok:
                 why = row.get("why_invalid", "") if key else next(iter(v.iter_errors(doc))).message
                 bad.append(f"{rel}:{i}: expected {'valid' if want_ok else 'invalid'} ({why})")
+    # CLI contract (kanithanj.cli/v1): goldens written by crates/app/tests/cli_contract.rs must validate,
+    # and hand-made broken envelopes must not.
+    cli = Draft202012Validator(docs["cli.schema.json"], registry=reg)
+    for p in sorted((ROOT / "contract/fixtures/cli").glob("*.json")):
+        n += 1
+        errs = list(cli.iter_errors(load(p)))
+        if errs:
+            bad.append(f"{p.relative_to(ROOT)}: expected valid ({errs[0].message})")
+    for i, doc in enumerate(lines(ROOT / "contract/fixtures/cli-invalid.jsonl"), 1):
+        n += 1
+        if cli.is_valid(doc["doc"]):
+            bad.append(f"contract/fixtures/cli-invalid.jsonl:{i}: expected invalid ({doc['why_invalid']})")
     for b in bad:
         print(b)
     print(f"schemas {len(docs)}, documents {n}, disagreements {len(bad)}")

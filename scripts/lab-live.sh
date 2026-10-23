@@ -38,7 +38,9 @@ export PORT=${PORT:-4180} AGUI_PORT=${AGUI_PORT:-4181} KANITHANJ_HOME=$H KANITHA
   KANITHANJ_SOURCE_RANK=$(opt job-sources/source_rank.csv) KANITHANJ_PRIVATE=$(opt private.json) \
   KANITHANJ_SELECT_CONFIG=$ROOT/contract/fixtures/selection \
   KANITHANJ_STATE_BIN=$ROOT/target/release/kanithanj-state KANITHANJ_STATE_DB=${KANITHANJ_STATE_DB:-$H/kanithanj.db}
-echo "== open http://127.0.0.1:$PORT/  (profile confirm: /confirm.html)"
+echo "== open http://127.0.0.1:$PORT/  (profile confirm: /confirm.html, Today: /today.html)"
 [ -n "$DATA" ] && [ -d "$DATA/linkedin" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-linkedin "$DATA/linkedin" || true
+[ -n "$KANITHANJ_JOBS" ] && [ -f "$KANITHANJ_JOBS" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" ingest-postings "$KANITHANJ_JOBS" || true
+[ -n "$KANITHANJ_PULL" ] && [ -f "$KANITHANJ_PULL" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" ingest-postings "$KANITHANJ_PULL" || true
 [ -n "$DATA" ] && [ -f "$DATA/github-repos.json" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-github "$DATA/github-repos.json" || true
 exec node "$ROOT/surfaces/lab/live/bridge/server.js"
