@@ -361,6 +361,22 @@ impl Store {
         Ok(out)
     }
 
+    /// Explain one posting against the verified profile: every requirement, its covering claim, and what's missing.
+    pub fn match_one(&self, id: i64) -> Result<Value, String> {
+        use rusqlite::OptionalExtension;
+        let row: Option<(String, String, String)> = self
+            .conn
+            .query_row("SELECT company, title, description FROM posting WHERE id=?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .optional()
+            .map_err(e)?;
+        let (company, title, desc) = row.ok_or(format!("no posting {id}"))?;
+        let parsed = crate::posting::parse(&title, &desc);
+        let m = crate::matching::match_posting(&parsed, &self.profile_facts()?);
+        Ok(json!({"posting_id": id, "company": company, "title": title, "match": m}))
+    }
+
     /// The last Today list exactly as it was shown.
     pub fn last_today(&self) -> Result<Option<Value>, String> {
         use rusqlite::OptionalExtension;

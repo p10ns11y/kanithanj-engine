@@ -188,14 +188,27 @@ fn run(args: &[String]) -> Result<String, String> {
                 None => Default::default(),
             };
             let n: usize = args.get(4).and_then(|x| x.parse().ok()).unwrap_or(20);
-            serde_json::to_string(&st.build_today(&f, n, &day)?).map_err(|e| e.to_string())? + "\n"
+            envelope("today", st.build_today(&f, n, &day)?)
         }
-        Some("today-last") => serde_json::to_string(&st.last_today()?).map_err(|e| e.to_string())? + "\n",
+        Some("today-last") => envelope("today-last", json!(st.last_today()?)),
+        Some("match") => {
+            let id: i64 = arg(args, 2)?.parse().map_err(|_| "match <posting-id>".to_string())?;
+            envelope("match", st.match_one(id)?)
+        }
+        Some("filters") => envelope("filters", json!(kanithanj_app::today::Filters::default())),
         Some("postings") => serde_json::to_string_pretty(&st.postings()?).map_err(|e| e.to_string())? + "\n",
-        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run>".into()),
+        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run|ingest-postings|import-checks|close-missing|postings|today|today-last|match|filters>".into()),
     };
     st.close()?;
     Ok(out)
+}
+
+/// Versioned output schema for the machine-facing commands: contract/schemas/cli-*.schema.json.
+pub const CLI_SCHEMA: &str = "kanithanj.cli/v1";
+const JSON_COMMANDS: [&str; 4] = ["today", "today-last", "match", "filters"];
+
+fn envelope(command: &str, data: serde_json::Value) -> String {
+    json!({"schema": CLI_SCHEMA, "command": command, "ok": true, "data": data}).to_string() + "\n"
 }
 
 fn main() {
@@ -203,6 +216,9 @@ fn main() {
     match run(&args) {
         Ok(o) => print!("{o}"),
         Err(e) => {
+            if let Some(c) = args.get(1).filter(|c| JSON_COMMANDS.contains(&c.as_str())) {
+                println!("{}", json!({"schema": CLI_SCHEMA, "command": c, "ok": false, "error": e}));
+            }
             eprintln!("{e}");
             std::process::exit(1);
         }
