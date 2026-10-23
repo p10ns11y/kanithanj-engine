@@ -117,8 +117,9 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         }
     }
     if let Some(v) = a.get("limit") {
-        if !v.as_u64().is_some_and(|n| (1..=10_000).contains(&n)) {
-            return Err(format!("{name}: limit must be an integer 1..10000"));
+        // No upper bound: the bridge asks for the whole index (limit 1000000) to keep its unfiltered copy.
+        if !v.as_u64().is_some_and(|n| n >= 1) {
+            return Err(format!("{name}: limit must be a positive integer"));
         }
     }
     if let Some(v) = a.get("date") {
