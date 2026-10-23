@@ -73,6 +73,45 @@ fn regions_and_families() {
     assert_eq!(family("Staff Backend Engineer"), Some("general"));
     assert_eq!(family("Product Designer"), None);
     assert_eq!(family("Agent Operations Lead"), None);
+    for t in [
+        "Engineering Manager",
+        "Software Engineering Manager",
+        "Director of Engineering",
+        "Head of Engineering",
+        "VP Engineering",
+        "Engineering Manager, Agents",
+        "Senior Manager, Frontend Engineering",
+        "CTO & Founding Engineer",
+        "Manager, Forward Deployed Engineering",
+    ] {
+        assert_eq!(family(t), None, "{t} is management, not a target role");
+    }
+    assert_eq!(
+        family("Senior Software Engineer, Engineering Platform"),
+        Some("general"),
+        "engineering in an IC title still passes"
+    );
+    for t in [
+        "Software Engineer, Ads Manager",
+        "Software Engineer - Mission Manager",
+        "Frontend Engineer (Campaign Manager)",
+    ] {
+        assert!(family(t).is_some(), "{t}: a product name after the role is not a management title");
+    }
+}
+
+#[test]
+fn management_titles_fail_the_target_filter() {
+    let p = parse("Engineering Manager", "What you need:\n- TypeScript");
+    let pr = prof();
+    let f = Filters::default();
+    for title in ["Engineering Manager", "Director of Engineering"] {
+        let i = input(title, "Stockholm", "", &p, Some(1));
+        assert!(score(&i, &pr, &f).is_none(), "{title} dropped by target_only");
+        let off = Filters { target_only: false, ..Filters::default() };
+        let r = score(&i, &pr, &off).expect("shown when target_only is off");
+        assert!(r.reasons.iter().any(|x| x.starts_with("-40")), "{title}: {:?}", r.reasons);
+    }
 }
 
 fn input<'a>(
