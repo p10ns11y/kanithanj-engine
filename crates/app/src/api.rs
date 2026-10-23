@@ -110,6 +110,22 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
     if let Some(k) = a.as_object().unwrap().keys().find(|k| (o.input)()["properties"].get(k.as_str()).is_none()) {
         return Err(format!("{name}: unknown argument {k}"));
     }
+    // Typed checks for the numeric and date arguments, so a wrong type is an error rather than a silent default.
+    if let Some(v) = a.get("n") {
+        if !v.as_u64().is_some_and(|n| (1..=200).contains(&n)) {
+            return Err(format!("{name}: n must be an integer 1..200"));
+        }
+    }
+    if let Some(v) = a.get("limit") {
+        if !v.as_u64().is_some_and(|n| (1..=10_000).contains(&n)) {
+            return Err(format!("{name}: limit must be an integer 1..10000"));
+        }
+    }
+    if let Some(v) = a.get("date") {
+        if !v.as_str().is_some_and(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()) {
+            return Err(format!("{name}: date must be YYYY-MM-DD"));
+        }
+    }
     match name {
         "profile" => st.profile_view(),
         "export" => st.export_verified(),
