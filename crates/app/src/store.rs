@@ -52,6 +52,9 @@ pub const MIGRATIONS: &[&str] = &[
      CREATE TRIGGER link_check_no_delete BEFORE DELETE ON link_check BEGIN SELECT RAISE(ABORT, 'link checks are kept, never deleted'); END;
      CREATE TRIGGER posting_no_reopen BEFORE UPDATE OF status ON posting WHEN OLD.status='closed' AND NEW.status<>'closed'
        BEGIN SELECT RAISE(ABORT, 'closed postings never reopen'); END;",
+    // 4: Today (session 4): posted date, and every Today list persisted exactly as shown.
+    "ALTER TABLE posting ADD COLUMN posted_at TEXT;
+     CREATE TABLE today_run (id INTEGER PRIMARY KEY, as_of TEXT NOT NULL, filters TEXT NOT NULL, list TEXT NOT NULL, created_at TEXT NOT NULL);",
 ];
 
 pub struct Store {

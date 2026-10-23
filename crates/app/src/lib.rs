@@ -3,10 +3,12 @@
 //! Nothing here submits anything.
 pub mod chart;
 pub mod csv;
+pub mod matching;
 pub mod posting;
 pub mod postings;
 pub mod profile;
 pub mod store;
+pub mod today;
 
 pub const CHARTS: [(&str, &str); 4] = [
     ("app", include_str!("../../../contract/statecharts/app.json")),

@@ -9,6 +9,7 @@
 //!   kanithanj-state <db> ingest-postings <file>  (JSON lines {url,source,company,title,location,description}
 //!                                                or a pull file {"roles":[{co,ats,title,loc,url,desc}]})
 //!   kanithanj-state <db> import-checks <posting_check.json> | close-missing <source> <urls-file> | postings
+//!   kanithanj-state <db> today [YYYY-MM-DD] [filters-json] [n] | today-last   (Today list, persisted as shown)
 //!   kanithanj-state - parse <jsonl>             (no db: parse {title,description} lines, one JSON line out each)
 //! Never submits anything; it only moves chart state.
 use kanithanj_app::{bundled, store::Store, CHARTS};
@@ -153,7 +154,12 @@ fn run(args: &[String]) -> Result<String, String> {
                 if p.url.is_empty() {
                     continue;
                 }
-                if st.ingest_posting(&p)?.1 { merged += 1 } else { new += 1 }
+                let (id, m) = st.ingest_posting(&p)?;
+                if m { merged += 1 } else { new += 1 }
+                let posted = s(&r, "posted_at");
+                if !posted.is_empty() {
+                    st.set_posted(id, posted)?;
+                }
             }
             format!("{new} new, {merged} merged into existing postings\n")
         }
@@ -175,6 +181,16 @@ fn run(args: &[String]) -> Result<String, String> {
             let urls: Vec<String> = std::fs::read_to_string(arg(args, 3)?).map_err(|e| e.to_string())?.lines().map(str::to_string).collect();
             format!("{} closed\n", st.close_missing(arg(args, 2)?, &urls)?)
         }
+        Some("today") => {
+            let day = args.get(2).cloned().unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
+            let f: kanithanj_app::today::Filters = match args.get(3) {
+                Some(j) => serde_json::from_str(j).map_err(|e| format!("filters: {e}"))?,
+                None => Default::default(),
+            };
+            let n: usize = args.get(4).and_then(|x| x.parse().ok()).unwrap_or(20);
+            serde_json::to_string(&st.build_today(&f, n, &day)?).map_err(|e| e.to_string())? + "\n"
+        }
+        Some("today-last") => serde_json::to_string(&st.last_today()?).map_err(|e| e.to_string())? + "\n",
         Some("postings") => serde_json::to_string_pretty(&st.postings()?).map_err(|e| e.to_string())? + "\n",
         _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run>".into()),
     };
