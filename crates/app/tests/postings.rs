@@ -182,3 +182,53 @@ fn dedupe_across_boards_and_close_without_deleting() {
     assert!(c.execute("DELETE FROM posting", []).is_err());
     assert_eq!(c.query_row("SELECT count(*) FROM posting", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
 }
+
+#[test]
+fn same_numeric_id_on_another_host_is_a_different_role() {
+    let d = tempfile::tempdir().unwrap();
+    let mut st = open(&d.path().join("k.db"));
+    let a = Incoming {
+        url: "https://boards.greenhouse.io/fjordbyte/jobs/7000001",
+        source: "ats:greenhouse",
+        company: "Fjordbyte",
+        title: "Backend Engineer",
+        location: "Göteborg",
+        description: "Go services for invented teams.",
+    };
+    let b = Incoming {
+        url: "https://apply.workable.com/otherco/j/7000001",
+        source: "ats:workable",
+        company: "Otherco",
+        title: "Designer",
+        location: "Oslo",
+        description: "Figma work for invented teams.",
+    };
+    let (ia, _) = st.ingest_posting(&a).unwrap();
+    let (ib, merged) = st.ingest_posting(&b).unwrap();
+    assert!(!merged);
+    assert_ne!(ia, ib);
+}
+
+#[test]
+fn urls_and_checks_cannot_be_deleted_and_closed_cannot_reopen() {
+    let d = tempfile::tempdir().unwrap();
+    let db = d.path().join("k.db");
+    let mut st = open(&db);
+    let a = Incoming {
+        url: "https://boards.greenhouse.io/fjordbyte/jobs/7000009",
+        source: "ats:greenhouse",
+        company: "Fjordbyte",
+        title: "Backend Engineer",
+        location: "Göteborg",
+        description: "x",
+    };
+    st.ingest_posting(&a).unwrap();
+    st.record_check(a.url, "closed", "HTTP 404").unwrap();
+    assert_eq!(st.record_check(a.url, "open", "HTTP 200").unwrap().as_deref(), Some("closed"));
+    st.close().unwrap();
+    let c = rusqlite::Connection::open(&db).unwrap();
+    assert!(c.execute("DELETE FROM posting_url", []).is_err());
+    assert!(c.execute("DELETE FROM link_check", []).is_err());
+    assert!(c.execute("DELETE FROM posting", []).is_err());
+    assert!(c.execute("UPDATE posting SET status='open'", []).is_err());
+}

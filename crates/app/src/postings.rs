@@ -135,7 +135,13 @@ impl Store {
             .map_err(e)?;
         let by_ats: Option<i64> = match &ats {
             Some(a) => tx
-                .query_row("SELECT id FROM posting WHERE ats_id=?1 LIMIT 1", [a], |r| r.get(0))
+                // Same job id only counts on the same host: a numeric id on one board says nothing about another.
+                .query_row(
+                    "SELECT p.id FROM posting p JOIN posting_url u ON u.posting_id=p.id
+                     WHERE p.ats_id=?1 AND (u.canonical=?2 OR u.canonical LIKE ?2 || '/%') ORDER BY p.id LIMIT 1",
+                    params![a, canon.split('/').next().unwrap_or("")],
+                    |r| r.get(0),
+                )
                 .optional()
                 .map_err(e)?,
             None => None,

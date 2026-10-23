@@ -47,7 +47,11 @@ pub const MIGRATIONS: &[&str] = &[
      CREATE INDEX posting_fp ON posting(fingerprint);
      CREATE TABLE posting_url (canonical TEXT PRIMARY KEY, url TEXT NOT NULL, posting_id INTEGER NOT NULL REFERENCES posting(id), source TEXT NOT NULL, seen_at TEXT NOT NULL);
      CREATE TABLE link_check (id INTEGER PRIMARY KEY, posting_id INTEGER NOT NULL REFERENCES posting(id), url TEXT NOT NULL, status TEXT NOT NULL, evidence TEXT NOT NULL, checked_at TEXT NOT NULL);
-     CREATE TRIGGER posting_no_delete BEFORE DELETE ON posting BEGIN SELECT RAISE(ABORT, 'postings are closed, never deleted'); END;",
+     CREATE TRIGGER posting_no_delete BEFORE DELETE ON posting BEGIN SELECT RAISE(ABORT, 'postings are closed, never deleted'); END;
+     CREATE TRIGGER posting_url_no_delete BEFORE DELETE ON posting_url BEGIN SELECT RAISE(ABORT, 'posting URLs are kept, never deleted'); END;
+     CREATE TRIGGER link_check_no_delete BEFORE DELETE ON link_check BEGIN SELECT RAISE(ABORT, 'link checks are kept, never deleted'); END;
+     CREATE TRIGGER posting_no_reopen BEFORE UPDATE OF status ON posting WHEN OLD.status='closed' AND NEW.status<>'closed'
+       BEGIN SELECT RAISE(ABORT, 'closed postings never reopen'); END;",
 ];
 
 pub struct Store {
