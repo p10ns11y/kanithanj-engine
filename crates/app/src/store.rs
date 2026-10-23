@@ -37,6 +37,21 @@ pub const MIGRATIONS: &[&str] = &[
      ALTER TABLE claim ADD COLUMN replaces TEXT REFERENCES claim(id);
      CREATE INDEX claim_subject ON claim(subject);
      CREATE TABLE pref (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);",
+    // 3: postings (session 3). Closed postings are kept; nothing here is ever deleted.
+    "CREATE TABLE posting (
+       id INTEGER PRIMARY KEY, url TEXT NOT NULL, url_direct INTEGER NOT NULL DEFAULT 0, ats_id TEXT, fingerprint TEXT NOT NULL,
+       company TEXT NOT NULL, title TEXT NOT NULL, location TEXT NOT NULL, description TEXT NOT NULL, parsed TEXT NOT NULL,
+       status TEXT NOT NULL CHECK (status IN ('open','closed')), closed_reason TEXT, closed_at TEXT,
+       first_seen TEXT NOT NULL, last_seen TEXT NOT NULL);
+     CREATE INDEX posting_ats ON posting(ats_id);
+     CREATE INDEX posting_fp ON posting(fingerprint);
+     CREATE TABLE posting_url (canonical TEXT PRIMARY KEY, url TEXT NOT NULL, posting_id INTEGER NOT NULL REFERENCES posting(id), source TEXT NOT NULL, seen_at TEXT NOT NULL);
+     CREATE TABLE link_check (id INTEGER PRIMARY KEY, posting_id INTEGER NOT NULL REFERENCES posting(id), url TEXT NOT NULL, status TEXT NOT NULL, evidence TEXT NOT NULL, checked_at TEXT NOT NULL);
+     CREATE TRIGGER posting_no_delete BEFORE DELETE ON posting BEGIN SELECT RAISE(ABORT, 'postings are closed, never deleted'); END;
+     CREATE TRIGGER posting_url_no_delete BEFORE DELETE ON posting_url BEGIN SELECT RAISE(ABORT, 'posting URLs are kept, never deleted'); END;
+     CREATE TRIGGER link_check_no_delete BEFORE DELETE ON link_check BEGIN SELECT RAISE(ABORT, 'link checks are kept, never deleted'); END;
+     CREATE TRIGGER posting_no_reopen BEFORE UPDATE OF status ON posting WHEN OLD.status='closed' AND NEW.status<>'closed'
+       BEGIN SELECT RAISE(ABORT, 'closed postings never reopen'); END;",
 ];
 
 pub struct Store {

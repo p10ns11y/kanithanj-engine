@@ -109,7 +109,7 @@ fn drafts_count_versions_and_wal_full_is_set() {
     assert_eq!(s.save_draft("cmd", None, ":steer more Rust").unwrap(), 2);
     assert_eq!(s.draft("cmd").unwrap().unwrap().0, ":steer more Rust");
     assert_eq!(s.draft("none").unwrap(), None);
-    assert_eq!(s.schema_version().unwrap(), 2);
+    assert_eq!(s.schema_version().unwrap(), 3);
     s.close().unwrap();
     let c = rusqlite::Connection::open(&db).unwrap();
     let mode: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
