@@ -3,7 +3,9 @@
 #   scripts/lab-live.sh PACKS_DIR [DATA_DIR]
 # PACKS_DIR  the application packs folder (personal data, read at runtime, never committed).
 # DATA_DIR   optional folder with: jobindex/jobs.jsonl, posting-check/posting_check.py, job-sources/{live_roles_desc.json,
-#            source_rank.csv,pull_desc.py}, private.json, legacy/{ledger.json,WATCHLIST.json}. Missing parts are skipped.
+#            source_rank.csv,pull_desc.py}, private.json, legacy/{ledger.json,WATCHLIST.json},
+#            linkedin/ (official export: Positions.csv, Skills.csv), github-repos.json (gh api users/p10ns11y/repos).
+#            Missing parts are skipped; imports are idempotent and every fact enters as check.
 # Env overrides: PORT (4180), KANITHANJ_HOME (~/.local/share/kanithanj-live), KANITHANJ_JOBS, KANITHANJ_ONLY
 # (default elevenlabs,modal,legora,lovable), LEGACY_DB (~/.local/share/collab-finder/collab-finder.db), REIMPORT=1.
 # Stop: Ctrl-C (stops the core too). Nothing is ever submitted: you press Submit on the real site.
@@ -15,7 +17,7 @@ PACKS=$(cd "$1" && pwd); DATA=${2:-}
 H=${KANITHANJ_HOME:-$HOME/.local/share/kanithanj-live}; mkdir -p "$H"
 opt() { [ -n "$DATA" ] && [ -e "$DATA/$1" ] && echo "$DATA/$1" || true; }
 
-echo "== build core"; (cd "$ROOT" && cargo build -q --release -p kanithanj-cli)
+echo "== build core"; (cd "$ROOT" && cargo build -q --release -p kanithanj-cli -p kanithanj-app)
 echo "== build live UI + bridge"; (cd "$ROOT/surfaces/lab" && { [ -d node_modules ] || npm ci --silent; } && npm run -s build:live >/dev/null)
 
 APPDB="$H/app.db"; LEGACY=${LEGACY_DB:-$HOME/.local/share/collab-finder/collab-finder.db}
@@ -34,6 +36,9 @@ export PORT=${PORT:-4180} AGUI_PORT=${AGUI_PORT:-4181} KANITHANJ_HOME=$H KANITHA
   KANITHANJ_JOBS=${KANITHANJ_JOBS:-$(opt jobindex/jobs.jsonl)} KANITHANJ_POSTING_CHECK=$(opt posting-check/posting_check.py) \
   KANITHANJ_PULL=$(opt job-sources/live_roles_desc.json) KANITHANJ_PULL_SCRIPT=$(opt job-sources/pull_desc.py) \
   KANITHANJ_SOURCE_RANK=$(opt job-sources/source_rank.csv) KANITHANJ_PRIVATE=$(opt private.json) \
-  KANITHANJ_SELECT_CONFIG=$ROOT/contract/fixtures/selection
-echo "== open http://127.0.0.1:$PORT/"
+  KANITHANJ_SELECT_CONFIG=$ROOT/contract/fixtures/selection \
+  KANITHANJ_STATE_BIN=$ROOT/target/release/kanithanj-state KANITHANJ_STATE_DB=${KANITHANJ_STATE_DB:-$H/kanithanj.db}
+echo "== open http://127.0.0.1:$PORT/  (profile confirm: /confirm.html)"
+[ -n "$DATA" ] && [ -d "$DATA/linkedin" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-linkedin "$DATA/linkedin" || true
+[ -n "$DATA" ] && [ -f "$DATA/github-repos.json" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-github "$DATA/github-repos.json" || true
 exec node "$ROOT/surfaces/lab/live/bridge/server.js"

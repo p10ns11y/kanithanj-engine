@@ -4,7 +4,8 @@ One JSON definition per chart. Guards are referred to by name, so the files hold
 
 - `app.json`: the shell. Parallel regions `Session`, `Nav` (deep history under `main`), `Mode`, `Command`.
 - `profile-queue.json`: the confirm queue (shallow history under `reviewing`).
-- `claim.json`: one instance per claim: `missing → check → verified / rejected`, `verified → check | superseded`.
+- `claim.json`: one instance per claim: `missing → check → verified / rejected / superseded`, `verified → check | superseded`.
+- `first-run.json`: welcome → consent → sources (parallel: linkedin, github) → build → confirm → preferences → gold labels → done. Guards read from the database (`Store::first_run_guards`).
 
 The core (`crates/app`, Rust) runs these charts and persists every transition to SQLite.
 The lab loads the same JSON with XState `createMachine` (`surfaces/lab/src/charts.ts`).

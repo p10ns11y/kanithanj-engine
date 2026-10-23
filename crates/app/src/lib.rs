@@ -1,13 +1,16 @@
-//! kanithanj-app: statechart interpreter and local SQLite persistence (session 1).
+//! kanithanj-app: statechart interpreter and local SQLite persistence (sessions 1-2).
 //! The charts are JSON in contract/statecharts; this crate runs them and saves every transition.
 //! Nothing here submits anything.
 pub mod chart;
+pub mod csv;
+pub mod profile;
 pub mod store;
 
-pub const CHARTS: [(&str, &str); 3] = [
+pub const CHARTS: [(&str, &str); 4] = [
     ("app", include_str!("../../../contract/statecharts/app.json")),
     ("queue", include_str!("../../../contract/statecharts/profile-queue.json")),
     ("claim", include_str!("../../../contract/statecharts/claim.json")),
+    ("first_run", include_str!("../../../contract/statecharts/first-run.json")),
 ];
 
 /// Load a bundled chart by id.
