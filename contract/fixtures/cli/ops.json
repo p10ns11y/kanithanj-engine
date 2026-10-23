@@ -458,6 +458,144 @@
       }
     },
     {
+      "name": "pack_save",
+      "title": "Save a pack",
+      "description": "STATEFUL (append-only): saves a new pack version (CV hash, sourced answers, apply URL, liveness) and records the outcome 'ready, awaiting user submit'. Refuses a posting that is not open, an answer without a source, a blocked phone number, or a value that breaks a local term-pair rule (e.g. an earlier title named without the later one). Never submits.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "key",
+          "company",
+          "title",
+          "apply_url",
+          "cv_path",
+          "answers",
+          "liveness"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "apply_url": {
+            "type": "string",
+            "description": "https URL of the application form"
+          },
+          "cv_path": {
+            "type": "string",
+            "description": "local CV file; hashed, never copied into the store"
+          },
+          "answers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "value",
+                "source"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "liveness": {
+            "type": "object",
+            "required": [
+              "status",
+              "evidence",
+              "checked_at"
+            ],
+            "description": "posting check result",
+            "properties": {
+              "status": {
+                "enum": [
+                  "open",
+                  "closed",
+                  "unknown"
+                ]
+              },
+              "evidence": {
+                "type": "string"
+              },
+              "checked_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "pack_rules",
+      "title": "Set answer rules",
+      "description": "STATEFUL: replaces the local rules every pack answer is checked against (blocked phone numbers, terms that must appear together). Stored on this device only; returns counts, never the values.",
+      "effect": "stateful",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "required": [
+          "rules"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "type": "object",
+            "description": "{blocked_numbers: [digits], pairs: [{all: [terms], require: term, reason}]}; local only"
+          }
+        }
+      }
+    },
+    {
+      "name": "packs",
+      "title": "Packs",
+      "description": "Every pack (newest version) with its apply URL, posting status and outcome. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pack",
+      "title": "Open a pack",
+      "description": "One pack: paste-ready answers with sources, CV path and hash (cv_changed if the file moved on), apply URL, liveness and outcome. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "pack key, as listed by packs"
+          }
+        }
+      }
+    },
+    {
       "name": "search",
       "title": "Search the job index",
       "description": "Builds the live search index from local files and lists (pipeline, job index, packs, checks, past), then filters and ranks it. Read only.",

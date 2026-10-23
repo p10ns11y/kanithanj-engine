@@ -62,6 +62,8 @@ pub const MIGRATIONS: &[&str] = &[
     // results. Nothing is written while the mic is muted; audio and raw transcripts never leave the device.
     "CREATE TABLE voice_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, utterance TEXT NOT NULL, addressed INTEGER NOT NULL,
        start_focus TEXT NOT NULL, steps TEXT NOT NULL, source TEXT NOT NULL);",
+    // 7: packs and outcomes (session 8b): versioned packs and an append-only outcome history.
+    crate::packs::MIGRATION,
 ];
 
 pub struct Store {

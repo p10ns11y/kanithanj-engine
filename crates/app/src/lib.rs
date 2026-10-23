@@ -8,6 +8,7 @@ pub mod chart;
 pub mod csv;
 pub mod matching;
 pub mod mcp;
+pub mod packs;
 pub mod posting;
 pub mod postings;
 pub mod profile;

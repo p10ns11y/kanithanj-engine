@@ -9853,5 +9853,127 @@
         }
       }
     }
+  },
+  {
+    "op": "packs",
+    "result": {
+      "ok": []
+    }
+  },
+  {
+    "op": "pack_rules",
+    "result": {
+      "ok": {
+        "blocked_numbers": 1,
+        "pairs": 1
+      }
+    }
+  },
+  {
+    "op": "pack_save",
+    "result": {
+      "ok": {
+        "key": "bluefjord-example",
+        "version": 1,
+        "cv_sha256": "137522c89f9ffa4c43ce2d816d3134c9e02a0f113ac2016a334b8378669413ea",
+        "outcome": "ready, awaiting user submit"
+      }
+    }
+  },
+  {
+    "op": "pack_save",
+    "result": {
+      "error": "posting is closed, not open: no pack is made ready"
+    }
+  },
+  {
+    "op": "pack_save",
+    "result": {
+      "error": "answer Phone: contains a blocked phone number"
+    }
+  },
+  {
+    "op": "pack_save",
+    "result": {
+      "error": "answer Experience: Bluefjord ended as Senior Software Engineer; name both"
+    }
+  },
+  {
+    "op": "pack_save",
+    "result": {
+      "error": "answer Salary: needs a source (a claim, a document or your own words)"
+    }
+  },
+  {
+    "op": "pack_save",
+    "result": {
+      "error": "apply_url: must be https"
+    }
+  },
+  {
+    "op": "pack_save",
+    "result": {
+      "ok": {
+        "key": "bluefjord-example",
+        "version": 2,
+        "cv_sha256": "137522c89f9ffa4c43ce2d816d3134c9e02a0f113ac2016a334b8378669413ea",
+        "outcome": "ready, awaiting user submit"
+      }
+    }
+  },
+  {
+    "op": "packs",
+    "result": {
+      "ok": [
+        {
+          "key": "bluefjord-example",
+          "version": 2,
+          "company": "Example Co",
+          "title": "Synthetic Engineer",
+          "apply_url": "https://jobs.example.test/1/application",
+          "posting": "open",
+          "outcome": "ready, awaiting user submit"
+        }
+      ]
+    }
+  },
+  {
+    "op": "pack",
+    "result": {
+      "ok": {
+        "key": "bluefjord-example",
+        "version": 2,
+        "company": "Example Co",
+        "title": "Synthetic Engineer",
+        "apply_url": "https://jobs.example.test/1/application",
+        "cv_path": "$FIX/packs/cv-synthetic.txt",
+        "cv_sha256": "137522c89f9ffa4c43ce2d816d3134c9e02a0f113ac2016a334b8378669413ea",
+        "answers": [
+          {
+            "field": "Salary",
+            "value": "Open to discuss",
+            "source": "you, 2026-10-23"
+          },
+          {
+            "field": "Experience",
+            "value": "Bluefjord AB: Team Lead 2019-2020, then Senior Software Engineer 2020-2024",
+            "source": "claim role:bluefjord-ab:senior-software-engineer:2020-07:title"
+          }
+        ],
+        "liveness": {
+          "status": "open",
+          "evidence": "posting-api 200: job listed",
+          "checked_at": "<time>"
+        },
+        "cv_changed": false,
+        "outcome": "ready, awaiting user submit"
+      }
+    }
+  },
+  {
+    "op": "pack",
+    "result": {
+      "error": "no pack nope"
+    }
   }
 ]

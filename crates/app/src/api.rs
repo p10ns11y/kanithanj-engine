@@ -94,6 +94,25 @@ fn voice_audio_args() -> Value {
         "path": {"type": "string", "description": "local 16 kHz mono WAV; transcribed on this device by whisper.cpp"},
         "focused": {"type": "boolean", "default": false}}})
 }
+fn pack_key() -> Value {
+    json!({"type": "object", "required": ["key"], "additionalProperties": false,
+        "properties": {"key": {"type": "string", "description": "pack key, as listed by packs"}}})
+}
+fn pack_save_args() -> Value {
+    json!({"type": "object", "required": ["key", "company", "title", "apply_url", "cv_path", "answers", "liveness"],
+        "additionalProperties": false, "properties": {
+        "key": {"type": "string"}, "company": {"type": "string"}, "title": {"type": "string"},
+        "apply_url": {"type": "string", "description": "https URL of the application form"},
+        "cv_path": {"type": "string", "description": "local CV file; hashed, never copied into the store"},
+        "answers": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["field", "value", "source"],
+            "properties": {"field": {"type": "string"}, "value": {"type": "string"}, "source": {"type": "string"}}}},
+        "liveness": {"type": "object", "required": ["status", "evidence", "checked_at"], "description": "posting check result",
+            "properties": {"status": {"enum": ["open", "closed", "unknown"]}, "evidence": {"type": "string"}, "checked_at": {"type": "string"}}}}})
+}
+fn rules_args() -> Value {
+    json!({"type": "object", "required": ["rules"], "additionalProperties": false, "properties": {"rules": {"type": "object",
+        "description": "{blocked_numbers: [digits], pairs: [{all: [terms], require: term, reason}]}; local only"}}})
+}
 fn limit_args() -> Value {
     json!({"type": "object", "additionalProperties": false, "properties": {"limit": {"type": "integer", "minimum": 1, "default": 20}}})
 }
@@ -122,6 +141,10 @@ pub const OPS: &[Op] = &[
     Op { name: "voice", title: "Run an utterance", description: "DESTRUCTIVE (via readback only): runs a final transcript through the voiced-Vim grammar as CCM commands. Verify, reject, reopen and fix wait for a yes. Logged.", effect: Effect::Destructive, idempotent: false, input: voice_args },
     Op { name: "voice_audio", title: "Run a recording", description: "DESTRUCTIVE (via readback only): transcribes a local WAV on this device (whisper.cpp, never the cloud), then runs it like voice.", effect: Effect::Destructive, idempotent: false, input: voice_audio_args },
     Op { name: "voice_log", title: "Voice log", description: "Recent utterances with their clauses, commands, ops and results. Read only.", effect: Effect::Read, idempotent: true, input: limit_args },
+    Op { name: "pack_save", title: "Save a pack", description: "STATEFUL (append-only): saves a new pack version (CV hash, sourced answers, apply URL, liveness) and records the outcome 'ready, awaiting user submit'. Refuses a posting that is not open, an answer without a source, a blocked phone number, or a value that breaks a local term-pair rule (e.g. an earlier title named without the later one). Never submits.", effect: Effect::Stateful, idempotent: false, input: pack_save_args },
+    Op { name: "pack_rules", title: "Set answer rules", description: "STATEFUL: replaces the local rules every pack answer is checked against (blocked phone numbers, terms that must appear together). Stored on this device only; returns counts, never the values.", effect: Effect::Stateful, idempotent: true, input: rules_args },
+    Op { name: "packs", title: "Packs", description: "Every pack (newest version) with its apply URL, posting status and outcome. Read only.", effect: Effect::Read, idempotent: true, input: none },
+    Op { name: "pack", title: "Open a pack", description: "One pack: paste-ready answers with sources, CV path and hash (cv_changed if the file moved on), apply URL, liveness and outcome. Read only.", effect: Effect::Read, idempotent: true, input: pack_key },
     Op { name: "search", title: "Search the job index", description: "Builds the live search index from local files and lists (pipeline, job index, packs, checks, past), then filters and ranks it. Read only.", effect: Effect::Read, idempotent: true, input: search_args },
 ];
 
@@ -239,6 +262,10 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         }
         "voice_log" => st.voice_log(a["limit"].as_i64().unwrap_or(20)),
         "redo" => redo(st),
+        "pack_save" => st.pack_save(a),
+        "packs" => st.packs(),
+        "pack_rules" => st.set_pack_rules(&a["rules"]),
+        "pack" => st.pack(s(a, "key")?),
         "search" => {
             let i: crate::search::Inputs =
                 serde_json::from_value(a["inputs"].clone()).map_err(|e| format!("inputs: {e}"))?;
@@ -379,6 +406,8 @@ pub fn call_events(st: &mut Store, name: &str, args: &Value, run_id: &str) -> (R
                     }
                     "mic" => ("/mic".to_string(), v.clone()),
                     "undo" | "redo" => (format!("/{name}"), v.clone()),
+                    "pack_rules" => ("/pack_rules".to_string(), v.clone()),
+                    "pack_save" => (format!("/packs/{}", ptr(&v["key"])), v.clone()),
                     "claim_fix" => {
                         (format!("/claims/{}", ptr(&v["id"])), json!({"status": "superseded", "by": v["new_id"]}))
                     }
