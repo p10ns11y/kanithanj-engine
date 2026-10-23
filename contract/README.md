@@ -53,3 +53,36 @@ Undo / redo: every change to claims and Today goes to `action_log` with its inve
 clears redo. Rejected and superseded claims are final, so undo refuses at them with the reason. Moves are not
 undo steps (as in Vim). Counts work only on moves; `y`/`n` mean verify/reject; `o` on a posting returns its URL
 for the client to open. Nothing submits an application. ACP prompts that don't start with `/` run as `command`.
+
+## Voiced Vim (session 7)
+
+Speech becomes the same command strings the CCM grammar runs; nothing new is reachable by voice.
+
+- **Local speech-to-text only.** `voice_audio {path}` transcribes a local 16 kHz mono WAV on this device with
+  whisper.cpp (`KANITHANJ_WHISPER_BIN`, `KANITHANJ_WHISPER_MODEL`, English first, biased to the command
+  vocabulary). No network, no cloud; the lab glue writes the clip to a private temp dir and deletes it at once.
+  `voice {text}` takes a transcript from any other local engine.
+- **Mic:** `mic {state: muted|ptt|listening}`, or `:listen`, `:ptt`, `:mute`. Muted means closed: `voice`,
+  `voice_audio` and `voice_start` refuse, nothing is transcribed or logged, and the glue holds no audio stream.
+  Starts muted, and is forced muted again after an unclean shutdown. Voice can only mute ("stop listening");
+  unmuting is key only.
+- **Addressing:** an utterance acts only when the window is focused (`focused: true`) or it starts with the wake
+  word "kanithanj". Others are logged as not addressed and do nothing.
+- **Grammar:** clauses split on commas, "then", "and"; "no wait", "actually", "wait", "scratch that" drop the clause
+  before; a pause heard as a comma inside "down, three" or "search, rust" is joined. next/previous/down N/up N,
+  top, bottom, open, open third, back, why, today, queue / check list, profile, search …, help, undo, redo, again,
+  refresh, cancel, verify / true, reject / not true / skip, reopen, yes, no, stop listening. Fix by voice and
+  submitting are refused with the reason.
+- **References** ("that", "it") are fixed by `voice_start` to the focus when speech began, or to the focus after a
+  move spoken earlier in the same utterance. Keys pressed while speaking apply at once; the utterance is then
+  checked against the state after them: a target whose status changed is rejected with the reason, and a verb
+  already done by a key press during the speech counts once.
+- **Readback (tier 2):** `n` / `:reject` and `:fix` by keys, and verify / reject / reopen by voice, set
+  `view.readback` instead of running. `y` / `<Enter>` / "yes" confirm; `n` / `<Esc>` / "no" cancel; any other key
+  cancels and is then run. A pending readback survives a restart and is never applied by it. Direct op calls
+  (`claim_reject` over MCP/CLI) stay immediate.
+- **Log:** `voice_log` lists each utterance with addressed, start focus, and per clause the command, op calls and
+  results (or the rejection reason). The screen message is the action strip: ✓ done, ? asked, ✗ rejected.
+- **Fixtures:** `fixtures/voice/manifest.json` + `gen.sh` make the audio with text-to-speech (piper, espeak-ng);
+  no real voice is recorded and no audio is committed. `tests/voice.rs` runs them through whisper.cpp when
+  `KANITHANJ_VOICE_FIXTURES` and the whisper env vars are set.

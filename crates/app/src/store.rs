@@ -58,6 +58,10 @@ pub const MIGRATIONS: &[&str] = &[
     // 5: command layer (session 6): the view a thin client renders (screen, cursor, mode, pending keys), persisted
     // so every interface and every restart sees the same one. Undo/redo reuse action_log (instance 'core').
     "CREATE TABLE view_state (id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);",
+    // 6: voice (session 7): every heard utterance with its clauses, the commands they became, the op calls and
+    // results. Nothing is written while the mic is muted; audio and raw transcripts never leave the device.
+    "CREATE TABLE voice_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, utterance TEXT NOT NULL, addressed INTEGER NOT NULL,
+       start_focus TEXT NOT NULL, steps TEXT NOT NULL, source TEXT NOT NULL);",
 ];
 
 pub struct Store {
@@ -112,6 +116,15 @@ impl Store {
             [],
         )
         .map_err(e)?;
+        if !was_clean {
+            // Start muted after a crash (voice, session 7): the mic stays closed until opened by key.
+            conn.execute(
+                "UPDATE view_state SET value=json_set(value,'$.mic','muted','$.note','muted after an unclean shutdown; :listen to open the mic')
+                 WHERE id='voice' AND json_extract(value,'$.mic')!='muted'",
+                [],
+            )
+            .map_err(e)?;
+        }
         let charts = charts.into_iter().map(|c| (c.id.clone(), c)).collect();
         Ok(Store { conn, charts, device: device.to_string(), was_clean })
     }

@@ -80,6 +80,24 @@ fn nav_args() -> Value {
         "mode": {"enum": ["normal", "search", "cmdline"]}, "text": {"type": "string"}, "query": {"type": "string"}, "help": {"type": "boolean"}}})
 }
 
+fn mic_args() -> Value {
+    json!({"type": "object", "required": ["state"], "additionalProperties": false,
+        "properties": {"state": {"enum": ["muted", "ptt", "listening"]}}})
+}
+fn voice_args() -> Value {
+    json!({"type": "object", "required": ["text"], "additionalProperties": false, "properties": {
+        "text": {"type": "string", "description": "final transcript from local speech-to-text"},
+        "focused": {"type": "boolean", "description": "the app window has focus; otherwise the wake word is needed", "default": false}}})
+}
+fn voice_audio_args() -> Value {
+    json!({"type": "object", "required": ["path"], "additionalProperties": false, "properties": {
+        "path": {"type": "string", "description": "local 16 kHz mono WAV; transcribed on this device by whisper.cpp"},
+        "focused": {"type": "boolean", "default": false}}})
+}
+fn limit_args() -> Value {
+    json!({"type": "object", "additionalProperties": false, "properties": {"limit": {"type": "integer", "minimum": 1, "default": 20}}})
+}
+
 pub const OPS: &[Op] = &[
     Op { name: "profile", title: "Profile graph", description: "Every entity and claim with its status (check, verified, rejected, superseded), tier and evidence. Read only.", effect: Effect::Read, idempotent: true, input: none },
     Op { name: "export", title: "Verified profile", description: "Only verified claims, grouped into roles, skills and projects. Read only.", effect: Effect::Read, idempotent: true, input: none },
@@ -99,6 +117,11 @@ pub const OPS: &[Op] = &[
     Op { name: "command", title: "Run a command string", description: "DESTRUCTIVE (can dispatch claim_reject / claim_fix): runs a :command or a key sequence through the CCM grammar. Returns the screen.", effect: Effect::Destructive, idempotent: false, input: command_args },
     Op { name: "undo", title: "Undo", description: "STATEFUL: undoes the newest logged change (action_log). Final states (rejected, superseded) refuse with the reason.", effect: Effect::Stateful, idempotent: false, input: none },
     Op { name: "redo", title: "Redo", description: "STATEFUL: redoes the most recently undone change. Any new change clears redo.", effect: Effect::Stateful, idempotent: false, input: none },
+    Op { name: "mic", title: "Mic state", description: "STATEFUL: muted (mic fully closed: nothing heard or logged), ptt or listening. Starts muted after a crash.", effect: Effect::Stateful, idempotent: true, input: mic_args },
+    Op { name: "voice_start", title: "Speech started", description: "STATEFUL: fixes references (the focus) at the moment speech starts; keys pressed meanwhile still apply at once.", effect: Effect::Stateful, idempotent: false, input: none },
+    Op { name: "voice", title: "Run an utterance", description: "DESTRUCTIVE (via readback only): runs a final transcript through the voiced-Vim grammar as CCM commands. Verify, reject, reopen and fix wait for a yes. Logged.", effect: Effect::Destructive, idempotent: false, input: voice_args },
+    Op { name: "voice_audio", title: "Run a recording", description: "DESTRUCTIVE (via readback only): transcribes a local WAV on this device (whisper.cpp, never the cloud), then runs it like voice.", effect: Effect::Destructive, idempotent: false, input: voice_audio_args },
+    Op { name: "voice_log", title: "Voice log", description: "Recent utterances with their clauses, commands, ops and results. Read only.", effect: Effect::Read, idempotent: true, input: limit_args },
     Op { name: "search", title: "Search the job index", description: "Builds the live search index from local files and lists (pipeline, job index, packs, checks, past), then filters and ranks it. Read only.", effect: Effect::Read, idempotent: true, input: search_args },
 ];
 
@@ -204,6 +227,17 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         "keys" => st.keys(s(a, "keys")?),
         "command" => st.command(s(a, "text")?),
         "undo" => undo(st),
+        "mic" => st.set_mic(s(a, "state")?, "keys"),
+        "voice_start" => st.voice_start(),
+        "voice" => st.voice(s(a, "text")?, a["focused"].as_bool().unwrap_or(false), "text"),
+        "voice_audio" => {
+            if st.voice_state()?["mic"] == "muted" {
+                return Err("the mic is closed (muted): nothing heard, nothing logged".into());
+            }
+            let text = crate::stt::transcribe(std::path::Path::new(s(a, "path")?), "en")?;
+            st.voice(&text, a["focused"].as_bool().unwrap_or(false), "audio")
+        }
+        "voice_log" => st.voice_log(a["limit"].as_i64().unwrap_or(20)),
         "redo" => redo(st),
         "search" => {
             let i: crate::search::Inputs =
@@ -340,7 +374,10 @@ pub fn call_events(st: &mut Store, name: &str, args: &Value, run_id: &str) -> (R
                 let ptr = |id: &Value| id.as_str().unwrap_or("").replace('~', "~0").replace('/', "~1");
                 let (path, value) = match name {
                     "today" => ("/today".to_string(), v.clone()),
-                    "nav" | "keys" | "command" => ("/view".to_string(), json!(st.view_state().ok())),
+                    "nav" | "keys" | "command" | "voice" | "voice_audio" | "voice_start" => {
+                        ("/view".to_string(), json!(st.view_state().ok()))
+                    }
+                    "mic" => ("/mic".to_string(), v.clone()),
                     "undo" | "redo" => (format!("/{name}"), v.clone()),
                     "claim_fix" => {
                         (format!("/claims/{}", ptr(&v["id"])), json!({"status": "superseded", "by": v["new_id"]}))

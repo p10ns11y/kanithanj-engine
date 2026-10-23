@@ -4,7 +4,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve, extname, sep } from 'node:path';
 import { parsePack, pickPackFile, dedupePacks, canonUrl, type Pack } from '../src/live/packs';
 import type { Posting } from '../src/live/search';
@@ -198,14 +199,28 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
   // Today, Queue, Profile (session 6): the core owns the view. The client sends key tokens or command strings and
   // draws the screen it gets back; we only forward to `kanithanj-state call` and unwrap the kanithanj.cli/v1 envelope.
-  if (p === '/api/view' || p === '/api/keys' || p === '/api/command' || p === '/api/today') {
+  if (p === '/api/view' || p === '/api/keys' || p === '/api/command' || p === '/api/today' || p === '/api/voice_start' || p === '/api/voice') {
     if (!C.stateBin || !C.stateDb) return json(res, 503, { error: 'profile store not configured (KANITHANJ_STATE_BIN, KANITHANJ_STATE_DB)' });
     const call = (op: string, args: unknown) => {
       try { return JSON.parse(execFileSync(C.stateBin, [C.stateDb, 'call', op, JSON.stringify(args)], { encoding: 'utf8' })); }
       catch (e: any) { try { return JSON.parse(e.stdout); } catch { return { ok: false, error: String(e) }; } }
     };
+    if (p === '/api/voice') {
+      // Push-to-talk audio from this browser: written to a private temp dir, converted to 16 kHz WAV and
+      // transcribed on this machine by the core (whisper.cpp). Never forwarded anywhere; deleted at once.
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const dir = mkdtempSync(join(tmpdir(), 'kanithanj-voice-'));
+      try {
+        writeFileSync(join(dir, 'in.webm'), Buffer.concat(chunks));
+        execFileSync('ffmpeg', ['-loglevel', 'error', '-i', join(dir, 'in.webm'), '-ar', '16000', '-ac', '1', join(dir, 'in.wav')]);
+        const out = call('voice_audio', { path: join(dir, 'in.wav'), focused: url.searchParams.get('focused') === '1' });
+        return out.ok ? json(res, 200, out.data) : json(res, 400, { error: out.error });
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    }
     const b = req.method === 'POST' ? await body(req) : {};
     const out = p === '/api/view' ? call('view', {})
+      : p === '/api/voice_start' ? call('voice_start', {})
       : p === '/api/keys' ? call('keys', { keys: String(b.keys ?? '') })
       : p === '/api/command' ? call('command', { text: String(b.text ?? '') })
       : req.method === 'POST' ? call('today', {}) : call('today_last', {});

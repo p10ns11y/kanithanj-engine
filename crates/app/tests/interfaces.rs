@@ -292,6 +292,11 @@ fn tools_are_labelled_and_none_submits() {
             "command",
             "undo",
             "redo",
+            "mic",
+            "voice_start",
+            "voice",
+            "voice_audio",
+            "voice_log",
             "search"
         ]
     );
@@ -323,7 +328,7 @@ fn tools_are_labelled_and_none_submits() {
         .filter(|t| t["annotations"]["destructiveHint"] == true)
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(destructive, ["claim_reject", "claim_fix", "keys", "command"]);
+    assert_eq!(destructive, ["claim_reject", "claim_fix", "keys", "command", "voice", "voice_audio"]);
     // Unknown tools (including any submit) are refused by every interface.
     let r = p.request("tools/call", json!({"name": "submit_application", "arguments": {}})).1;
     assert_eq!(r["error"]["code"], -32602);

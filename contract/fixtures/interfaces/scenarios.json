@@ -231,6 +231,12 @@
       }
     },
     {
+      "op": "keys",
+      "args": {
+        "keys": "y"
+      }
+    },
+    {
       "op": "undo"
     },
     {
@@ -249,6 +255,100 @@
       "op": "nav",
       "args": {
         "url": true
+      }
+    },
+    {
+      "op": "view"
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "next",
+        "focused": true
+      }
+    },
+    {
+      "op": "voice_start"
+    },
+    {
+      "op": "mic",
+      "args": {
+        "state": "listening"
+      }
+    },
+    {
+      "op": "keys",
+      "args": {
+        "keys": "gq"
+      }
+    },
+    {
+      "op": "voice_start"
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "next, reject that, no wait, verify it",
+        "focused": true
+      }
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "yes",
+        "focused": true
+      }
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "down two",
+        "focused": false
+      }
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "kanithanj, down two, reject it",
+        "focused": false
+      }
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "no"
+      }
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "stop listening, next",
+        "focused": true
+      }
+    },
+    {
+      "op": "voice",
+      "args": {
+        "text": "next",
+        "focused": true
+      }
+    },
+    {
+      "op": "voice_audio",
+      "args": {
+        "path": "/nonexistent/a.wav"
+      }
+    },
+    {
+      "op": "voice_log",
+      "args": {
+        "limit": 2
+      }
+    },
+    {
+      "op": "mic",
+      "args": {
+        "state": "loud"
       }
     },
     {
