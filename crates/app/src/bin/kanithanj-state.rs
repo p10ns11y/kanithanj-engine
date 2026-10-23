@@ -10,6 +10,8 @@
 //!                                                or a pull file {"roles":[{co,ats,title,loc,url,desc}]})
 //!   kanithanj-state <db> import-checks <posting_check.json> | close-missing <source> <urls-file> | postings
 //!   kanithanj-state <db> today [YYYY-MM-DD] [filters-json] [n] | today-last   (Today list, persisted as shown)
+//!   kanithanj-state <db> call <operation> [args-json] | ops   (the shared operation table, kanithanj.cli/v1 envelope)
+//!   kanithanj-state <db> agui <operation> [args-json] [run-id] (AG-UI events, one per line)
 //!   kanithanj-state - parse <jsonl>             (no db: parse {title,description} lines, one JSON line out each)
 //! Never submits anything; it only moves chart state.
 use kanithanj_app::{bundled, store::Store, CHARTS};
@@ -199,8 +201,33 @@ fn run(args: &[String]) -> Result<String, String> {
             envelope("match", st.match_one(id)?)
         }
         Some("filters") => envelope("filters", json!(kanithanj_app::today::Filters::default())),
+        // The shared operation table (same dispatch as kanithanj-mcp and kanithanj-acp).
+        Some("call") => {
+            let op = arg(args, 2)?;
+            let a: serde_json::Value = match args.get(3) {
+                Some(j) => serde_json::from_str(j).map_err(|e| format!("arguments: {e}"))?,
+                None => json!({}),
+            };
+            envelope(op, kanithanj_app::api::call(&mut st, op, &a)?)
+        }
+        Some("ops") => envelope("ops", kanithanj_app::api::describe()),
+        // AG-UI events for one operation, one JSON event per line (exit 1 if the run errored).
+        Some("agui") => {
+            let a: serde_json::Value = match args.get(3) {
+                Some(j) => serde_json::from_str(j).map_err(|e| format!("arguments: {e}"))?,
+                None => json!({}),
+            };
+            let (r, ev) = kanithanj_app::api::call_events(&mut st, arg(args, 2)?, &a, args.get(4).map_or("run", String::as_str));
+            let out: String = ev.iter().map(|e| format!("{e}\n")).collect();
+            if r.is_err() {
+                print!("{out}");
+                st.close()?;
+                std::process::exit(1);
+            }
+            out
+        }
         Some("postings") => serde_json::to_string_pretty(&st.postings()?).map_err(|e| e.to_string())? + "\n",
-        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run|ingest-postings|import-checks|close-missing|postings|today|today-last|match|filters>".into()),
+        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run|ingest-postings|import-checks|close-missing|postings|today|today-last|match|filters|call|ops|agui>".into()),
     };
     st.close()?;
     Ok(out)
@@ -208,7 +235,7 @@ fn run(args: &[String]) -> Result<String, String> {
 
 /// Versioned output schema for the machine-facing commands: contract/schemas/cli-*.schema.json.
 pub const CLI_SCHEMA: &str = "kanithanj.cli/v1";
-const JSON_COMMANDS: [&str; 4] = ["today", "today-last", "match", "filters"];
+const JSON_COMMANDS: [&str; 6] = ["today", "today-last", "match", "filters", "call", "ops"];
 
 fn envelope(command: &str, data: serde_json::Value) -> String {
     json!({"schema": CLI_SCHEMA, "command": command, "ok": true, "data": data}).to_string() + "\n"
@@ -220,6 +247,7 @@ fn main() {
         Ok(o) => print!("{o}"),
         Err(e) => {
             if let Some(c) = args.get(1).filter(|c| JSON_COMMANDS.contains(&c.as_str())) {
+                let c = if c == "call" { args.get(2).unwrap_or(c) } else { c };
                 println!("{}", json!({"schema": CLI_SCHEMA, "command": c, "ok": false, "error": e}));
             }
             eprintln!("{e}");

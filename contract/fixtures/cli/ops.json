@@ -1,0 +1,231 @@
+{
+  "schema": "kanithanj.cli/v1",
+  "command": "ops",
+  "ok": true,
+  "data": [
+    {
+      "name": "profile",
+      "title": "Profile graph",
+      "description": "Every entity and claim with its status (check, verified, rejected, superseded), tier and evidence. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export",
+      "title": "Verified profile",
+      "description": "Only verified claims, grouped into roles, skills and projects. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "claim_verify",
+      "title": "Verify a claim",
+      "description": "STATEFUL: marks a claim verified (needs evidence). Undo with claim_reopen.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "claim id, as listed by profile"
+          }
+        }
+      }
+    },
+    {
+      "name": "claim_reopen",
+      "title": "Reopen a claim",
+      "description": "STATEFUL: moves a verified claim back to check.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "claim id, as listed by profile"
+          }
+        }
+      }
+    },
+    {
+      "name": "claim_reject",
+      "title": "Reject a claim",
+      "description": "DESTRUCTIVE: rejects a claim. Rejected is final and cannot be undone; the claim is kept, never deleted.",
+      "effect": "destructive",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "claim id, as listed by profile"
+          }
+        }
+      }
+    },
+    {
+      "name": "claim_fix",
+      "title": "Fix a claim",
+      "description": "DESTRUCTIVE: adds your corrected value as a new verified claim and supersedes the old one (final; kept, never deleted).",
+      "effect": "destructive",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "id",
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "the corrected value"
+          }
+        }
+      }
+    },
+    {
+      "name": "postings",
+      "title": "Postings",
+      "description": "Stored postings with parse results, URLs and link checks. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "match",
+      "title": "Explain a match",
+      "description": "Every requirement of one posting, the verified claim that covers it, and what is missing. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "required": [
+          "posting_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "posting_id": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "today",
+      "title": "Build Today",
+      "description": "STATEFUL: filters, scores and ranks open postings, and saves the list exactly as shown (append-only). Never applies.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "as-of day (default: today, UTC)"
+          },
+          "filters": {
+            "type": "object",
+            "description": "Today filters; see the filters operation for defaults"
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 20
+          }
+        }
+      }
+    },
+    {
+      "name": "today_last",
+      "title": "Last Today list",
+      "description": "The last Today list exactly as it was shown, or null. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "filters",
+      "title": "Default filters",
+      "description": "The default Today filters. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "search",
+      "title": "Search the job index",
+      "description": "Builds the live search index from local files and lists (pipeline, job index, packs, checks, past), then filters and ranks it. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "required": [
+          "inputs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "inputs": {
+            "type": "object",
+            "description": "{pipeline_postings?, pipeline_traces?, jobs? (local paths), packs[], checks[], past[]}"
+          },
+          "filters": {
+            "type": "object",
+            "description": "{q, region[], workplace[], role[], seniority[], maxAge, keepUndated, minFit, showPast}"
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 120
+          }
+        }
+      }
+    }
+  ]
+}

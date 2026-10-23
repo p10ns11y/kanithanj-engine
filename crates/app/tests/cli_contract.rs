@@ -117,3 +117,24 @@ fn errors_are_json_envelopes_too() {
     assert!(!ok);
     golden("match-error", &v);
 }
+
+#[test]
+fn ops_table_and_schema_agree() {
+    let (_d, db) = setup();
+    let (ok, v) = json(&db, &["ops"]);
+    assert!(ok);
+    envelope(&v, "ops", true);
+    golden("ops", &v);
+    let schema: Value =
+        serde_json::from_str(&std::fs::read_to_string(root().join("contract/schemas/cli.schema.json")).unwrap())
+            .unwrap();
+    let allowed = schema["properties"]["command"]["enum"].as_array().unwrap();
+    for o in kanithanj_app::api::OPS {
+        assert!(allowed.contains(&Value::from(o.name)), "{} missing from cli.schema.json", o.name);
+    }
+    let (ok, v) = json(&db, &["call", "filters"]);
+    assert!(ok);
+    let (_, f) = json(&db, &["filters"]);
+    assert_eq!(v["data"], f["data"], "call filters == filters");
+    golden("call-claim-error", &json(&db, &["call", "claim_verify", r#"{"id":"nope"}"#]).1);
+}
