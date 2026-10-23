@@ -107,6 +107,8 @@ describe('canonUrl and dedupe', () => {
     expect(canonUrl(' http://Jobs.Example.TEST/a/b/?utm=1#x ')).toBe('https://jobs.example.test/a/b');
     expect(canonUrl('https://x.test/jobs/search?q=1&gh_jid=42')).toBe('https://x.test/jobs/search?gh_jid=42');
     expect(canonUrl('https://x.test/j?jid=7&ashby_jid=9')).toBe('https://x.test/j?ashby_jid=9&jid=7');
+    expect(canonUrl('https://x.test/job?career_job_req_id=123&utm_source=li&gclid=g')).toBe('https://x.test/job?career_job_req_id=123');
+    expect(canonUrl('https://x.test/apply?ref=feed&reqId=5&jobId=55')).toBe('https://x.test/apply?jobId=55&reqId=5');
     expect(canonUrl('not a url')).toBe('not a url');
   });
   const mk = (dir: string, firm: string, url: string | null) => ({ id: dir, dir, file: 'PACK.md', title: firm, firm, role: 'r', url, cv: { name: null, found: false }, note: '', fields: [] });

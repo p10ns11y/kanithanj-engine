@@ -19,10 +19,21 @@ pub const CLOSED_PHRASES: &[&str] = &[
     "ansökningstiden har gått ut",
 ];
 
-/// Lowercase host, no scheme/query/fragment/trailing slash; greenhouse board hosts unified; `/application` dropped.
+/// Query keys that name a job (same list as canonUrl in surfaces/lab and scripts/appdb.py). They are kept, in this
+/// order, so `/jobs/search?gh_jid=1` and `?gh_jid=2` stay two postings.
+pub const JOB_KEYS: [&str; 9] =
+    ["gh_jid", "ashby_jid", "jid", "jobId", "job_id", "jobid", "career_job_req_id", "requisitionId", "reqId"];
+
+/// Lowercase host, no scheme/fragment/trailing slash, query reduced to JOB_KEYS; greenhouse board hosts unified;
+/// `/application` dropped.
 pub fn canon_url(u: &str) -> String {
     let s = u.trim();
-    let s = s.split(['#', '?']).next().unwrap_or("");
+    let s = s.split('#').next().unwrap_or("");
+    let (s, query) = s.split_once('?').unwrap_or((s, ""));
+    let pairs: Vec<(&str, &str)> = query.split('&').filter_map(|kv| kv.split_once('=')).collect();
+    let keep: Vec<String> =
+        JOB_KEYS.iter().filter_map(|k| pairs.iter().find(|(pk, _)| pk == k).map(|(_, v)| format!("{k}={v}"))).collect();
+    let q = if keep.is_empty() { String::new() } else { format!("?{}", keep.join("&")) };
     let s = s.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
     let (host, path) = s.split_once('/').unwrap_or((s, ""));
     let mut host = host.to_lowercase();
@@ -33,9 +44,9 @@ pub fn canon_url(u: &str) -> String {
     let path = path.trim_end_matches('/');
     let path = path.strip_suffix("/application").or_else(|| path.strip_suffix("/apply")).unwrap_or(path);
     if path.is_empty() {
-        host
+        format!("{host}{q}")
     } else {
-        format!("{host}/{path}")
+        format!("{host}/{path}{q}")
     }
 }
 
@@ -43,6 +54,8 @@ pub fn canon_url(u: &str) -> String {
 pub fn ats_id(u: &str) -> Option<String> {
     let c = canon_url(u);
     let path = c.split_once('/').map_or("", |x| x.1);
+    let path = path.replace(['?', '&', '='], "/");
+    let path = path.as_str();
     let uuid = path.split(['/', '-']).collect::<Vec<_>>().windows(5).find_map(|w| {
         let lens: Vec<usize> = w.iter().map(|x| x.len()).collect();
         (lens == [8, 4, 4, 4, 12] && w.iter().all(|x| x.chars().all(|c| c.is_ascii_hexdigit())))

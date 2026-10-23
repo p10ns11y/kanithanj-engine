@@ -210,6 +210,30 @@ fn same_numeric_id_on_another_host_is_a_different_role() {
 }
 
 #[test]
+fn job_id_query_keys_keep_search_page_postings_apart() {
+    assert_eq!(canon_url("https://x.test/jobs/search?q=1&gh_jid=42#a"), "x.test/jobs/search?gh_jid=42");
+    assert_eq!(canon_url("https://x.test/jobs/search?jid=7&ashby_jid=9"), "x.test/jobs/search?ashby_jid=9&jid=7");
+    assert_eq!(ats_id("https://x.test/jobs/search?gh_jid=7000042").unwrap(), "n7000042");
+    let d = tempfile::tempdir().unwrap();
+    let mut st = open(&d.path().join("k.db"));
+    let mk = |url, title| Incoming {
+        url,
+        source: "ats:greenhouse",
+        company: "Synthwave Labs",
+        title,
+        location: "Remote",
+        description: "",
+    };
+    let (ia, _) = st.ingest_posting(&mk("https://x.test/jobs/search?gh_jid=7000041", "Backend Engineer")).unwrap();
+    let (ib, merged) = st.ingest_posting(&mk("https://x.test/jobs/search?gh_jid=7000042", "Designer")).unwrap();
+    assert!(!merged, "different gh_jid on the same search page is a different role");
+    assert_ne!(ia, ib);
+    let (ic, merged) = st.ingest_posting(&mk("https://x.test/jobs/search?gh_jid=7000042&utm=x", "Designer")).unwrap();
+    assert!(merged);
+    assert_eq!(ib, ic);
+}
+
+#[test]
 fn urls_and_checks_cannot_be_deleted_and_closed_cannot_reopen() {
     let d = tempfile::tempdir().unwrap();
     let db = d.path().join("k.db");
@@ -231,4 +255,15 @@ fn urls_and_checks_cannot_be_deleted_and_closed_cannot_reopen() {
     assert!(c.execute("DELETE FROM link_check", []).is_err());
     assert!(c.execute("DELETE FROM posting", []).is_err());
     assert!(c.execute("UPDATE posting SET status='open'", []).is_err());
+}
+
+#[test]
+fn other_ats_query_ids_are_kept_and_tracking_is_dropped() {
+    assert_eq!(
+        canon_url("https://careers.x.test/job?career_job_req_id=123&utm_source=li&utm_medium=x&gclid=g&fbclid=f"),
+        "careers.x.test/job?career_job_req_id=123"
+    );
+    assert_eq!(canon_url("https://x.test/apply?jobId=55&ref=feed"), "x.test/apply?jobId=55");
+    assert_ne!(canon_url("https://x.test/jobs?requisitionId=1"), canon_url("https://x.test/jobs?requisitionId=2"));
+    assert_eq!(canon_url("https://x.test/jobs/9?utm_campaign=c&lever-source=s"), "x.test/jobs/9");
 }

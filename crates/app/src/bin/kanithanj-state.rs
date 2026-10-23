@@ -160,8 +160,13 @@ fn run(args: &[String]) -> Result<String, String> {
         Some("import-checks") => {
             let mut n = BTreeMap::<String, usize>::new();
             for r in rows(arg(args, 2)?)? {
-                if let Some(status) = st.record_check(s(&r, "url"), s(&r, "status"), s(&r, "evidence"))? {
-                    *n.entry(status).or_default() += 1;
+                // Count what each check found, and how many postings end up closed; unmatched URLs are reported.
+                match st.record_check(s(&r, "url"), s(&r, "status"), s(&r, "evidence"))? {
+                    Some(posting) => {
+                        *n.entry(format!("check:{}", s(&r, "status"))).or_default() += 1;
+                        *n.entry(format!("posting:{posting}")).or_default() += 1;
+                    }
+                    None => *n.entry("no matching posting".into()).or_default() += 1,
                 }
             }
             format!("{n:?}\n")

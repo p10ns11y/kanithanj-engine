@@ -11,7 +11,7 @@
 import argparse, json, os, sqlite3, sys
 from urllib.parse import urlsplit, parse_qs
 
-JOB_KEYS = ("gh_jid", "ashby_jid", "jid")
+JOB_KEYS = ("gh_jid", "ashby_jid", "jid", "jobId", "job_id", "jobid", "career_job_req_id", "requisitionId", "reqId")
 RANK = {"applied": 1, "rejected": 2}
 
 

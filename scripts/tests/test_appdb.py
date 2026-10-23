@@ -64,6 +64,8 @@ class AppDb(unittest.TestCase):
     def test_canon_matches_lab_rule(self):
         self.assertEqual(appdb.canon(" http://Jobs.Example.TEST/a/b/?utm=1#x"), "https://jobs.example.test/a/b")
         self.assertEqual(appdb.canon("https://x.test/jobs/search?q=1&gh_jid=42"), "https://x.test/jobs/search?gh_jid=42")
+        self.assertEqual(appdb.canon("https://x.test/job?career_job_req_id=123&utm_source=li&gclid=g"), "https://x.test/job?career_job_req_id=123")
+        self.assertEqual(appdb.canon("https://x.test/apply?ref=feed&reqId=5&jobId=55"), "https://x.test/apply?jobId=55&reqId=5")
         self.assertIsNone(appdb.canon(None)); self.assertIsNone(appdb.canon("nope"))
         self.assertEqual(appdb.key(None, "A b", "C-d"), "ft:ab|cd")
 
