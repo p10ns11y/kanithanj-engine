@@ -349,7 +349,7 @@ impl Store {
             .collect::<Result<_, _>>()
             .map_err(e)?;
         drop(st);
-        let day = |s: &str| chrono::NaiveDate::parse_from_str(&s[..s.len().min(10)], "%Y-%m-%d").ok();
+        let day = |s: &str| s.get(..10).or(Some(s)).and_then(|x| chrono::NaiveDate::parse_from_str(x, "%Y-%m-%d").ok());
         let t = day(today).ok_or("today must be YYYY-MM-DD")?;
         let mut rows = vec![];
         let mut seen = 0;

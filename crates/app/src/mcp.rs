@@ -87,11 +87,19 @@ fn local_origin(o: &str) -> bool {
     ["http://127.0.0.1", "http://localhost", "http://[::1]"].iter().any(|p| o == *p || o.starts_with(&format!("{p}:")))
 }
 
+/// Host must name the loopback address we bound, so a rebinding DNS name (evil.test -> 127.0.0.1) is refused
+/// even when the client sends no Origin.
+fn local_host(h: &str, port: u16) -> bool {
+    ["127.0.0.1", "localhost", "[::1]"].iter().any(|n| h.eq_ignore_ascii_case(&format!("{n}:{port}")))
+}
+
 fn one(st: &mut Store, s: TcpStream) -> std::io::Result<()> {
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+    let port = s.local_addr()?.port();
     let mut r = BufReader::new(s.try_clone()?);
     let mut first = String::new();
     r.read_line(&mut first)?;
-    let (mut len, mut origin) = (0usize, None);
+    let (mut len, mut origin, mut host, mut ctype) = (0usize, None, None, String::new());
     loop {
         let mut h = String::new();
         if r.read_line(&mut h)? == 0 || h.trim().is_empty() {
@@ -101,18 +109,30 @@ fn one(st: &mut Store, s: TcpStream) -> std::io::Result<()> {
         match k.trim().to_ascii_lowercase().as_str() {
             "content-length" => len = v.trim().parse().unwrap_or(0),
             "origin" => origin = Some(v.trim().to_string()),
+            "host" => host = Some(v.trim().to_string()),
+            "content-type" => ctype = v.trim().to_ascii_lowercase(),
             _ => {}
         }
     }
-    let mut body = vec![0; len.min(1 << 20)];
-    r.read_exact(&mut body)?;
     let mut s = s;
+    if len > 1 << 20 {
+        return respond(&mut s, "413 Payload Too Large", "text/plain", "body too large");
+    }
+    let mut body = vec![0; len];
+    r.read_exact(&mut body)?;
+    if !host.as_deref().is_some_and(|h| local_host(h, port)) {
+        return respond(&mut s, "421 Misdirected Request", "text/plain", "host not allowed");
+    }
     // DNS-rebinding guard: browsers send Origin; only local pages may call.
     if origin.as_deref().is_some_and(|o| !local_origin(o)) {
         return respond(&mut s, "403 Forbidden", "text/plain", "origin not allowed");
     }
     let mut parts = first.split_whitespace();
     let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    // JSON only: a cross-site form or text/plain POST can't be sent without a CORS preflight we never answer.
+    if method == "POST" && !ctype.starts_with("application/json") {
+        return respond(&mut s, "415 Unsupported Media Type", "text/plain", "content-type must be application/json");
+    }
     let msg: Result<Value, _> = serde_json::from_slice(&body);
     match (method, path) {
         ("GET", "/health") => respond(&mut s, "200 OK", "application/json", r#"{"ok":true}"#),

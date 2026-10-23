@@ -407,3 +407,38 @@ fn http_is_local_only() {
     let o = Command::new(MCP).arg("--db").arg(&db).args(["--http", "0.0.0.0:0"]).output().unwrap();
     assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("127.0.0.1 only"));
 }
+
+fn raw(addr: &str, req: &str) -> String {
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.write_all(req.as_bytes()).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    out.lines().next().unwrap_or("").to_string()
+}
+
+#[test]
+fn http_refuses_rebinding_hosts_non_json_and_survives_bad_dates() {
+    let d = tempfile::tempdir().unwrap();
+    let h = Http::spawn(&store(d.path()));
+    let b = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let req = |host: &str, ct: &str| {
+        format!("POST /mcp HTTP/1.1\r\nHost: {host}\r\nContent-Type: {ct}\r\nContent-Length: {}\r\n\r\n{b}", b.len())
+    };
+    let port = h.addr.rsplit(':').next().unwrap();
+    assert!(raw(&h.addr, &req(&format!("evil.test:{port}"), "application/json")).contains("421"));
+    assert!(raw(
+        &h.addr,
+        &format!("POST /mcp HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{b}", b.len())
+    )
+    .contains("421"));
+    assert!(raw(&h.addr, &req(&format!("localhost:{}", port.parse::<u16>().unwrap() ^ 1), "application/json"))
+        .contains("421"));
+    assert!(raw(&h.addr, &req(&h.addr, "text/plain")).contains("415"));
+    assert!(raw(&h.addr, &req(&format!("localhost:{port}"), "application/json")).contains("200"));
+    // Non-ASCII and wrong-typed arguments are errors, not a crashed server.
+    for args in [json!({"date": "aaaaaaaaaå"}), json!({"n": -1}), json!({"n": "5"}), json!({"n": 0})] {
+        let r = h.rpc(2, "tools/call", json!({"name": "today", "arguments": args}));
+        assert_eq!(r["result"]["isError"], true, "{args}");
+    }
+    assert!(h.rpc(3, "ping", json!({}))["result"].is_object(), "still serving");
+}
