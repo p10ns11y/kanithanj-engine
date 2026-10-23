@@ -1,0 +1,17 @@
+//! kanithanj-app: statechart interpreter and local SQLite persistence (session 1).
+//! The charts are JSON in contract/statecharts; this crate runs them and saves every transition.
+//! Nothing here submits anything.
+pub mod chart;
+pub mod store;
+
+pub const CHARTS: [(&str, &str); 3] = [
+    ("app", include_str!("../../../contract/statecharts/app.json")),
+    ("queue", include_str!("../../../contract/statecharts/profile-queue.json")),
+    ("claim", include_str!("../../../contract/statecharts/claim.json")),
+];
+
+/// Load a bundled chart by id.
+pub fn bundled(id: &str) -> Result<chart::Chart, String> {
+    let (_, src) = CHARTS.iter().find(|(k, _)| *k == id).ok_or_else(|| format!("unknown chart {id}"))?;
+    chart::Chart::from_json(&serde_json::from_str(src).map_err(|e| e.to_string())?)
+}
