@@ -203,3 +203,12 @@ fn today_is_built_and_persisted_as_shown() {
     assert_eq!(s.last_today().unwrap().unwrap(), t);
     assert!(s.build_today(&Filters::default(), 10, "yesterday").is_err());
 }
+
+#[test]
+fn region_filter_keeps_unplaceable_locations_as_pending() {
+    let p = parse("Senior Software Engineer", "");
+    let f = Filters { regions: vec!["SE".into()], ..Filters::default() };
+    let r = score(&input("Senior Software Engineer", "Hybrid, HQ", "", &p, Some(1)), &prof(), &f).unwrap();
+    assert!(r.pending.iter().any(|x| x.starts_with("region unknown")), "{:?}", r.pending);
+    assert!(score(&input("Senior Software Engineer", "Berlin", "", &p, Some(1)), &prof(), &f).is_none());
+}

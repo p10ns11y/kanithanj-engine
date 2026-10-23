@@ -187,7 +187,10 @@ fn run(args: &[String]) -> Result<String, String> {
                 Some(j) => serde_json::from_str(j).map_err(|e| format!("filters: {e}"))?,
                 None => Default::default(),
             };
-            let n: usize = args.get(4).and_then(|x| x.parse().ok()).unwrap_or(20);
+            let n: usize = match args.get(4) {
+                Some(x) => x.parse().map_err(|_| format!("n must be a positive whole number, got {x:?}"))?,
+                None => 20,
+            };
             envelope("today", st.build_today(&f, n, &day)?)
         }
         Some("today-last") => envelope("today-last", json!(st.last_today()?)),

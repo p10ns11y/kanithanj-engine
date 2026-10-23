@@ -105,6 +105,7 @@ fn errors_are_json_envelopes_too() {
         (vec!["match", "x"], "match"),
         (vec!["today", "not-a-date"], "today"),
         (vec!["today", "2026-10-23", "{bad"], "today"),
+        (vec!["today", "2026-10-23", "{}", "ten"], "today"),
     ] {
         let (ok, v) = json(&db, &args);
         assert!(!ok, "{args:?} exits non-zero");

@@ -137,7 +137,11 @@ pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
         return None;
     }
     if !f.regions.is_empty() && !f.regions.iter().any(|r| r == reg) {
-        return None;
+        // A location we can't place is unknown, not a mismatch: keep it and say so.
+        if reg != "other" {
+            return None;
+        }
+        pending.push(format!("region unknown ({})", i.location));
     }
     if !f.seniority.is_empty() && sen != "unknown" && !f.seniority.iter().any(|s| s == sen) {
         return None;
