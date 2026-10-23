@@ -120,3 +120,42 @@ fn reset_region_restarts_mode_only() {
     assert!(r.value.contains(&"app.Mode.normal".to_string()));
     assert!(r.value.contains(&"app.Nav.main.today.posting".to_string()));
 }
+
+fn chart(v: serde_json::Value) -> Chart {
+    Chart::from_json(&v).unwrap()
+}
+
+#[test]
+fn descendant_source_preempts_earlier_ancestor_on_clash() {
+    // Region a's leaf picks P's transition first (document order), region b's leaf has its own;
+    // both exit b, so the descendant (b.x) must win as in XState v5.
+    let c = chart(json!({"id":"t","initial":"P","states":{"P":{"type":"parallel",
+        "on":{"E":"#t.Q"},
+        "states":{
+          "a":{"initial":"x","states":{"x":{}}},
+          "b":{"initial":"x","states":{"x":{"on":{"E":"y"}},"y":{}}}}},
+        "Q":{}}}));
+    assert_eq!(go(&c, &["E"], all), ["t.P.a.x", "t.P.b.y"]);
+}
+
+#[test]
+fn earlier_sibling_region_wins_on_clash() {
+    let c = chart(json!({"id":"t","type":"parallel","states":{
+        "a":{"initial":"x","states":{"x":{"on":{"E":"#t.b.y"}}}},
+        "b":{"initial":"x","states":{"x":{"on":{"E":"z"}},"y":{},"z":{}}}}}));
+    assert_eq!(go(&c, &["E"], all), ["t.a.x", "t.b.y"]);
+}
+
+#[test]
+fn self_target_without_reenter_keeps_state_entered() {
+    let c = chart(json!({"id":"t","initial":"s","states":{
+        "s":{"initial":"a","entry":"in","exit":"out","on":{"E":"s","R":{"target":"s","reenter":true}},
+             "states":{"a":{"on":{"N":"b"}},"b":{}}}}}));
+    let s0 = c.initial(json!({}));
+    let s1 = c.send(&s0, "N", &mut all).unwrap().unwrap().after;
+    let st = c.send(&s1, "E", &mut all).unwrap().unwrap();
+    assert!(st.actions.is_empty(), "{:?}", st.actions);
+    assert_eq!(st.after.value, ["t.s.a"]);
+    let st = c.send(&s1, "R", &mut all).unwrap().unwrap();
+    assert_eq!(st.actions, ["out", "in"]);
+}

@@ -304,6 +304,7 @@ impl Chart {
         // Drop transitions whose exit sets clash with an earlier one (document order wins).
         let mut exits: Vec<BTreeSet<usize>> = vec![];
         let mut plan = vec![];
+        let mut plan_src: Vec<usize> = vec![];
         for (src, t) in chosen {
             let tg = t.targets.iter().map(|x| self.resolve(src, x)).collect::<Result<Vec<_>, _>>()?;
             let (domain, exit) = if tg.is_empty() {
@@ -312,10 +313,19 @@ impl Chart {
                 let d = self.domain(src, &tg, t.reenter);
                 (Some(d), active.iter().copied().filter(|&a| self.is_desc(a, d)).collect())
             };
-            if exits.iter().any(|e| !e.is_disjoint(&exit)) {
+            // XState v5 / SCXML: on a clash a transition from a descendant source preempts the earlier
+            // one; otherwise the earlier (document order) wins.
+            let clash: Vec<usize> = (0..exits.len()).filter(|&k| !exits[k].is_disjoint(&exit)).collect();
+            if clash.iter().any(|&k| !self.is_desc(src, plan_src[k])) {
                 continue;
             }
+            for &k in clash.iter().rev() {
+                exits.remove(k);
+                plan.remove(k);
+                plan_src.remove(k);
+            }
             exits.push(exit);
+            plan_src.push(src);
             plan.push((domain, tg, t));
         }
         let mut set = active.clone();
@@ -375,7 +385,7 @@ impl Chart {
     }
 
     fn domain(&self, src: usize, tg: &[usize], reenter: bool) -> usize {
-        if !reenter && tg.iter().all(|&t| self.is_desc(t, src)) {
+        if !reenter && tg.iter().all(|&t| t == src || self.is_desc(t, src)) {
             return src;
         }
         for a in self.ancestors(src) {
