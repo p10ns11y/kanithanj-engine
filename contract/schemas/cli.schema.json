@@ -19,16 +19,23 @@
         "claim_reject",
         "claim_reopen",
         "claim_verify",
+        "command",
         "export",
         "filters",
+        "keys",
         "match",
+        "nav",
         "ops",
+        "parse",
         "postings",
         "profile",
+        "redo",
         "search",
         "today",
         "today-last",
-        "today_last"
+        "today_last",
+        "undo",
+        "view"
       ]
     },
     "ok": {

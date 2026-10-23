@@ -64,6 +64,22 @@ fn search_args() -> Value {
         "limit": {"type": "integer", "minimum": 1, "default": 120}}})
 }
 
+fn keys_args() -> Value {
+    json!({"type": "object", "required": ["keys"], "additionalProperties": false,
+        "properties": {"keys": {"type": "string", "description": "key sequence, e.g. 5j, gq, y, <Enter>, <Esc>, <C-r>"}}})
+}
+fn command_args() -> Value {
+    json!({"type": "object", "required": ["text"], "additionalProperties": false,
+        "properties": {"text": {"type": "string", "description": ":ex command (e.g. :verify <id>, :today 2026-10-23) or keys"}}})
+}
+fn nav_args() -> Value {
+    json!({"type": "object", "additionalProperties": false, "properties": {
+        "motion": {"enum": ["down", "up", "top", "bottom", "line"]}, "count": {"type": "integer", "minimum": 1},
+        "line": {"type": "integer", "minimum": 1}, "screen": {"enum": ["today", "queue", "profile"]},
+        "back": {"type": "boolean"}, "open": {"type": "boolean"}, "why": {"type": "boolean"}, "url": {"type": "boolean"},
+        "mode": {"enum": ["normal", "search", "cmdline"]}, "text": {"type": "string"}, "query": {"type": "string"}, "help": {"type": "boolean"}}})
+}
+
 pub const OPS: &[Op] = &[
     Op { name: "profile", title: "Profile graph", description: "Every entity and claim with its status (check, verified, rejected, superseded), tier and evidence. Read only.", effect: Effect::Read, idempotent: true, input: none },
     Op { name: "export", title: "Verified profile", description: "Only verified claims, grouped into roles, skills and projects. Read only.", effect: Effect::Read, idempotent: true, input: none },
@@ -76,6 +92,13 @@ pub const OPS: &[Op] = &[
     Op { name: "today", title: "Build Today", description: "STATEFUL: filters, scores and ranks open postings, and saves the list exactly as shown (append-only). Never applies.", effect: Effect::Stateful, idempotent: false, input: today_args },
     Op { name: "today_last", title: "Last Today list", description: "The last Today list exactly as it was shown, or null. Read only.", effect: Effect::Read, idempotent: true, input: none },
     Op { name: "filters", title: "Default filters", description: "The default Today filters. Read only.", effect: Effect::Read, idempotent: true, input: none },
+    Op { name: "view", title: "Current view", description: "The screen a thin client draws: view state (screen, cursor, mode, pending keys), its rows and the focused one. Read only.", effect: Effect::Read, idempotent: true, input: none },
+    Op { name: "parse", title: "Parse keys", description: "Dry run of the CCM grammar: which operation call each command in a key sequence maps to, from the current view. Nothing runs. Read only.", effect: Effect::Read, idempotent: true, input: keys_args },
+    Op { name: "nav", title: "Move / navigate", description: "STATEFUL (view only): cursor moves, screens, open/back, why, modes and search. Never opens a URL itself.", effect: Effect::Stateful, idempotent: false, input: nav_args },
+    Op { name: "keys", title: "Send keys", description: "DESTRUCTIVE (can dispatch claim_reject / claim_fix): runs a key sequence through the CCM grammar; every complete command is one operation call, logged for undo. Returns the screen.", effect: Effect::Destructive, idempotent: false, input: keys_args },
+    Op { name: "command", title: "Run a command string", description: "DESTRUCTIVE (can dispatch claim_reject / claim_fix): runs a :command or a key sequence through the CCM grammar. Returns the screen.", effect: Effect::Destructive, idempotent: false, input: command_args },
+    Op { name: "undo", title: "Undo", description: "STATEFUL: undoes the newest logged change (action_log). Final states (rejected, superseded) refuse with the reason.", effect: Effect::Stateful, idempotent: false, input: none },
+    Op { name: "redo", title: "Redo", description: "STATEFUL: redoes the most recently undone change. Any new change clears redo.", effect: Effect::Stateful, idempotent: false, input: none },
     Op { name: "search", title: "Search the job index", description: "Builds the live search index from local files and lists (pipeline, job index, packs, checks, past), then filters and ranks it. Read only.", effect: Effect::Read, idempotent: true, input: search_args },
 ];
 
@@ -99,8 +122,36 @@ fn claim(st: &mut Store, a: &Value, ev: &str) -> Result<Value, String> {
     }
 }
 
-/// Run one operation. `args` is an object (null counts as {}).
+/// Run one operation. `args` is an object (null counts as {}). Changes to claims and Today are written to
+/// action_log with their inverse, so `undo` / `redo` work the same from every interface.
 pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
+    let before = if name == "today" { st.last_today_id()? } else { None };
+    let v = exec(st, name, args)?;
+    let id = || json!({"id": v["id"]});
+    let inverse = match name {
+        "claim_verify" => Some(json!({"op": "claim_reopen", "args": id()})),
+        "claim_reopen" => Some(json!({"op": "claim_verify", "args": id()})),
+        "claim_reject" => {
+            Some(json!({"final": format!("{} is rejected, which is final", v["id"].as_str().unwrap_or(""))}))
+        }
+        "claim_fix" => Some(
+            json!({"final": format!("{} is superseded by {}, which is final", v["id"].as_str().unwrap_or(""), v["new_id"].as_str().unwrap_or(""))}),
+        ),
+        "today" => Some(json!({"today_run": before})),
+        _ => None,
+    };
+    if let Some(inv) = inverse {
+        let action = if name == "today" {
+            json!({"op": "today", "today_run": st.last_today_id()?})
+        } else {
+            json!({"op": name, "args": args})
+        };
+        st.log_action(&action, &inv)?;
+    }
+    Ok(v)
+}
+
+fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
     let empty = json!({});
     let a = if args.is_null() { &empty } else { args };
     if !a.is_object() {
@@ -147,6 +198,13 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         }
         "today_last" => Ok(json!(st.last_today()?)),
         "filters" => Ok(json!(crate::today::Filters::default())),
+        "view" => st.render(),
+        "parse" => st.parse_keys(s(a, "keys")?),
+        "nav" => st.nav(a),
+        "keys" => st.keys(s(a, "keys")?),
+        "command" => st.command(s(a, "text")?),
+        "undo" => undo(st),
+        "redo" => redo(st),
         "search" => {
             let i: crate::search::Inputs =
                 serde_json::from_value(a["inputs"].clone()).map_err(|e| format!("inputs: {e}"))?;
@@ -159,6 +217,107 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         }
         _ => unreachable!(),
     }
+}
+
+const CORE: &str = "core";
+
+impl Store {
+    pub fn last_today_id(&self) -> Result<Option<i64>, String> {
+        use rusqlite::OptionalExtension;
+        self.conn
+            .query_row("SELECT max(id) FROM today_run", [], |r| r.get(0))
+            .optional()
+            .map(Option::flatten)
+            .map_err(|x| x.to_string())
+    }
+
+    /// Re-show a saved Today list (append-only: the list is copied as the newest run; None shows no list).
+    fn restore_today(&mut self, run: Option<i64>) -> Result<(), String> {
+        let (as_of, filters, list): (String, String, String) = match run {
+            Some(id) => self
+                .conn
+                .query_row("SELECT as_of, filters, list FROM today_run WHERE id=?1", [id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .map_err(|x| x.to_string())?,
+            None => (String::new(), "{}".into(), "null".into()),
+        };
+        self.conn
+            .execute(
+                "INSERT INTO today_run(as_of, filters, list, created_at) VALUES(?1,?2,?3,?4)",
+                rusqlite::params![as_of, filters, list, crate::store::now()],
+            )
+            .map_err(|x| x.to_string())?;
+        Ok(())
+    }
+
+    /// Log a change with its inverse; a new change clears the redo stack (undone=2: dropped, kept for the record).
+    fn log_action(&mut self, action: &Value, inverse: &Value) -> Result<(), String> {
+        self.conn
+            .execute("UPDATE action_log SET undone=2 WHERE instance=?1 AND undone=1", [CORE])
+            .map_err(|x| x.to_string())?;
+        self.record_action(CORE, action, inverse)?;
+        Ok(())
+    }
+
+    fn action_row(&self, sql: &str) -> Result<Option<(i64, Value, Value)>, String> {
+        use rusqlite::OptionalExtension;
+        let r: Option<(i64, String, String)> = self
+            .conn
+            .query_row(sql, [CORE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()
+            .map_err(|x| x.to_string())?;
+        r.map(|(s, a, i)| {
+            Ok((
+                s,
+                serde_json::from_str(&a).map_err(|x| x.to_string())?,
+                serde_json::from_str(&i).map_err(|x| x.to_string())?,
+            ))
+        })
+        .transpose()
+    }
+
+    fn set_undone(&mut self, seq: i64, undone: i64) -> Result<(), String> {
+        self.conn.execute("UPDATE action_log SET undone=?2 WHERE seq=?1", [seq, undone]).map_err(|x| x.to_string())?;
+        Ok(())
+    }
+}
+
+/// Undo the newest change. Runs its inverse through the same operations (so chart guards still apply).
+fn undo(st: &mut Store) -> Result<Value, String> {
+    let Some((seq, action, inv)) = st.action_row(
+        "SELECT seq, action, inverse FROM action_log WHERE instance=?1 AND undone=0 ORDER BY seq DESC LIMIT 1",
+    )?
+    else {
+        return Err("nothing to undo".into());
+    };
+    if let Some(f) = inv["final"].as_str() {
+        return Err(format!("can't undo: {f}"));
+    }
+    if action["op"] == "today" {
+        st.restore_today(inv["today_run"].as_i64())?;
+    } else {
+        exec(st, inv["op"].as_str().unwrap_or(""), &inv["args"])?;
+    }
+    st.set_undone(seq, 1)?;
+    Ok(json!({"undone": action}))
+}
+
+/// Redo the most recently undone change.
+fn redo(st: &mut Store) -> Result<Value, String> {
+    let Some((seq, action, _)) = st.action_row(
+        "SELECT seq, action, inverse FROM action_log WHERE instance=?1 AND undone=1 ORDER BY seq ASC LIMIT 1",
+    )?
+    else {
+        return Err("nothing to redo".into());
+    };
+    if action["op"] == "today" {
+        st.restore_today(action["today_run"].as_i64())?;
+    } else {
+        exec(st, action["op"].as_str().unwrap_or(""), &action["args"])?;
+    }
+    st.set_undone(seq, 0)?;
+    Ok(json!({"redone": action}))
 }
 
 /// AG-UI events for one call, emitted by the core (https://docs.ag-ui.com/concepts/events). The operation is a tool
@@ -181,6 +340,8 @@ pub fn call_events(st: &mut Store, name: &str, args: &Value, run_id: &str) -> (R
                 let ptr = |id: &Value| id.as_str().unwrap_or("").replace('~', "~0").replace('/', "~1");
                 let (path, value) = match name {
                     "today" => ("/today".to_string(), v.clone()),
+                    "nav" | "keys" | "command" => ("/view".to_string(), json!(st.view_state().ok())),
+                    "undo" | "redo" => (format!("/{name}"), v.clone()),
                     "claim_fix" => {
                         (format!("/claims/{}", ptr(&v["id"])), json!({"status": "superseded", "by": v["new_id"]}))
                     }

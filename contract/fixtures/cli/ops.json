@@ -195,6 +195,167 @@
       }
     },
     {
+      "name": "view",
+      "title": "Current view",
+      "description": "The screen a thin client draws: view state (screen, cursor, mode, pending keys), its rows and the focused one. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "parse",
+      "title": "Parse keys",
+      "description": "Dry run of the CCM grammar: which operation call each command in a key sequence maps to, from the current view. Nothing runs. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "string",
+            "description": "key sequence, e.g. 5j, gq, y, <Enter>, <Esc>, <C-r>"
+          }
+        }
+      }
+    },
+    {
+      "name": "nav",
+      "title": "Move / navigate",
+      "description": "STATEFUL (view only): cursor moves, screens, open/back, why, modes and search. Never opens a URL itself.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "motion": {
+            "enum": [
+              "down",
+              "up",
+              "top",
+              "bottom",
+              "line"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "screen": {
+            "enum": [
+              "today",
+              "queue",
+              "profile"
+            ]
+          },
+          "back": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "normal",
+              "search",
+              "cmdline"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "help": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "keys",
+      "title": "Send keys",
+      "description": "DESTRUCTIVE (can dispatch claim_reject / claim_fix): runs a key sequence through the CCM grammar; every complete command is one operation call, logged for undo. Returns the screen.",
+      "effect": "destructive",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "string",
+            "description": "key sequence, e.g. 5j, gq, y, <Enter>, <Esc>, <C-r>"
+          }
+        }
+      }
+    },
+    {
+      "name": "command",
+      "title": "Run a command string",
+      "description": "DESTRUCTIVE (can dispatch claim_reject / claim_fix): runs a :command or a key sequence through the CCM grammar. Returns the screen.",
+      "effect": "destructive",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": ":ex command (e.g. :verify <id>, :today 2026-10-23) or keys"
+          }
+        }
+      }
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "description": "STATEFUL: undoes the newest logged change (action_log). Final states (rejected, superseded) refuse with the reason.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "redo",
+      "title": "Redo",
+      "description": "STATEFUL: redoes the most recently undone change. Any new change clears redo.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "search",
       "title": "Search the job index",
       "description": "Builds the live search index from local files and lists (pipeline, job index, packs, checks, past), then filters and ranks it. Read only.",

@@ -55,6 +55,9 @@ pub const MIGRATIONS: &[&str] = &[
     // 4: Today (session 4): posted date, and every Today list persisted exactly as shown.
     "ALTER TABLE posting ADD COLUMN posted_at TEXT;
      CREATE TABLE today_run (id INTEGER PRIMARY KEY, as_of TEXT NOT NULL, filters TEXT NOT NULL, list TEXT NOT NULL, created_at TEXT NOT NULL);",
+    // 5: command layer (session 6): the view a thin client renders (screen, cursor, mode, pending keys), persisted
+    // so every interface and every restart sees the same one. Undo/redo reuse action_log (instance 'core').
+    "CREATE TABLE view_state (id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);",
 ];
 
 pub struct Store {

@@ -1,5 +1,6 @@
+// Thin Today/Queue/Profile client: key tokens out, screen in (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { key, render, detail, cover, visible, startUi, type Today, type Row } from '../src/today/today';
+import { token, render, detail, claimDetail, cover, type Row, type Claim, type Screen, type View } from '../src/today/today';
 
 const row = (id: number, title: string, company: string, region: string, extra: Partial<Row> = {}): Row => ({
   id, url: `https://jobs.example/${id}`, company, title, location: region === 'SE' ? 'Stockholm' : 'Berlin', region, age_days: 3, score: 80 - id,
@@ -13,94 +14,75 @@ const row = (id: number, title: string, company: string, region: string, extra: 
       covers: [{ skill: 'Rust', claim: null, tier: 'missing', points: 0, unverified: 'skill:rust:declared' }] }] },
   ...extra,
 });
-const T: Today = { as_of: '2026-10-23', considered: 8, passed_filters: 4, shown: 2, by_region: { SE: 1, EU: 1 },
-  rows: [row(1, 'Senior Product Engineer', 'Synthwave', 'SE'), row(2, 'Full-Stack Engineer, Agents', 'Orbitkit', 'EU', { age_days: null, pending: ['posted date unknown'], match: { skill_match: 1, missing: [], items: [] } })] };
+const R1 = row(1, 'Senior Product Engineer', 'Synthwave', 'SE');
+const R2 = row(2, 'Full-Stack Engineer, Agents', 'Orbitkit', 'EU', { age_days: null, pending: ['posted date unknown'], match: { skill_match: 1, missing: [], items: [] } });
+const V: View = { screen: 'today', cursor: 0, mode: 'normal', pending: '', query: '', open: false, why: false, message: null };
+const meta = { as_of: '2026-10-23', considered: 8, passed_filters: 4, shown: 2, by_region: { SE: 1, EU: 1 } };
+const items = [R1, R2].map((r) => ({ kind: 'posting' as const, id: String(r.id), label: r.title, status: null, url: r.url, row: r }));
+const S = (v: Partial<View> = {}, extra: Partial<Screen> = {}): Screen => ({ view: { ...V, ...v }, meta, count: 2, items, detail: null, ...extra });
+const C: Claim = { id: 'skill:rust:declared', predicate: 'declared', value: 'Rust', status: 'check', tier: 'declared', evidence: [{ source: 'linkedin:x', locator: 'Skills.csv row 3', quote: 'Rust' }] };
 
-describe('today keys', () => {
-  it('moves with j/k/arrows, gg, G, within bounds', () => {
-    let u = startUi();
-    expect(u).toEqual({ cursor: 0, open: false, why: false, mode: 'normal', query: '', pending: '' });
-    u = key(u, 'j', 3).ui; expect(u.cursor).toBe(1);
-    expect(key(startUi(), 'ArrowDown', 3).ui.cursor).toBe(1);
-    u = key(u, 'k', 3).ui; expect(u.cursor).toBe(0);
-    u = key(u, 'ArrowUp', 3).ui; expect(u.cursor).toBe(0);
-    expect(key({ ...u, cursor: 2 }, 'ArrowUp', 3).ui.cursor).toBe(1);
-    u = key(u, 'G', 3).ui; expect(u.cursor).toBe(2);
-    u = key(u, 'j', 3).ui; expect(u.cursor).toBe(2);
-    u = key(u, 'g', 3).ui; expect(u.pending).toBe('g');
-    expect(key(u, 'g', 3).ui).toMatchObject({ cursor: 0, pending: '' });
-    expect(key(u, 'x', 3).ui).toMatchObject({ cursor: 2, pending: '' });
-    expect(key(startUi(), 'G', 0).ui.cursor).toBe(0);
-  });
-  it('open, why, back, and effects need a focused row', () => {
-    const r = T.rows[0];
-    expect(key(startUi(), 'Enter', 0).ui).toEqual(startUi());
-    expect(key(startUi(), 'Enter', 1, r).ui.open).toBe(true);
-    expect(key(startUi(), 'l', 1, r).ui.open).toBe(true);
-    const w = key(startUi(), 'w', 1, r).ui;
-    expect(w).toMatchObject({ open: true, why: true });
-    expect(key(w, 'w', 1, r).ui.why).toBe(false);
-    expect(key(w, 'h', 1, r).ui).toMatchObject({ open: false, why: false });
-    expect(key(w, 'Escape', 1, r).ui).toMatchObject({ open: false, why: false });
-    expect(key(startUi(), 'o', 1, r)).toEqual({ ui: startUi(), effect: { open: 'https://jobs.example/1' } });
-    expect(key(startUi(), 'o', 0).effect).toBeUndefined();
-    expect(key(startUi(), 'R', 0)).toEqual({ ui: startUi(), effect: { refresh: true } });
-    expect(key(startUi(), 'q', 1, r)).toEqual({ ui: startUi() });
-  });
-  it('search mode types a query; Enter keeps it, Esc clears it', () => {
-    let u = key({ ...startUi(), cursor: 1 }, '/', 3).ui;
-    expect(u).toMatchObject({ mode: 'search', query: '' });
-    u = key(u, 'o', 3).ui; u = key(u, 'r', 3).ui; u = key(u, 'x', 3).ui; u = key(u, 'Backspace', 3).ui;
-    expect(u.query).toBe('or');
-    expect(key(u, 'Shift', 3).ui).toEqual(u);
-    expect(key(u, 'Enter', 3).ui).toMatchObject({ mode: 'normal', query: 'or', cursor: 0 });
-    expect(key(u, 'Escape', 3).ui).toMatchObject({ mode: 'normal', query: '', cursor: 0 });
+describe('key tokens', () => {
+  it('maps browser keys to CCM tokens and drops the rest', () => {
+    expect(token({ key: 'j' })).toBe('j');
+    expect(token({ key: 'G' })).toBe('G');
+    expect(token({ key: 'Enter' })).toBe('<Enter>');
+    expect(token({ key: 'Escape' })).toBe('<Esc>');
+    expect(token({ key: 'Backspace' })).toBe('<BS>');
+    expect(token({ key: 'ArrowDown' })).toBe('<Down>');
+    expect(token({ key: 'ArrowUp' })).toBe('<Up>');
+    expect(token({ key: 'Tab' })).toBe('<Tab>');
+    expect(token({ key: ' ' })).toBe('<Space>');
+    expect(token({ key: '<' })).toBe('<lt>');
+    expect(token({ key: 'r', ctrlKey: true })).toBe('<C-r>');
+    expect(token({ key: 'R', ctrlKey: true })).toBe('<C-r>');
+    expect(token({ key: 'Enter', ctrlKey: true })).toBeNull();
+    expect(token({ key: 'r', metaKey: true })).toBeNull();
+    expect(token({ key: 'r', altKey: true })).toBeNull();
+    expect(token({ key: 'Shift' })).toBeNull();
+    expect(token({ key: 'F5' })).toBeNull();
   });
 });
 
-describe('today view', () => {
-  it('filters visible rows by all words', () => {
-    expect(visible(T, '').map((r) => r.id)).toEqual([1, 2]);
-    expect(visible(T, 'ORBIT  eu').map((r) => r.id)).toEqual([2]);
-    expect(visible(T, 'stockholm product').map((r) => r.id)).toEqual([1]);
-    expect(visible(T, 'nope')).toEqual([]);
-  });
+describe('screen', () => {
   it('cover chips name the claim, unverified ones score 0, missing ones say so', () => {
-    const it0 = T.rows[0].match.items;
+    const it0 = R1.match.items;
     expect(cover(it0[0].covers[0])).toBe('<span class="tw-c" data-tier="proven">TypeScript ← project:lab:language · proven 1</span>');
     expect(cover(it0[1].covers[0])).toBe('<span class="tw-c" data-tier="missing">PostgreSQL · missing</span>');
     expect(cover(it0[2].covers[0])).toBe('<span class="tw-c" data-tier="check">Rust ← skill:rust:declared · check, scores 0</span>');
   });
-  it('detail explains every requirement, missing items, pending and reasons', () => {
-    const d = detail(T.rows[0], true);
-    expect(d).toContain('<h2>Senior Product Engineer <small>Synthwave · Stockholm</small></h2><p class="tw-sm">skill match 44% · score 79</p>');
-    expect(d).toContain('<p class="tw-miss">Missing: PostgreSQL</p>');
-    expect(d).toContain('<li data-status="covered"><span class="tw-k">required</span><span class="tw-t">5+ years &#60;TypeScript&#62;</span><span class="tw-s">covered</span>');
-    expect(d).toContain('<span class="tw-c" data-tier="proven">5+ years · met</span>');
-    expect(d).toContain('<span class="tw-c" data-tier="missing">3+ years · short</span>');
-    expect(d).toContain('<ul class="tw-why"><li>+25 fullstack/product/frontend title</li><li>+10 region SE (geo mix SE40/EU20/US40)</li></ul>');
-    expect(d).not.toContain('Pending');
-    expect(detail(T.rows[0], false)).not.toContain('tw-why');
-    const d2 = detail(T.rows[1], false);
-    expect(d2).toContain('Nothing required is missing.');
-    expect(d2).toContain('<p class="tw-pend">Pending: posted date unknown</p>');
-    expect(d2).toContain('No requirement list found in this posting.');
-    expect(d2).toContain('skill match 100%');
-    expect(detail({ ...T.rows[1], pending: ['a', 'b'] }, false)).toContain('Pending: a; b');
-    expect(detail({ ...T.rows[0], match: { ...T.rows[0].match, missing: ['A', 'B'] } }, false)).toContain('Missing: A, B</p>');
+  it('posting detail explains every requirement, missing items, pending and reasons', () => {
+    expect(detail(R1, true)).toBe('<section class="tw-detail"><h2>Senior Product Engineer <small>Synthwave · Stockholm</small></h2><p class="tw-sm">skill match 44% · score 79</p><p class="tw-miss">Missing: PostgreSQL</p><ul class="tw-why"><li>+25 fullstack/product/frontend title</li><li>+10 region SE (geo mix SE40/EU20/US40)</li></ul><ol class="tw-items"><li data-status="covered"><span class="tw-k">required</span><span class="tw-t">5+ years &#60;TypeScript&#62;</span><span class="tw-s">covered</span><div><span class="tw-c" data-tier="proven">TypeScript ← project:lab:language · proven 1</span><span class="tw-c" data-tier="proven">5+ years · met</span></div></li><li data-status="missing"><span class="tw-k">required</span><span class="tw-t">PostgreSQL</span><span class="tw-s">missing</span><div><span class="tw-c" data-tier="missing">PostgreSQL · missing</span></div></li><li data-status="missing"><span class="tw-k">nice</span><span class="tw-t">Rust</span><span class="tw-s">missing</span><div><span class="tw-c" data-tier="check">Rust ← skill:rust:declared · check, scores 0</span><span class="tw-c" data-tier="missing">3+ years · short</span></div></li></ol></section>');
+    expect(detail(R2, false)).toBe('<section class="tw-detail"><h2>Full-Stack Engineer, Agents <small>Orbitkit · Berlin</small></h2><p class="tw-sm">skill match 100% · score 78</p><p class="tw-miss">Nothing required is missing.</p><p class="tw-pend">Pending: posted date unknown</p><ol class="tw-items"><li>No requirement list found in this posting.</li></ol></section>');
+    expect(detail({ ...R2, pending: ['a', 'b'] }, false)).toContain('Pending: a; b');
+    expect(detail({ ...R1, match: { ...R1.match, missing: ['A', 'B'] } }, false)).toContain('Missing: A, B</p>');
   });
-  it('renders the list with header, mode, cursor and optional detail', () => {
-    const h = render(T, startUi());
-    expect(h).toContain('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p>');
-    expect(h).toContain('<p class="tw-mode">NORMAL · j/k move · Enter open · w why · o open posting · / search · R refresh</p>');
-    expect(h).toContain('<li aria-current="true"><b class="tw-score">79</b><span class="tw-title">Senior Product Engineer</span><span class="tw-co">Synthwave · Stockholm</span><span class="tw-meta">SE · 3d · match 44% · missing 1</span></li>');
-    expect(h).toContain('<li><b class="tw-score">78</b><span class="tw-title">Full-Stack Engineer, Agents</span><span class="tw-co">Orbitkit · Berlin</span><span class="tw-meta">EU · date ? · match 100%</span></li>');
-    expect(h).not.toContain('tw-detail');
-    expect(render(T, { ...startUi(), open: true, cursor: 1 })).toContain('<h2>Full-Stack Engineer, Agents');
-    expect(render(T, { ...startUi(), open: true, cursor: 9 })).toContain('<h2>Full-Stack Engineer, Agents');
-    expect(render(T, { ...startUi(), query: 'orbit' })).toContain(' · filter “orbit”</p>');
-    expect(render(T, { ...startUi(), mode: 'search', query: 'a<' })).toContain('<p class="tw-mode" data-mode="search">/a&#60;▏ · Enter keeps the filter, Esc clears it</p>');
-    expect(render(T, { ...startUi(), query: 'zzz' })).toContain('<p class="tw-empty">No postings match.</p>');
-    expect(render({ ...T, as_of: '<x>' }, startUi())).toContain('as of &#60;x&#62;');
+  it('claim detail shows status, tier and evidence', () => {
+    expect(claimDetail(C)).toBe('<section class="tw-detail"><h2>Rust <small>skill:rust:declared</small></h2><p class="tw-sm">check · declared</p><ol class="tw-items"><li><span class="tw-k">linkedin:x</span>Skills.csv row 3: “Rust”</li></ol></section>');
+    expect(claimDetail({ ...C, tier: null, evidence: [] })).toBe('<section class="tw-detail"><h2>Rust <small>skill:rust:declared</small></h2><p class="tw-sm">check</p><ol class="tw-items"><li>No evidence.</li></ol></section>');
+  });
+  it('today list: header, mode line, cursor, detail from the core', () => {
+    expect(render(S())).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mode">NORMAL · j/k move · Enter open · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true"><b class="tw-score">79</b><span class="tw-title">Senior Product Engineer</span><span class="tw-co">Synthwave · Stockholm</span><span class="tw-meta">SE · 3d · match 44% · missing 1</span></li><li><b class="tw-score">78</b><span class="tw-title">Full-Stack Engineer, Agents</span><span class="tw-co">Orbitkit · Berlin</span><span class="tw-meta">EU · date ? · match 100%</span></li></ol></div>');
+    expect(render(S({ cursor: 1, open: true }, { detail: R2 }))).toContain('<li aria-current="true"><b class="tw-score">78</b>');
+    expect(render(S({ open: true }, { detail: R2 }))).toContain('</ol><section class="tw-detail"><h2>Full-Stack Engineer, Agents');
+    expect(render(S({ why: true }, { detail: R1 }))).toContain('<ul class="tw-why">');
+    expect(render(S({ query: 'orbit' }))).toContain(' · ? help · filter “orbit”</p>');
+    expect(render(S({ pending: '5g' }))).toContain('<p class="tw-mode">NORMAL · 5g… · j/k');
+    expect(render(S({ mode: 'search', pending: 'a<' }))).toContain('<p class="tw-mode" data-mode="search">/a&#60;▏ · Enter keeps the filter, Esc clears it</p>');
+    expect(render(S({ mode: 'cmdline', pending: 'verify x' }))).toContain('<p class="tw-mode" data-mode="cmdline">:verify x▏ · Enter runs, Esc cancels</p>');
+    expect(render(S({ message: 'counts work <only> on moves' }))).toContain('</p><p class="tw-msg">counts work &#60;only&#62; on moves</p><div');
+    expect(render(S({}, { items: [], count: 0 }))).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mode">NORMAL · j/k move · Enter open · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><p class="tw-empty">No postings match.</p>');
+    expect(render(S({}, { meta: { ...meta, as_of: '<x>' } }))).toContain('as of &#60;x&#62;');
+    expect(render(S({}, { meta: null }))).toContain('<p class="tw-head">Today · 2 claims</p>');
+  });
+  it('queue and profile lists show claims', () => {
+    const q: Screen = { view: { ...V, screen: 'queue' }, meta: null, count: 1, items: [{ kind: 'claim', id: C.id, label: C.id, status: 'check', url: null, row: C }], detail: null };
+    expect(render(q)).toBe('<p class="tw-head">Queue · 1 to check</p><p class="tw-mode">NORMAL · j/k move · y verify · n reject (final) · e fix · Enter open · . repeat · u undo · Ctrl-r redo · gt today</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true" data-status="check"><b class="tw-score">check</b><span class="tw-title">Rust</span><span class="tw-co">skill:rust:declared</span><span class="tw-meta">declared</span></li></ol></div>');
+    const p: Screen = { ...q, view: { ...q.view, screen: 'profile', open: true }, items: [{ ...q.items[0], row: { ...C, tier: null } }], detail: C };
+    const h = render(p);
+    expect(h).toContain('<p class="tw-head">Profile · 1 claims</p><p class="tw-mode">NORMAL · j/k move · o reopen · y verify · e fix · Enter open · u undo · Ctrl-r redo · gt today</p>');
+    expect(h).toContain('<span class="tw-meta">declared</span>');
+    expect(h).toContain('<section class="tw-detail"><h2>Rust');
+    expect(render({ ...q, items: [], count: 0 })).toContain('<p class="tw-empty">Nothing here.</p>');
   });
 });

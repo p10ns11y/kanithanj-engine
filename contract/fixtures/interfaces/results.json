@@ -2095,5 +2095,3769 @@
         ]
       }
     }
+  },
+  {
+    "op": "view",
+    "result": {
+      "ok": {
+        "view": {
+          "screen": "today",
+          "cursor": 0,
+          "mode": "normal",
+          "pending": "",
+          "query": "",
+          "open": false,
+          "why": false,
+          "last": null,
+          "history": [],
+          "message": null
+        },
+        "meta": {
+          "as_of": "2026-10-23",
+          "filters": {
+            "target_only": true,
+            "regions": [
+              "EU"
+            ],
+            "seniority": [],
+            "hide_visa_no": true,
+            "salary_floor_sek": null,
+            "max_age_days": null,
+            "text": ""
+          },
+          "considered": 8,
+          "passed_filters": 2,
+          "shown": 2,
+          "by_region": {
+            "EU": 2
+          }
+        },
+        "count": 2,
+        "items": [
+          {
+            "kind": "posting",
+            "id": "2",
+            "label": "Full-Stack Engineer, Agents · Orbitkit · Berlin, Germany",
+            "status": null,
+            "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+            "row": {
+              "id": 2,
+              "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+              "company": "Orbitkit",
+              "title": "Full-Stack Engineer, Agents",
+              "location": "Berlin, Germany",
+              "region": "EU",
+              "age_days": 5,
+              "score": 72,
+              "reasons": [
+                "+25 fullstack/product/frontend title",
+                "+10 agentic in title",
+                "+8 physical product (devices/robots/vehicles/energy)",
+                "+15 fresh (5d)",
+                "+5 region EU (geo mix SE40/EU20/US40)",
+                "+6 work rights pass (EU/EEA role)",
+                "+3 skill match 13% from verified claims"
+              ],
+              "pending": [],
+              "seniority": "unknown",
+              "visa": "unknown",
+              "salary": null,
+              "match": {
+                "items": [
+                  {
+                    "text": "Experience building LLM agents",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "LLM",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      },
+                      {
+                        "skill": "Agents",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "TypeScript and Node.js",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "TypeScript",
+                        "claim": "project:statechart-lab:language",
+                        "tier": "proven",
+                        "points": 1.0,
+                        "unverified": "skill:typescript:declared"
+                      },
+                      {
+                        "skill": "Node.js",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "partial",
+                    "points": 0.5
+                  },
+                  {
+                    "text": "Go or Kotlin",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "Go",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      },
+                      {
+                        "skill": "Kotlin",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "MCP",
+                    "class": "nice",
+                    "covers": [
+                      {
+                        "skill": "MCP",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  }
+                ],
+                "required_coverage": 0.16666666666666666,
+                "nice_coverage": 0.0,
+                "skill_match": 0.133,
+                "missing": [
+                  "LLM",
+                  "Agents",
+                  "Node.js",
+                  "Go",
+                  "Kotlin"
+                ]
+              }
+            }
+          },
+          {
+            "kind": "posting",
+            "id": "8",
+            "label": "Software Engineer · Brightloop · Amsterdam, Netherlands",
+            "status": null,
+            "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+            "row": {
+              "id": 8,
+              "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+              "company": "Brightloop",
+              "title": "Software Engineer",
+              "location": "Amsterdam, Netherlands",
+              "region": "EU",
+              "age_days": null,
+              "score": 26,
+              "reasons": [
+                "+15 target engineering title",
+                "+5 region EU (geo mix SE40/EU20/US40)",
+                "+6 work rights pass (EU/EEA role)",
+                "+0 skill match 0% from verified claims"
+              ],
+              "pending": [],
+              "seniority": "unknown",
+              "visa": "unknown",
+              "salary": {
+                "min": 60000.0,
+                "max": 75000.0,
+                "currency": "EUR",
+                "period": "year",
+                "sek_year_min": 678000.0,
+                "sek_year_max": 847500.0,
+                "quote": "€60,000 - €75,000",
+                "rates_as_of": "2026-10-01"
+              },
+              "match": {
+                "items": [
+                  {
+                    "text": "Ruby on Rails",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "Ruby",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "SQL",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "SQL",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  }
+                ],
+                "required_coverage": 0.0,
+                "nice_coverage": null,
+                "skill_match": 0.0,
+                "missing": [
+                  "Ruby",
+                  "SQL"
+                ]
+              }
+            }
+          }
+        ],
+        "focused": {
+          "kind": "posting",
+          "id": "2",
+          "label": "Full-Stack Engineer, Agents · Orbitkit · Berlin, Germany",
+          "status": null,
+          "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+          "row": {
+            "id": 2,
+            "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+            "company": "Orbitkit",
+            "title": "Full-Stack Engineer, Agents",
+            "location": "Berlin, Germany",
+            "region": "EU",
+            "age_days": 5,
+            "score": 72,
+            "reasons": [
+              "+25 fullstack/product/frontend title",
+              "+10 agentic in title",
+              "+8 physical product (devices/robots/vehicles/energy)",
+              "+15 fresh (5d)",
+              "+5 region EU (geo mix SE40/EU20/US40)",
+              "+6 work rights pass (EU/EEA role)",
+              "+3 skill match 13% from verified claims"
+            ],
+            "pending": [],
+            "seniority": "unknown",
+            "visa": "unknown",
+            "salary": null,
+            "match": {
+              "items": [
+                {
+                  "text": "Experience building LLM agents",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "LLM",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    },
+                    {
+                      "skill": "Agents",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                },
+                {
+                  "text": "TypeScript and Node.js",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "TypeScript",
+                      "claim": "project:statechart-lab:language",
+                      "tier": "proven",
+                      "points": 1.0,
+                      "unverified": "skill:typescript:declared"
+                    },
+                    {
+                      "skill": "Node.js",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "partial",
+                  "points": 0.5
+                },
+                {
+                  "text": "Go or Kotlin",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "Go",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    },
+                    {
+                      "skill": "Kotlin",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                },
+                {
+                  "text": "MCP",
+                  "class": "nice",
+                  "covers": [
+                    {
+                      "skill": "MCP",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                }
+              ],
+              "required_coverage": 0.16666666666666666,
+              "nice_coverage": 0.0,
+              "skill_match": 0.133,
+              "missing": [
+                "LLM",
+                "Agents",
+                "Node.js",
+                "Go",
+                "Kotlin"
+              ]
+            }
+          }
+        },
+        "detail": null
+      }
+    }
+  },
+  {
+    "op": "parse",
+    "result": {
+      "ok": [
+        {
+          "keys": "5j",
+          "op": "nav",
+          "args": {
+            "motion": "down",
+            "count": 5
+          }
+        },
+        {
+          "keys": "gq",
+          "op": "nav",
+          "args": {
+            "screen": "queue"
+          }
+        },
+        {
+          "keys": "y",
+          "error": "shortlisting arrives with triage; y verifies claims in the queue"
+        },
+        {
+          "keys": ":",
+          "op": "nav",
+          "args": {
+            "mode": "cmdline"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "op": "nav",
+    "result": {
+      "ok": {}
+    }
+  },
+  {
+    "op": "keys",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": "j",
+            "op": "nav",
+            "args": {
+              "motion": "down",
+              "count": 1
+            },
+            "result": {}
+          },
+          {
+            "keys": "y",
+            "op": "claim_verify",
+            "args": {
+              "id": "project:tiny-sqlite-log:repo"
+            },
+            "result": {
+              "id": "project:tiny-sqlite-log:repo",
+              "status": "verified"
+            }
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 1,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today"
+            ],
+            "message": "claim_verify: project:tiny-sqlite-log:repo verified · u undoes"
+          },
+          "meta": null,
+          "count": 16,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:accessibility:declared",
+              "label": "skill:accessibility:declared = Accessibility",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:accessibility:declared",
+                "predicate": "declared",
+                "value": "Accessibility",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 5",
+                    "quote": "Accessibility"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:xstate:declared",
+              "label": "skill:xstate:declared = XState",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:xstate:declared",
+                "predicate": "declared",
+                "value": "XState",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 6",
+                    "quote": "XState"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null
+        }
+      }
+    }
+  },
+  {
+    "op": "keys",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": "j",
+            "op": "nav",
+            "args": {
+              "motion": "down",
+              "count": 1
+            },
+            "result": {}
+          },
+          {
+            "keys": "y",
+            "op": "claim_verify",
+            "args": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company"
+            },
+            "result": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "status": "verified"
+            }
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 2,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today"
+            ],
+            "message": "claim_verify: role:bluefjord-ab:engineering-team-lead:2019-04:company verified · u undoes"
+          },
+          "meta": null,
+          "count": 15,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:accessibility:declared",
+              "label": "skill:accessibility:declared = Accessibility",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:accessibility:declared",
+                "predicate": "declared",
+                "value": "Accessibility",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 5",
+                    "quote": "Accessibility"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:xstate:declared",
+              "label": "skill:xstate:declared = XState",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:xstate:declared",
+                "predicate": "declared",
+                "value": "XState",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 6",
+                    "quote": "XState"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+            "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "predicate": "title",
+              "value": "Engineering Team Lead",
+              "status": "check",
+              "tier": null,
+              "evidence": [
+                {
+                  "source": "linkedin:e3483bc398e3",
+                  "locator": "Positions.csv row 2",
+                  "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                }
+              ]
+            }
+          },
+          "detail": null
+        }
+      }
+    }
+  },
+  {
+    "op": "undo",
+    "result": {
+      "ok": {
+        "undone": {
+          "op": "claim_verify",
+          "args": {
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company"
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "redo",
+    "result": {
+      "ok": {
+        "redone": {
+          "op": "claim_verify",
+          "args": {
+            "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company"
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "keys",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": "u",
+            "op": "undo",
+            "args": {},
+            "result": {
+              "undone": {
+                "op": "claim_verify",
+                "args": {
+                  "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company"
+                }
+              }
+            }
+          },
+          {
+            "keys": "u",
+            "op": "undo",
+            "args": {},
+            "result": {
+              "undone": {
+                "op": "claim_verify",
+                "args": {
+                  "id": "project:tiny-sqlite-log:repo"
+                }
+              }
+            }
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 2,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today"
+            ],
+            "message": "undo: {\"undone\":{\"op\":\"claim_verify\",\"args\":{\"id\":\"project:tiny-sqlite-log:repo\"}}} · u undoes"
+          },
+          "meta": null,
+          "count": 17,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:repo",
+              "label": "project:tiny-sqlite-log:repo = https://github.com/synthetic-dev/tiny-sqlite-log",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:accessibility:declared",
+              "label": "skill:accessibility:declared = Accessibility",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:accessibility:declared",
+                "predicate": "declared",
+                "value": "Accessibility",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 5",
+                    "quote": "Accessibility"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:xstate:declared",
+              "label": "skill:xstate:declared = XState",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:xstate:declared",
+                "predicate": "declared",
+                "value": "XState",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 6",
+                    "quote": "XState"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null
+        }
+      }
+    }
+  },
+  {
+    "op": "command",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": ":verify skill:xstate:declared<Enter>",
+            "op": "claim_verify",
+            "args": {
+              "id": "skill:xstate:declared"
+            },
+            "result": {
+              "id": "skill:xstate:declared",
+              "status": "verified"
+            }
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 2,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today"
+            ],
+            "message": "claim_verify: skill:xstate:declared verified · u undoes"
+          },
+          "meta": null,
+          "count": 16,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:repo",
+              "label": "project:tiny-sqlite-log:repo = https://github.com/synthetic-dev/tiny-sqlite-log",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:accessibility:declared",
+              "label": "skill:accessibility:declared = Accessibility",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:accessibility:declared",
+                "predicate": "declared",
+                "value": "Accessibility",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 5",
+                    "quote": "Accessibility"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null
+        }
+      }
+    }
+  },
+  {
+    "op": "redo",
+    "result": {
+      "error": "nothing to redo"
+    }
+  },
+  {
+    "op": "command",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": ":reject skill:accessibility:declared<Enter>",
+            "op": "claim_reject",
+            "args": {
+              "id": "skill:accessibility:declared"
+            },
+            "result": {
+              "id": "skill:accessibility:declared",
+              "status": "rejected"
+            }
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "queue",
+            "cursor": 2,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": false,
+            "why": false,
+            "last": "y",
+            "history": [
+              "today"
+            ],
+            "message": "claim_reject: skill:accessibility:declared rejected · u undoes"
+          },
+          "meta": null,
+          "count": 15,
+          "items": [
+            {
+              "kind": "claim",
+              "id": "project:statechart-lab:repo",
+              "label": "project:statechart-lab:repo = https://github.com/synthetic-dev/statechart-lab",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:statechart-lab:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/statechart-lab",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/statechart-lab",
+                    "quote": "https://github.com/synthetic-dev/statechart-lab (TypeScript)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:repo",
+              "label": "project:tiny-sqlite-log:repo = https://github.com/synthetic-dev/tiny-sqlite-log",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:repo",
+                "predicate": "repo",
+                "value": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "project:tiny-sqlite-log:language",
+              "label": "project:tiny-sqlite-log:language = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "project:tiny-sqlite-log:language",
+                "predicate": "language",
+                "value": "Rust",
+                "status": "check",
+                "tier": "proven",
+                "evidence": [
+                  {
+                    "source": "github:b01119ecd1fb",
+                    "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                    "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:title = Engineering Team Lead",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title",
+                "predicate": "title",
+                "value": "Engineering Team Lead",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:start = 2019-04",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:start",
+                "predicate": "start",
+                "value": "2019-04",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+              "label": "role:bluefjord-ab:engineering-team-lead:2019-04:end = 2020-06",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:engineering-team-lead:2019-04:end",
+                "predicate": "end",
+                "value": "2020-06",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 2",
+                    "quote": "Bluefjord AB, Engineering Team Lead, Apr 2019 to Jun 2020"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:company = Bluefjord AB",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+                "predicate": "company",
+                "value": "Bluefjord AB",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+              "label": "role:bluefjord-ab:senior-software-engineer:2020-07:end = 2022-02",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:bluefjord-ab:senior-software-engineer:2020-07:end",
+                "predicate": "end",
+                "value": "2022-02",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 1",
+                    "quote": "Bluefjord AB, Senior Software Engineer, Jul 2020 to Feb 2022"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:company = Northwind Labs",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:company",
+                "predicate": "company",
+                "value": "Northwind Labs",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:title = Frontend Engineer",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:title",
+                "predicate": "title",
+                "value": "Frontend Engineer",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:start = 2016-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:start",
+                "predicate": "start",
+                "value": "2016-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+              "label": "role:northwind-labs:frontend-engineer:2016-03:end = 2019-03",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "role:northwind-labs:frontend-engineer:2016-03:end",
+                "predicate": "end",
+                "value": "2019-03",
+                "status": "check",
+                "tier": null,
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Positions.csv row 3",
+                    "quote": "Northwind Labs, Frontend Engineer, Mar 2016 to Mar 2019"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:rust:declared",
+              "label": "skill:rust:declared = Rust",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:rust:declared",
+                "predicate": "declared",
+                "value": "Rust",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 3",
+                    "quote": "Rust"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "claim",
+              "id": "skill:typescript:declared",
+              "label": "skill:typescript:declared = TypeScript",
+              "status": "check",
+              "url": null,
+              "row": {
+                "id": "skill:typescript:declared",
+                "predicate": "declared",
+                "value": "TypeScript",
+                "status": "check",
+                "tier": "declared",
+                "evidence": [
+                  {
+                    "source": "linkedin:e3483bc398e3",
+                    "locator": "Skills.csv row 1",
+                    "quote": "TypeScript"
+                  }
+                ]
+              }
+            }
+          ],
+          "focused": {
+            "kind": "claim",
+            "id": "project:tiny-sqlite-log:language",
+            "label": "project:tiny-sqlite-log:language = Rust",
+            "status": "check",
+            "url": null,
+            "row": {
+              "id": "project:tiny-sqlite-log:language",
+              "predicate": "language",
+              "value": "Rust",
+              "status": "check",
+              "tier": "proven",
+              "evidence": [
+                {
+                  "source": "github:b01119ecd1fb",
+                  "locator": "https://github.com/synthetic-dev/tiny-sqlite-log",
+                  "quote": "https://github.com/synthetic-dev/tiny-sqlite-log (Rust)"
+                }
+              ]
+            }
+          },
+          "detail": null
+        }
+      }
+    }
+  },
+  {
+    "op": "undo",
+    "result": {
+      "error": "can't undo: skill:accessibility:declared is rejected, which is final"
+    }
+  },
+  {
+    "op": "command",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": "gt",
+            "op": "nav",
+            "args": {
+              "screen": "today"
+            },
+            "result": {}
+          },
+          {
+            "keys": "2j",
+            "op": "nav",
+            "args": {
+              "motion": "down",
+              "count": 2
+            },
+            "result": {}
+          },
+          {
+            "keys": "<Enter>",
+            "op": "nav",
+            "args": {
+              "open": true
+            },
+            "result": {}
+          },
+          {
+            "keys": "w",
+            "op": "nav",
+            "args": {
+              "why": true
+            },
+            "result": {}
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "today",
+            "cursor": 1,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": true,
+            "why": true,
+            "last": "y",
+            "history": [
+              "today",
+              "queue"
+            ],
+            "message": null
+          },
+          "meta": {
+            "as_of": "2026-10-23",
+            "filters": {
+              "target_only": true,
+              "regions": [
+                "EU"
+              ],
+              "seniority": [],
+              "hide_visa_no": true,
+              "salary_floor_sek": null,
+              "max_age_days": null,
+              "text": ""
+            },
+            "considered": 8,
+            "passed_filters": 2,
+            "shown": 2,
+            "by_region": {
+              "EU": 2
+            }
+          },
+          "count": 2,
+          "items": [
+            {
+              "kind": "posting",
+              "id": "2",
+              "label": "Full-Stack Engineer, Agents · Orbitkit · Berlin, Germany",
+              "status": null,
+              "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+              "row": {
+                "id": 2,
+                "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+                "company": "Orbitkit",
+                "title": "Full-Stack Engineer, Agents",
+                "location": "Berlin, Germany",
+                "region": "EU",
+                "age_days": 5,
+                "score": 72,
+                "reasons": [
+                  "+25 fullstack/product/frontend title",
+                  "+10 agentic in title",
+                  "+8 physical product (devices/robots/vehicles/energy)",
+                  "+15 fresh (5d)",
+                  "+5 region EU (geo mix SE40/EU20/US40)",
+                  "+6 work rights pass (EU/EEA role)",
+                  "+3 skill match 13% from verified claims"
+                ],
+                "pending": [],
+                "seniority": "unknown",
+                "visa": "unknown",
+                "salary": null,
+                "match": {
+                  "items": [
+                    {
+                      "text": "Experience building LLM agents",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "LLM",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        },
+                        {
+                          "skill": "Agents",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    },
+                    {
+                      "text": "TypeScript and Node.js",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "TypeScript",
+                          "claim": "project:statechart-lab:language",
+                          "tier": "proven",
+                          "points": 1.0,
+                          "unverified": "skill:typescript:declared"
+                        },
+                        {
+                          "skill": "Node.js",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "partial",
+                      "points": 0.5
+                    },
+                    {
+                      "text": "Go or Kotlin",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "Go",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        },
+                        {
+                          "skill": "Kotlin",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    },
+                    {
+                      "text": "MCP",
+                      "class": "nice",
+                      "covers": [
+                        {
+                          "skill": "MCP",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    }
+                  ],
+                  "required_coverage": 0.16666666666666666,
+                  "nice_coverage": 0.0,
+                  "skill_match": 0.133,
+                  "missing": [
+                    "LLM",
+                    "Agents",
+                    "Node.js",
+                    "Go",
+                    "Kotlin"
+                  ]
+                }
+              }
+            },
+            {
+              "kind": "posting",
+              "id": "8",
+              "label": "Software Engineer · Brightloop · Amsterdam, Netherlands",
+              "status": null,
+              "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+              "row": {
+                "id": 8,
+                "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+                "company": "Brightloop",
+                "title": "Software Engineer",
+                "location": "Amsterdam, Netherlands",
+                "region": "EU",
+                "age_days": null,
+                "score": 26,
+                "reasons": [
+                  "+15 target engineering title",
+                  "+5 region EU (geo mix SE40/EU20/US40)",
+                  "+6 work rights pass (EU/EEA role)",
+                  "+0 skill match 0% from verified claims"
+                ],
+                "pending": [],
+                "seniority": "unknown",
+                "visa": "unknown",
+                "salary": {
+                  "min": 60000.0,
+                  "max": 75000.0,
+                  "currency": "EUR",
+                  "period": "year",
+                  "sek_year_min": 678000.0,
+                  "sek_year_max": 847500.0,
+                  "quote": "€60,000 - €75,000",
+                  "rates_as_of": "2026-10-01"
+                },
+                "match": {
+                  "items": [
+                    {
+                      "text": "Ruby on Rails",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "Ruby",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    },
+                    {
+                      "text": "SQL",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "SQL",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    }
+                  ],
+                  "required_coverage": 0.0,
+                  "nice_coverage": null,
+                  "skill_match": 0.0,
+                  "missing": [
+                    "Ruby",
+                    "SQL"
+                  ]
+                }
+              }
+            }
+          ],
+          "focused": {
+            "kind": "posting",
+            "id": "8",
+            "label": "Software Engineer · Brightloop · Amsterdam, Netherlands",
+            "status": null,
+            "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+            "row": {
+              "id": 8,
+              "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+              "company": "Brightloop",
+              "title": "Software Engineer",
+              "location": "Amsterdam, Netherlands",
+              "region": "EU",
+              "age_days": null,
+              "score": 26,
+              "reasons": [
+                "+15 target engineering title",
+                "+5 region EU (geo mix SE40/EU20/US40)",
+                "+6 work rights pass (EU/EEA role)",
+                "+0 skill match 0% from verified claims"
+              ],
+              "pending": [],
+              "seniority": "unknown",
+              "visa": "unknown",
+              "salary": {
+                "min": 60000.0,
+                "max": 75000.0,
+                "currency": "EUR",
+                "period": "year",
+                "sek_year_min": 678000.0,
+                "sek_year_max": 847500.0,
+                "quote": "€60,000 - €75,000",
+                "rates_as_of": "2026-10-01"
+              },
+              "match": {
+                "items": [
+                  {
+                    "text": "Ruby on Rails",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "Ruby",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "SQL",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "SQL",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  }
+                ],
+                "required_coverage": 0.0,
+                "nice_coverage": null,
+                "skill_match": 0.0,
+                "missing": [
+                  "Ruby",
+                  "SQL"
+                ]
+              }
+            }
+          },
+          "detail": {
+            "id": 8,
+            "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+            "company": "Brightloop",
+            "title": "Software Engineer",
+            "location": "Amsterdam, Netherlands",
+            "region": "EU",
+            "age_days": null,
+            "score": 26,
+            "reasons": [
+              "+15 target engineering title",
+              "+5 region EU (geo mix SE40/EU20/US40)",
+              "+6 work rights pass (EU/EEA role)",
+              "+0 skill match 0% from verified claims"
+            ],
+            "pending": [],
+            "seniority": "unknown",
+            "visa": "unknown",
+            "salary": {
+              "min": 60000.0,
+              "max": 75000.0,
+              "currency": "EUR",
+              "period": "year",
+              "sek_year_min": 678000.0,
+              "sek_year_max": 847500.0,
+              "quote": "€60,000 - €75,000",
+              "rates_as_of": "2026-10-01"
+            },
+            "match": {
+              "items": [
+                {
+                  "text": "Ruby on Rails",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "Ruby",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                },
+                {
+                  "text": "SQL",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "SQL",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                }
+              ],
+              "required_coverage": 0.0,
+              "nice_coverage": null,
+              "skill_match": 0.0,
+              "missing": [
+                "Ruby",
+                "SQL"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "keys",
+    "result": {
+      "ok": {
+        "applied": [
+          {
+            "keys": "3y",
+            "error": "counts work only on moves"
+          }
+        ],
+        "screen": {
+          "view": {
+            "screen": "today",
+            "cursor": 1,
+            "mode": "normal",
+            "pending": "",
+            "query": "",
+            "open": true,
+            "why": true,
+            "last": "y",
+            "history": [
+              "today",
+              "queue"
+            ],
+            "message": "counts work only on moves"
+          },
+          "meta": {
+            "as_of": "2026-10-23",
+            "filters": {
+              "target_only": true,
+              "regions": [
+                "EU"
+              ],
+              "seniority": [],
+              "hide_visa_no": true,
+              "salary_floor_sek": null,
+              "max_age_days": null,
+              "text": ""
+            },
+            "considered": 8,
+            "passed_filters": 2,
+            "shown": 2,
+            "by_region": {
+              "EU": 2
+            }
+          },
+          "count": 2,
+          "items": [
+            {
+              "kind": "posting",
+              "id": "2",
+              "label": "Full-Stack Engineer, Agents · Orbitkit · Berlin, Germany",
+              "status": null,
+              "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+              "row": {
+                "id": 2,
+                "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+                "company": "Orbitkit",
+                "title": "Full-Stack Engineer, Agents",
+                "location": "Berlin, Germany",
+                "region": "EU",
+                "age_days": 5,
+                "score": 72,
+                "reasons": [
+                  "+25 fullstack/product/frontend title",
+                  "+10 agentic in title",
+                  "+8 physical product (devices/robots/vehicles/energy)",
+                  "+15 fresh (5d)",
+                  "+5 region EU (geo mix SE40/EU20/US40)",
+                  "+6 work rights pass (EU/EEA role)",
+                  "+3 skill match 13% from verified claims"
+                ],
+                "pending": [],
+                "seniority": "unknown",
+                "visa": "unknown",
+                "salary": null,
+                "match": {
+                  "items": [
+                    {
+                      "text": "Experience building LLM agents",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "LLM",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        },
+                        {
+                          "skill": "Agents",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    },
+                    {
+                      "text": "TypeScript and Node.js",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "TypeScript",
+                          "claim": "project:statechart-lab:language",
+                          "tier": "proven",
+                          "points": 1.0,
+                          "unverified": "skill:typescript:declared"
+                        },
+                        {
+                          "skill": "Node.js",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "partial",
+                      "points": 0.5
+                    },
+                    {
+                      "text": "Go or Kotlin",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "Go",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        },
+                        {
+                          "skill": "Kotlin",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    },
+                    {
+                      "text": "MCP",
+                      "class": "nice",
+                      "covers": [
+                        {
+                          "skill": "MCP",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    }
+                  ],
+                  "required_coverage": 0.16666666666666666,
+                  "nice_coverage": 0.0,
+                  "skill_match": 0.133,
+                  "missing": [
+                    "LLM",
+                    "Agents",
+                    "Node.js",
+                    "Go",
+                    "Kotlin"
+                  ]
+                }
+              }
+            },
+            {
+              "kind": "posting",
+              "id": "8",
+              "label": "Software Engineer · Brightloop · Amsterdam, Netherlands",
+              "status": null,
+              "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+              "row": {
+                "id": 8,
+                "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+                "company": "Brightloop",
+                "title": "Software Engineer",
+                "location": "Amsterdam, Netherlands",
+                "region": "EU",
+                "age_days": null,
+                "score": 26,
+                "reasons": [
+                  "+15 target engineering title",
+                  "+5 region EU (geo mix SE40/EU20/US40)",
+                  "+6 work rights pass (EU/EEA role)",
+                  "+0 skill match 0% from verified claims"
+                ],
+                "pending": [],
+                "seniority": "unknown",
+                "visa": "unknown",
+                "salary": {
+                  "min": 60000.0,
+                  "max": 75000.0,
+                  "currency": "EUR",
+                  "period": "year",
+                  "sek_year_min": 678000.0,
+                  "sek_year_max": 847500.0,
+                  "quote": "€60,000 - €75,000",
+                  "rates_as_of": "2026-10-01"
+                },
+                "match": {
+                  "items": [
+                    {
+                      "text": "Ruby on Rails",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "Ruby",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    },
+                    {
+                      "text": "SQL",
+                      "class": "required",
+                      "covers": [
+                        {
+                          "skill": "SQL",
+                          "claim": null,
+                          "tier": "missing",
+                          "points": 0.0,
+                          "unverified": null
+                        }
+                      ],
+                      "years": null,
+                      "years_ok": null,
+                      "status": "missing",
+                      "points": 0.0
+                    }
+                  ],
+                  "required_coverage": 0.0,
+                  "nice_coverage": null,
+                  "skill_match": 0.0,
+                  "missing": [
+                    "Ruby",
+                    "SQL"
+                  ]
+                }
+              }
+            }
+          ],
+          "focused": {
+            "kind": "posting",
+            "id": "8",
+            "label": "Software Engineer · Brightloop · Amsterdam, Netherlands",
+            "status": null,
+            "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+            "row": {
+              "id": 8,
+              "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+              "company": "Brightloop",
+              "title": "Software Engineer",
+              "location": "Amsterdam, Netherlands",
+              "region": "EU",
+              "age_days": null,
+              "score": 26,
+              "reasons": [
+                "+15 target engineering title",
+                "+5 region EU (geo mix SE40/EU20/US40)",
+                "+6 work rights pass (EU/EEA role)",
+                "+0 skill match 0% from verified claims"
+              ],
+              "pending": [],
+              "seniority": "unknown",
+              "visa": "unknown",
+              "salary": {
+                "min": 60000.0,
+                "max": 75000.0,
+                "currency": "EUR",
+                "period": "year",
+                "sek_year_min": 678000.0,
+                "sek_year_max": 847500.0,
+                "quote": "€60,000 - €75,000",
+                "rates_as_of": "2026-10-01"
+              },
+              "match": {
+                "items": [
+                  {
+                    "text": "Ruby on Rails",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "Ruby",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "SQL",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "SQL",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  }
+                ],
+                "required_coverage": 0.0,
+                "nice_coverage": null,
+                "skill_match": 0.0,
+                "missing": [
+                  "Ruby",
+                  "SQL"
+                ]
+              }
+            }
+          },
+          "detail": {
+            "id": 8,
+            "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+            "company": "Brightloop",
+            "title": "Software Engineer",
+            "location": "Amsterdam, Netherlands",
+            "region": "EU",
+            "age_days": null,
+            "score": 26,
+            "reasons": [
+              "+15 target engineering title",
+              "+5 region EU (geo mix SE40/EU20/US40)",
+              "+6 work rights pass (EU/EEA role)",
+              "+0 skill match 0% from verified claims"
+            ],
+            "pending": [],
+            "seniority": "unknown",
+            "visa": "unknown",
+            "salary": {
+              "min": 60000.0,
+              "max": 75000.0,
+              "currency": "EUR",
+              "period": "year",
+              "sek_year_min": 678000.0,
+              "sek_year_max": 847500.0,
+              "quote": "€60,000 - €75,000",
+              "rates_as_of": "2026-10-01"
+            },
+            "match": {
+              "items": [
+                {
+                  "text": "Ruby on Rails",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "Ruby",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                },
+                {
+                  "text": "SQL",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "SQL",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                }
+              ],
+              "required_coverage": 0.0,
+              "nice_coverage": null,
+              "skill_match": 0.0,
+              "missing": [
+                "Ruby",
+                "SQL"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "op": "nav",
+    "result": {
+      "ok": {
+        "open_url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008"
+      }
+    }
+  },
+  {
+    "op": "view",
+    "result": {
+      "ok": {
+        "view": {
+          "screen": "today",
+          "cursor": 1,
+          "mode": "normal",
+          "pending": "",
+          "query": "",
+          "open": true,
+          "why": true,
+          "last": "y",
+          "history": [
+            "today",
+            "queue"
+          ],
+          "message": null
+        },
+        "meta": {
+          "as_of": "2026-10-23",
+          "filters": {
+            "target_only": true,
+            "regions": [
+              "EU"
+            ],
+            "seniority": [],
+            "hide_visa_no": true,
+            "salary_floor_sek": null,
+            "max_age_days": null,
+            "text": ""
+          },
+          "considered": 8,
+          "passed_filters": 2,
+          "shown": 2,
+          "by_region": {
+            "EU": 2
+          }
+        },
+        "count": 2,
+        "items": [
+          {
+            "kind": "posting",
+            "id": "2",
+            "label": "Full-Stack Engineer, Agents · Orbitkit · Berlin, Germany",
+            "status": null,
+            "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+            "row": {
+              "id": 2,
+              "url": "https://jobs.ashbyhq.com/orbitkit/aaaaaaaa-0000-4000-8000-000000000002",
+              "company": "Orbitkit",
+              "title": "Full-Stack Engineer, Agents",
+              "location": "Berlin, Germany",
+              "region": "EU",
+              "age_days": 5,
+              "score": 72,
+              "reasons": [
+                "+25 fullstack/product/frontend title",
+                "+10 agentic in title",
+                "+8 physical product (devices/robots/vehicles/energy)",
+                "+15 fresh (5d)",
+                "+5 region EU (geo mix SE40/EU20/US40)",
+                "+6 work rights pass (EU/EEA role)",
+                "+3 skill match 13% from verified claims"
+              ],
+              "pending": [],
+              "seniority": "unknown",
+              "visa": "unknown",
+              "salary": null,
+              "match": {
+                "items": [
+                  {
+                    "text": "Experience building LLM agents",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "LLM",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      },
+                      {
+                        "skill": "Agents",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "TypeScript and Node.js",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "TypeScript",
+                        "claim": "project:statechart-lab:language",
+                        "tier": "proven",
+                        "points": 1.0,
+                        "unverified": "skill:typescript:declared"
+                      },
+                      {
+                        "skill": "Node.js",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "partial",
+                    "points": 0.5
+                  },
+                  {
+                    "text": "Go or Kotlin",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "Go",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      },
+                      {
+                        "skill": "Kotlin",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "MCP",
+                    "class": "nice",
+                    "covers": [
+                      {
+                        "skill": "MCP",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  }
+                ],
+                "required_coverage": 0.16666666666666666,
+                "nice_coverage": 0.0,
+                "skill_match": 0.133,
+                "missing": [
+                  "LLM",
+                  "Agents",
+                  "Node.js",
+                  "Go",
+                  "Kotlin"
+                ]
+              }
+            }
+          },
+          {
+            "kind": "posting",
+            "id": "8",
+            "label": "Software Engineer · Brightloop · Amsterdam, Netherlands",
+            "status": null,
+            "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+            "row": {
+              "id": 8,
+              "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+              "company": "Brightloop",
+              "title": "Software Engineer",
+              "location": "Amsterdam, Netherlands",
+              "region": "EU",
+              "age_days": null,
+              "score": 26,
+              "reasons": [
+                "+15 target engineering title",
+                "+5 region EU (geo mix SE40/EU20/US40)",
+                "+6 work rights pass (EU/EEA role)",
+                "+0 skill match 0% from verified claims"
+              ],
+              "pending": [],
+              "seniority": "unknown",
+              "visa": "unknown",
+              "salary": {
+                "min": 60000.0,
+                "max": 75000.0,
+                "currency": "EUR",
+                "period": "year",
+                "sek_year_min": 678000.0,
+                "sek_year_max": 847500.0,
+                "quote": "€60,000 - €75,000",
+                "rates_as_of": "2026-10-01"
+              },
+              "match": {
+                "items": [
+                  {
+                    "text": "Ruby on Rails",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "Ruby",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  },
+                  {
+                    "text": "SQL",
+                    "class": "required",
+                    "covers": [
+                      {
+                        "skill": "SQL",
+                        "claim": null,
+                        "tier": "missing",
+                        "points": 0.0,
+                        "unverified": null
+                      }
+                    ],
+                    "years": null,
+                    "years_ok": null,
+                    "status": "missing",
+                    "points": 0.0
+                  }
+                ],
+                "required_coverage": 0.0,
+                "nice_coverage": null,
+                "skill_match": 0.0,
+                "missing": [
+                  "Ruby",
+                  "SQL"
+                ]
+              }
+            }
+          }
+        ],
+        "focused": {
+          "kind": "posting",
+          "id": "8",
+          "label": "Software Engineer · Brightloop · Amsterdam, Netherlands",
+          "status": null,
+          "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+          "row": {
+            "id": 8,
+            "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+            "company": "Brightloop",
+            "title": "Software Engineer",
+            "location": "Amsterdam, Netherlands",
+            "region": "EU",
+            "age_days": null,
+            "score": 26,
+            "reasons": [
+              "+15 target engineering title",
+              "+5 region EU (geo mix SE40/EU20/US40)",
+              "+6 work rights pass (EU/EEA role)",
+              "+0 skill match 0% from verified claims"
+            ],
+            "pending": [],
+            "seniority": "unknown",
+            "visa": "unknown",
+            "salary": {
+              "min": 60000.0,
+              "max": 75000.0,
+              "currency": "EUR",
+              "period": "year",
+              "sek_year_min": 678000.0,
+              "sek_year_max": 847500.0,
+              "quote": "€60,000 - €75,000",
+              "rates_as_of": "2026-10-01"
+            },
+            "match": {
+              "items": [
+                {
+                  "text": "Ruby on Rails",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "Ruby",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                },
+                {
+                  "text": "SQL",
+                  "class": "required",
+                  "covers": [
+                    {
+                      "skill": "SQL",
+                      "claim": null,
+                      "tier": "missing",
+                      "points": 0.0,
+                      "unverified": null
+                    }
+                  ],
+                  "years": null,
+                  "years_ok": null,
+                  "status": "missing",
+                  "points": 0.0
+                }
+              ],
+              "required_coverage": 0.0,
+              "nice_coverage": null,
+              "skill_match": 0.0,
+              "missing": [
+                "Ruby",
+                "SQL"
+              ]
+            }
+          }
+        },
+        "detail": {
+          "id": 8,
+          "url": "https://jobs.ashbyhq.com/brightloop/aaaaaaaa-0000-4000-8000-000000000008",
+          "company": "Brightloop",
+          "title": "Software Engineer",
+          "location": "Amsterdam, Netherlands",
+          "region": "EU",
+          "age_days": null,
+          "score": 26,
+          "reasons": [
+            "+15 target engineering title",
+            "+5 region EU (geo mix SE40/EU20/US40)",
+            "+6 work rights pass (EU/EEA role)",
+            "+0 skill match 0% from verified claims"
+          ],
+          "pending": [],
+          "seniority": "unknown",
+          "visa": "unknown",
+          "salary": {
+            "min": 60000.0,
+            "max": 75000.0,
+            "currency": "EUR",
+            "period": "year",
+            "sek_year_min": 678000.0,
+            "sek_year_max": 847500.0,
+            "quote": "€60,000 - €75,000",
+            "rates_as_of": "2026-10-01"
+          },
+          "match": {
+            "items": [
+              {
+                "text": "Ruby on Rails",
+                "class": "required",
+                "covers": [
+                  {
+                    "skill": "Ruby",
+                    "claim": null,
+                    "tier": "missing",
+                    "points": 0.0,
+                    "unverified": null
+                  }
+                ],
+                "years": null,
+                "years_ok": null,
+                "status": "missing",
+                "points": 0.0
+              },
+              {
+                "text": "SQL",
+                "class": "required",
+                "covers": [
+                  {
+                    "skill": "SQL",
+                    "claim": null,
+                    "tier": "missing",
+                    "points": 0.0,
+                    "unverified": null
+                  }
+                ],
+                "years": null,
+                "years_ok": null,
+                "status": "missing",
+                "points": 0.0
+              }
+            ],
+            "required_coverage": 0.0,
+            "nice_coverage": null,
+            "skill_match": 0.0,
+            "missing": [
+              "Ruby",
+              "SQL"
+            ]
+          }
+        }
+      }
+    }
   }
 ]

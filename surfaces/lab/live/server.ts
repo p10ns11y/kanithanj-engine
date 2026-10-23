@@ -196,13 +196,20 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       return json(res, 200, { status: st(['claim', id, event]).trim() });
     } catch (e: any) { return json(res, 409, { error: String(e.stderr ?? e).trim() }); }
   }
-  // Today (session 4): the core ranks and persists the list as shown; GET returns the last list, POST rebuilds it.
-  if (p === '/api/today') {
+  // Today, Queue, Profile (session 6): the core owns the view. The client sends key tokens or command strings and
+  // draws the screen it gets back; we only forward to `kanithanj-state call` and unwrap the kanithanj.cli/v1 envelope.
+  if (p === '/api/view' || p === '/api/keys' || p === '/api/command' || p === '/api/today') {
     if (!C.stateBin || !C.stateDb) return json(res, 503, { error: 'profile store not configured (KANITHANJ_STATE_BIN, KANITHANJ_STATE_DB)' });
-    const st = (args: string[]) => JSON.parse(execFileSync(C.stateBin, [C.stateDb, ...args], { encoding: 'utf8' }));
-    // Thin client: the core owns ranking; we only unwrap the kanithanj.cli/v1 envelope.
-    const last = req.method === 'POST' ? null : st(['today-last'])?.data;
-    return json(res, 200, last ?? st(['today', today()]).data);
+    const call = (op: string, args: unknown) => {
+      try { return JSON.parse(execFileSync(C.stateBin, [C.stateDb, 'call', op, JSON.stringify(args)], { encoding: 'utf8' })); }
+      catch (e: any) { try { return JSON.parse(e.stdout); } catch { return { ok: false, error: String(e) }; } }
+    };
+    const b = req.method === 'POST' ? await body(req) : {};
+    const out = p === '/api/view' ? call('view', {})
+      : p === '/api/keys' ? call('keys', { keys: String(b.keys ?? '') })
+      : p === '/api/command' ? call('command', { text: String(b.text ?? '') })
+      : req.method === 'POST' ? call('today', {}) : call('today_last', {});
+    return out.ok ? json(res, 200, out.data) : json(res, 400, { error: out.error });
   }
   return json(res, 404, { error: 'unknown' });
 }

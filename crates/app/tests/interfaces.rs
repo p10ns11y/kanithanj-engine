@@ -285,6 +285,13 @@ fn tools_are_labelled_and_none_submits() {
             "today",
             "today_last",
             "filters",
+            "view",
+            "parse",
+            "nav",
+            "keys",
+            "command",
+            "undo",
+            "redo",
             "search"
         ]
     );
@@ -303,8 +310,8 @@ fn tools_are_labelled_and_none_submits() {
         assert_eq!(a["openWorldHint"], false);
         match effect {
             "read" => assert!(desc.ends_with("Read only."), "{name}"),
-            "stateful" => assert!(desc.starts_with("STATEFUL:"), "{name}"),
-            "destructive" => assert!(desc.starts_with("DESTRUCTIVE:"), "{name}"),
+            "stateful" => assert!(desc.starts_with("STATEFUL"), "{name}"),
+            "destructive" => assert!(desc.starts_with("DESTRUCTIVE"), "{name}"),
             e => panic!("{e}"),
         }
         assert_eq!(t["inputSchema"]["type"], "object");
@@ -316,7 +323,7 @@ fn tools_are_labelled_and_none_submits() {
         .filter(|t| t["annotations"]["destructiveHint"] == true)
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(destructive, ["claim_reject", "claim_fix"]);
+    assert_eq!(destructive, ["claim_reject", "claim_fix", "keys", "command"]);
     // Unknown tools (including any submit) are refused by every interface.
     let r = p.request("tools/call", json!({"name": "submit_application", "arguments": {}})).1;
     assert_eq!(r["error"]["code"], -32602);
@@ -345,6 +352,13 @@ fn tools_are_labelled_and_none_submits() {
     let (notes, _) = a.request("session/prompt", json!({"sessionId": sid, "prompt": [{"type": "text", "text": "/claim_reject {\"id\":\"project:dotfiles:repo\"}"}]}));
     assert_eq!(notes[0]["params"]["update"]["kind"], "edit", "writes show as edit tool calls in ACP");
     assert_eq!(notes[0]["params"]["update"]["_meta"]["kanithanj/effect"], "destructive");
+    // A thin ACP client can send plain command strings; they run through the `command` operation.
+    let (notes, _) = a.request(
+        "session/prompt",
+        json!({"sessionId": sid, "prompt": [{"type": "text", "text": ":verify skill:react:declared"}]}),
+    );
+    assert_eq!(notes[0]["params"]["update"]["rawInput"], json!({"text": ":verify skill:react:declared"}));
+    assert_eq!(notes[1]["params"]["update"]["rawOutput"]["result"]["applied"][0]["op"], "claim_verify");
 }
 
 #[test]
