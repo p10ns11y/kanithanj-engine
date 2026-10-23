@@ -440,5 +440,9 @@ fn http_refuses_rebinding_hosts_non_json_and_survives_bad_dates() {
         let r = h.rpc(2, "tools/call", json!({"name": "today", "arguments": args}));
         assert_eq!(r["result"]["isError"], true, "{args}");
     }
+    let r = h.rpc(4, "tools/call", json!({"name": "search", "arguments": {"inputs": {}, "limit": 1_000_000}}));
+    assert_eq!(r["result"]["isError"], false, "the bridge's full-index limit stays allowed");
+    let r = h.rpc(5, "tools/call", json!({"name": "search", "arguments": {"inputs": {}, "limit": 0}}));
+    assert_eq!(r["result"]["isError"], true);
     assert!(h.rpc(3, "ping", json!({}))["result"].is_object(), "still serving");
 }
