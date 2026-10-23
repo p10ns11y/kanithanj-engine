@@ -6,6 +6,10 @@
 //!   kanithanj-state <db> import-linkedin <export-dir> | import-github <repos.json>
 //!   kanithanj-state <db> profile | export | claim <id> <EVENT> | correct <id> <value> | pref <key> <value>
 //!   kanithanj-state <db> first-run <EVENT>   (guards read from the database)
+//!   kanithanj-state <db> ingest-postings <file>  (JSON lines {url,source,company,title,location,description}
+//!                                                or a pull file {"roles":[{co,ats,title,loc,url,desc}]})
+//!   kanithanj-state <db> import-checks <posting_check.json> | close-missing <source> <urls-file> | postings
+//!   kanithanj-state - parse <jsonl>             (no db: parse {title,description} lines, one JSON line out each)
 //! Never submits anything; it only moves chart state.
 use kanithanj_app::{bundled, store::Store, CHARTS};
 use serde_json::json;
@@ -36,7 +40,39 @@ fn arg(args: &[String], i: usize) -> Result<&str, String> {
     args.get(i).map(String::as_str).ok_or_else(|| format!("missing argument {i}"))
 }
 
+fn rows(path: &str) -> Result<Vec<serde_json::Value>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+        if let Some(a) = v.as_array() {
+            return Ok(a.clone());
+        }
+        if let Some(a) = v["roles"].as_array() {
+            return Ok(a
+                .iter()
+                .map(|r| {
+                    json!({"url": r["url"], "source": format!("ats:{}", r["ats"].as_str().unwrap_or("unknown")),
+                    "company": r["co"], "title": r["title"], "location": r["loc"], "description": r["desc"]})
+                })
+                .collect());
+        }
+    }
+    text.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).map_err(|e| e.to_string())).collect()
+}
+
+fn s<'a>(v: &'a serde_json::Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or("")
+}
+
 fn run(args: &[String]) -> Result<String, String> {
+    if args.first().map(String::as_str) == Some("-") && args.get(1).map(String::as_str) == Some("parse") {
+        let mut o = String::new();
+        for r in rows(arg(args, 2)?)? {
+            let p = kanithanj_app::posting::parse(s(&r, "title"), s(&r, "description"));
+            o += &json!({"url": r["url"], "parsed": p}).to_string();
+            o.push('\n');
+        }
+        return Ok(o);
+    }
     let db = args.first().ok_or("usage: kanithanj-state <db> <show|send|check|drive>")?;
     let mut st = open(db)?;
     let out = match args.get(1).map(String::as_str) {
@@ -107,6 +143,34 @@ fn run(args: &[String]) -> Result<String, String> {
                 None => return Err(format!("{} not allowed now (guards: {g:?})", arg(args, 2)?)),
             }
         }
+        Some("ingest-postings") => {
+            let (mut new, mut merged) = (0, 0);
+            for r in rows(arg(args, 2)?)? {
+                let p = kanithanj_app::postings::Incoming {
+                    url: s(&r, "url"), source: s(&r, "source"), company: s(&r, "company"),
+                    title: s(&r, "title"), location: s(&r, "location"), description: s(&r, "description"),
+                };
+                if p.url.is_empty() {
+                    continue;
+                }
+                if st.ingest_posting(&p)?.1 { merged += 1 } else { new += 1 }
+            }
+            format!("{new} new, {merged} merged into existing postings\n")
+        }
+        Some("import-checks") => {
+            let mut n = BTreeMap::<String, usize>::new();
+            for r in rows(arg(args, 2)?)? {
+                if let Some(status) = st.record_check(s(&r, "url"), s(&r, "status"), s(&r, "evidence"))? {
+                    *n.entry(status).or_default() += 1;
+                }
+            }
+            format!("{n:?}\n")
+        }
+        Some("close-missing") => {
+            let urls: Vec<String> = std::fs::read_to_string(arg(args, 3)?).map_err(|e| e.to_string())?.lines().map(str::to_string).collect();
+            format!("{} closed\n", st.close_missing(arg(args, 2)?, &urls)?)
+        }
+        Some("postings") => serde_json::to_string_pretty(&st.postings()?).map_err(|e| e.to_string())? + "\n",
         _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run>".into()),
     };
     st.close()?;
