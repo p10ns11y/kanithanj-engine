@@ -23,3 +23,7 @@ main.tw { display: block; max-width: 1240px }
 .tw-c[data-tier="check"] { color: var(--mark-pending) } .tw-c[data-tier="missing"] { color: var(--mark-veto) }
 .tw-err { color: var(--mark-veto); font: 500 13px var(--mono) }
 @media (max-width: 820px) { .tw-grid { grid-template-columns: 1fr } }
+
+/* claim rows (Queue, Profile): the status word replaces the score */
+.tw-list li[data-status] .tw-score { font-size: 11px; letter-spacing: 0.02em; align-self: start; padding-top: 4px; }
+.tw-msg { margin: 0 0 12px; font-size: 13px; }

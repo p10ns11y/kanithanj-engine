@@ -3,6 +3,7 @@
 //! Nothing here submits anything.
 pub mod acp;
 pub mod api;
+pub mod ccm;
 pub mod chart;
 pub mod csv;
 pub mod matching;

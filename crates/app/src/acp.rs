@@ -1,5 +1,6 @@
 //! ACP agent over the core operation table (session 5, https://agentclientprotocol.com): JSON-RPC 2.0,
-//! newline-delimited on stdio. A prompt is one slash command per text block, `/<operation> {json args}`;
+//! newline-delimited on stdio. Each prompt line is `/<operation> {json args}`, or a CCM command string
+//! (`:verify <id>`, `5j`, `gq`) run through the `command` operation;
 //! each runs as an ACP tool call (kind `read` or `edit`) whose rawOutput is the core result. Stateful and
 //! destructive commands say so in their description. Nothing here submits an application.
 use crate::api::{self, Effect};
@@ -96,7 +97,10 @@ impl Agent {
                 api::OPS.iter().map(|o| o.name).collect::<Vec<_>>().join(", "))}}),
             )
         };
-        let Some(rest) = line.strip_prefix('/') else { return vec![help()] };
+        // `/<op> {json}` calls an operation; any other line is a command string (`:verify <id>`, `5j`, `gq`).
+        let Some(rest) = line.strip_prefix('/') else {
+            return self.tool(st, sid, api::op("command").unwrap(), json!({"text": line}));
+        };
         let (name, raw) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
         let Some(o) = api::op(name) else { return vec![help()] };
         let args: Value = if raw.trim().is_empty() {
@@ -112,6 +116,11 @@ impl Agent {
                 }
             }
         };
+        self.tool(st, sid, o, args)
+    }
+
+    fn tool(&mut self, st: &mut Store, sid: &str, o: &api::Op, args: Value) -> Vec<Value> {
+        let name = o.name;
         self.calls += 1;
         let tc = format!("call-{}", self.calls);
         let kind = if o.effect == Effect::Read { "read" } else { "edit" };

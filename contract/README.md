@@ -39,3 +39,17 @@ Registering the MCP server with an MCP client (stdio; the client starts the proc
 ```
 
 Or start `kanithanj-mcp --db <db> --http 127.0.0.1:4192` and register `{ "url": "http://127.0.0.1:4192/mcp" }`.
+
+## CCM command layer (session 6)
+
+Command, Count, Motion (`crates/app/src/ccm.rs`). Thin clients send key tokens (`keys`: `5j`, `gq`, `y`,
+`<Enter>`, `<Esc>`, `<C-r>`) or command strings (`command`: `:verify <id>`, `:today 2026-10-23`); the core parses
+them with one grammar and each complete command is exactly one operation call (`parse` shows the mapping without
+running it). The view (screen, cursor, mode, pending keys, search) is persisted in `view_state`, so every
+interface and every restart sees the same screen; `view` returns it ready to draw.
+
+Undo / redo: every change to claims and Today goes to `action_log` with its inverse, whichever interface made it.
+`undo` runs the inverse through the same operations (chart guards still apply); `redo` re-applies; a new change
+clears redo. Rejected and superseded claims are final, so undo refuses at them with the reason. Moves are not
+undo steps (as in Vim). Counts work only on moves; `y`/`n` mean verify/reject; `o` on a posting returns its URL
+for the client to open. Nothing submits an application. ACP prompts that don't start with `/` run as `command`.
