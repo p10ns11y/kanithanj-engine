@@ -41,6 +41,22 @@ pub fn region(location: &str) -> &'static str {
 pub fn family(title: &str) -> Option<&'static str> {
     let t = title.to_lowercase();
     let has = |p: &str| p.split('|').any(|x| t.contains(x));
+    // People-management and executive titles are not target roles, even when they say "engineer(ing)". Only the
+    // role part counts: "Software Engineer, Ads Manager" names a product after the comma and stays a target.
+    static MGMT: OnceLock<Regex> = OnceLock::new();
+    let role_part = t
+        .split([',', '(', '|'])
+        .next()
+        .unwrap_or("")
+        .split(" - ")
+        .next()
+        .unwrap_or("")
+        .split(" – ")
+        .next()
+        .unwrap_or("");
+    if rx(&MGMT, r"(?i)\b(manager|director|head of|vp|vice president|chief|cto)\b").is_match(role_part) {
+        return None;
+    }
     if has("full stack|full-stack|fullstack|product engineer|frontend|front-end|front end|ui engineer|web engineer|design engineer") {
         Some("product")
     } else if has("forward deployed|agent|applied ai|applied si|llm") && has("engineer|developer") {
