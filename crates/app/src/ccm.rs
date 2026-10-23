@@ -371,7 +371,7 @@ impl Store {
         if let Some(m) = a["motion"].as_str() {
             let n = a["count"].as_u64().unwrap_or(1) as usize;
             v.cursor = match m {
-                "down" => (v.cursor + n).min(last),
+                "down" => v.cursor.saturating_add(n).min(last),
                 "up" => v.cursor.saturating_sub(n),
                 "top" => 0,
                 "bottom" => last,

@@ -284,3 +284,62 @@ fn view_navigation() {
     assert_eq!(parsed[0]["op"], "nav");
     assert_eq!(parsed[1]["op"], "claim_verify");
 }
+
+#[test]
+fn hostile_keys_never_panic() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    call(&mut s, "nav", &json!({"screen": "queue"})).unwrap();
+    for k in [
+        "jj99999999999999999999999999j",
+        "j",
+        "18446744073709551615j",
+        "<",
+        "<>",
+        "<<Enter>",
+        "<C-r",
+        "å<Esc>ü",
+        ":",
+        ":<Enter>",
+        ":fix<Enter>",
+        ":match x<Enter>",
+        "/åäö<BS><BS><BS><BS><Enter>",
+        "....",
+        "g",
+        "5g",
+        "9999G",
+        "<Down><Up><lt>",
+        "u<C-r>u<C-r>",
+    ] {
+        let r = call(&mut s, "keys", &json!({"keys": k}));
+        assert!(r.is_ok(), "{k:?}: {r:?}");
+    }
+    let v = call(&mut s, "view", &json!({})).unwrap();
+    assert!(v["view"]["cursor"].as_u64().unwrap() < v["count"].as_u64().unwrap().max(1));
+    assert!(call(&mut s, "nav", &json!({"motion": "down", "count": u64::MAX})).is_ok());
+}
+
+#[test]
+fn redo_and_undo_never_revive_a_claim_finalised_outside_the_log() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let id = "skill:rust:declared";
+    call(&mut s, "claim_verify", &json!({"id": id})).unwrap();
+    call(&mut s, "undo", &json!({})).unwrap();
+    // Rejected through the confirm screen's direct path, which doesn't touch action_log.
+    assert_eq!(s.claim_event(id, "REJECT").unwrap().as_deref(), Some("rejected"));
+    assert!(call(&mut s, "redo", &json!({})).is_err());
+    let st = |s: &Store| {
+        s.profile_view().unwrap()["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|e| e["claims"].as_array().unwrap().clone())
+            .find(|c| c["id"] == id)
+            .unwrap()["status"]
+            .clone()
+    };
+    assert_eq!(st(&s), "rejected");
+    assert!(call(&mut s, "undo", &json!({})).is_err() || st(&s) == "rejected");
+    assert_eq!(st(&s), "rejected");
+}
