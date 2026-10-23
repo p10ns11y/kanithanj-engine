@@ -222,7 +222,9 @@
         "skill",
         "claim",
         "tier",
-        "points"
+        "points",
+        "state",
+        "alternative"
       ],
       "properties": {
         "skill": {
@@ -253,6 +255,18 @@
             "string",
             "null"
           ]
+        },
+        "state": {
+          "enum": [
+            "confirmed",
+            "unconfirmed",
+            "not_found"
+          ],
+          "description": "confirmed scores; unconfirmed = found in a source, needs your yes, scores 0; not_found is the only state called missing"
+        },
+        "alternative": {
+          "type": "boolean",
+          "description": "not found, but an alternative in the same clause was found"
         }
       }
     },
@@ -263,7 +277,8 @@
         "required_coverage",
         "nice_coverage",
         "skill_match",
-        "missing"
+        "missing",
+        "unconfirmed"
       ],
       "properties": {
         "items": {
@@ -275,7 +290,8 @@
               "class",
               "covers",
               "status",
-              "points"
+              "points",
+              "missing"
             ],
             "properties": {
               "text": {
@@ -309,12 +325,19 @@
                 "enum": [
                   "covered",
                   "partial",
+                  "needs_yes",
                   "missing",
                   "unscored"
                 ]
               },
               "points": {
                 "type": "number"
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -344,6 +367,25 @@
           "type": "array",
           "items": {
             "type": "string"
+          },
+          "description": "required skills (and years) not found in any source; found-but-unconfirmed skills are never listed"
+        },
+        "unconfirmed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "skill",
+              "claim"
+            ],
+            "properties": {
+              "skill": {
+                "type": "string"
+              },
+              "claim": {
+                "type": "string"
+              }
+            }
           }
         }
       }

@@ -3,7 +3,7 @@
 //!   kanithanj-state <db> send <instance> <chart> <EVENT> [guard=true ...]
 //!   kanithanj-state <db> check          (snapshot == replay for every instance)
 //!   kanithanj-state <db> drive <n>      (cycle synthetic events; used by the kill -9 test)
-//!   kanithanj-state <db> import-linkedin <export-dir> | import-github <repos.json>
+//!   kanithanj-state <db> import-linkedin <export-dir> | import-github <repos.json> | import-cv <CLAIMS.md>
 //!   kanithanj-state <db> profile | export | claim <id> <EVENT> | correct <id> <value> | pref <key> <value>
 //!   kanithanj-state <db> first-run <EVENT>   (guards read from the database)
 //!   kanithanj-state <db> ingest-postings <file>  (JSON lines {url,source,company,title,location,description}
@@ -127,6 +127,7 @@ fn run(args: &[String]) -> Result<String, String> {
         }
         Some("import-linkedin") => format!("{} claims added\n", st.import_linkedin(Path::new(arg(args, 2)?))?),
         Some("import-github") => format!("{} claims added\n", st.import_github(Path::new(arg(args, 2)?))?),
+        Some("import-cv") => format!("{} claims added\n", st.import_cv(Path::new(arg(args, 2)?))?),
         Some("profile") => serde_json::to_string_pretty(&st.profile_view()?).map_err(|e| e.to_string())? + "\n",
         Some("export") => serde_json::to_string_pretty(&st.export_verified()?).map_err(|e| e.to_string())? + "\n",
         Some("claim") => match st.claim_event(arg(args, 2)?, arg(args, 3)?)? {
@@ -227,7 +228,7 @@ fn run(args: &[String]) -> Result<String, String> {
             out
         }
         Some("postings") => serde_json::to_string_pretty(&st.postings()?).map_err(|e| e.to_string())? + "\n",
-        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|profile|export|claim|correct|pref|first-run|ingest-postings|import-checks|close-missing|postings|today|today-last|match|filters|call|ops|agui>".into()),
+        _ => return Err("usage: kanithanj-state <db> <show|send|check|drive|import-linkedin|import-github|import-cv|profile|export|claim|correct|pref|first-run|ingest-postings|import-checks|close-missing|postings|today|today-last|match|filters|call|ops|agui>".into()),
     };
     st.close()?;
     Ok(out)

@@ -88,7 +88,7 @@ fn grammar_waits_and_refuses() {
     assert_eq!(bad("3y", Some(&c)), "counts work only on moves");
     assert_eq!(bad("3gt", None), "counts work only on moves");
     assert!(bad("gx", None).contains("unknown g command"));
-    assert!(bad("y", Some(&p)).contains("triage"));
+    assert!(bad("y", Some(&p)).contains("nothing on this card needs your yes"));
     assert!(bad("y", None).contains("no claim"));
     assert!(bad("n", Some(&p)).contains("no claim"));
     assert!(bad("o", None).contains("no item"));
@@ -342,4 +342,57 @@ fn redo_and_undo_never_revive_a_claim_finalised_outside_the_log() {
     assert_eq!(st(&s), "rejected");
     assert!(call(&mut s, "undo", &json!({})).is_err() || st(&s) == "rejected");
     assert_eq!(st(&s), "rejected");
+}
+
+#[test]
+fn y_on_a_today_card_confirms_the_next_found_skill() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    s.ingest_posting(&kanithanj_app::postings::Incoming {
+        url: "https://jobs.ashbyhq.com/x/2",
+        source: "ats:ashby",
+        company: "Synthwave",
+        title: "Senior Product Engineer (TS/Vue)",
+        location: "Stockholm",
+        description: "What you need:\n- TypeScript and Node.js\n- Vue",
+    })
+    .unwrap();
+    call(&mut s, "today", &json!({"date": "2026-10-23"})).unwrap();
+    let r = keys(&mut s, "<Enter>");
+    let m = &r["screen"]["detail"]["match"];
+    assert_eq!(m["missing"], json!(["Node.js", "Vue"]), "found-unconfirmed TypeScript is not missing");
+    assert_eq!(m["items"][0]["covers"][0]["state"], "unconfirmed");
+    assert_eq!(m["items"][0]["status"], "missing", "Node.js is not found");
+    let claim = m["unconfirmed"][0]["claim"].as_str().unwrap().to_string();
+    assert_eq!(m["unconfirmed"][0]["skill"], "TypeScript");
+    let score0 = r["screen"]["detail"]["score"].as_i64().unwrap();
+    // y: your yes to TypeScript, on the card; the card is re-explained at once and the skill now scores
+    let r = keys(&mut s, "y");
+    assert_eq!(r["applied"][0]["op"], "claim_verify");
+    assert_eq!(r["applied"][0]["args"]["id"], claim.as_str());
+    assert_eq!(status(&s, &claim), "verified");
+    let m = &r["screen"]["detail"]["match"];
+    assert_eq!(m["items"][0]["covers"][0]["state"], "confirmed");
+    assert_eq!(m["items"][0]["status"], "partial");
+    assert!(r["screen"]["detail"]["score"].as_i64().unwrap() > score0, "confirmed skill moves the score");
+    // u undoes the yes, and the card shows it waiting again
+    let r = keys(&mut s, "u");
+    assert_eq!(status(&s, &claim), "check");
+    assert_eq!(r["screen"]["detail"]["match"]["items"][0]["covers"][0]["state"], "unconfirmed");
+    assert_eq!(r["screen"]["detail"]["score"].as_i64().unwrap(), score0);
+    // Nothing left to confirm on a card: y says so and changes nothing
+    s.ingest_posting(&kanithanj_app::postings::Incoming {
+        url: "https://jobs.ashbyhq.com/x/3",
+        source: "ats:ashby",
+        company: "Orbitkit",
+        title: "Senior Frontend Engineer",
+        location: "Stockholm",
+        description: "What you need:\n- Kotlin",
+    })
+    .unwrap();
+    call(&mut s, "today", &json!({"date": "2026-10-23"})).unwrap();
+    let r = keys(&mut s, "G");
+    assert_eq!(r["screen"]["focused"]["row"]["company"], "Orbitkit");
+    let r = keys(&mut s, "y");
+    assert_eq!(r["applied"][0]["error"], "nothing on this card needs your yes");
 }

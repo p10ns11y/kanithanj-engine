@@ -9,7 +9,8 @@
 //!   goto    := gt | gp | gq             ; Today, Profile, Queue
 //!   verb    := y | n | o | e | Enter | l | h | <Esc> | w | u | <C-r> | . | R | ?
 //!   mode    := / text <Enter> | : ex <Enter>       ; <Esc> cancels, <BS> deletes
-//! `y`/`n` mean yes/no (verify/reject) on claims. Nothing here submits an application, and `o` on a posting only
+//! `y`/`n` mean yes/no (verify/reject) on claims; `y` on a Today card verifies the first skill it shows as
+//! "needs your yes". Nothing here submits an application, and `o` on a posting only
 //! returns its URL for the client to open.
 use crate::api;
 use crate::store::{e, now, Store};
@@ -204,10 +205,14 @@ pub fn parse_one(toks: &[String], ctx: &Ctx) -> (Step, usize) {
             Some(_) => call(k, "nav", json!({"why": !v.why})),
             None => need("posting"),
         },
-        "y" => match claim {
-            Some(c) => call(k, "claim_verify", json!({"id": c.id})),
-            None if posting.is_some() => bad(k, "shortlisting arrives with triage; y verifies claims in the queue"),
-            None => need("claim"),
+        // On a posting card, `y` is your yes to the first found-but-unconfirmed skill it shows (one claim per key).
+        "y" => match (claim, posting) {
+            (Some(c), _) => call(k, "claim_verify", json!({"id": c.id})),
+            (_, Some(p)) => match p.row["match"]["unconfirmed"][0]["claim"].as_str() {
+                Some(id) => call(k, "claim_verify", json!({"id": id})),
+                None => bad(k, "nothing on this card needs your yes"),
+            },
+            _ => need("claim"),
         },
         "n" => match claim {
             Some(c) => call(k, "claim_reject", json!({"id": c.id})),
@@ -305,24 +310,22 @@ impl Store {
         let keep = |s: &str| q.is_empty() || s.to_lowercase().contains(&q);
         let mut out = vec![];
         if v.screen == "today" {
-            if let Some(t) = self.last_today()? {
-                for r in t["rows"].as_array().into_iter().flatten() {
-                    let label = format!(
-                        "{} · {} · {}",
-                        r["title"].as_str().unwrap_or(""),
-                        r["company"].as_str().unwrap_or(""),
-                        r["location"].as_str().unwrap_or("")
-                    );
-                    if keep(&label) {
-                        out.push(Item {
-                            kind: "posting",
-                            id: r["id"].to_string(),
-                            label,
-                            status: None,
-                            url: r["url"].as_str().map(str::to_string),
-                            row: r.clone(),
-                        });
-                    }
+            for r in &self.live_today_rows()? {
+                let label = format!(
+                    "{} · {} · {}",
+                    r["title"].as_str().unwrap_or(""),
+                    r["company"].as_str().unwrap_or(""),
+                    r["location"].as_str().unwrap_or("")
+                );
+                if keep(&label) {
+                    out.push(Item {
+                        kind: "posting",
+                        id: r["id"].to_string(),
+                        label,
+                        status: None,
+                        url: r["url"].as_str().map(str::to_string),
+                        row: r.clone(),
+                    });
                 }
             }
         } else {
@@ -441,7 +444,7 @@ impl Store {
             v.pending.clear();
         }
         if a["help"] == true {
-            v.message = Some("j/k move (5j), gg/G top/bottom, gt/gq/gp screens, Enter open, h back, w why, y verify, n reject, o reopen or open URL, e fix, u undo, Ctrl-r redo, . repeat, / search, : command, R refresh".into());
+            v.message = Some("j/k move (5j), gg/G top/bottom, gt/gq/gp screens, Enter open, h back, w why, y verify (on a Today card: yes to the next found skill), n reject, o reopen or open URL, e fix, u undo, Ctrl-r redo, . repeat, / search, : command, R refresh".into());
         }
         let len = self.items(&v)?.len();
         v.cursor = v.cursor.min(len.saturating_sub(1));

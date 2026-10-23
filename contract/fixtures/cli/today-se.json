@@ -56,13 +56,16 @@
                   "claim": "project:statechart-lab:language",
                   "tier": "proven",
                   "points": 1.0,
-                  "unverified": "skill:typescript:declared"
+                  "unverified": "skill:typescript:declared",
+                  "state": "confirmed",
+                  "alternative": false
                 }
               ],
               "years": 5,
               "years_ok": true,
               "status": "covered",
-              "points": 1.0
+              "points": 1.0,
+              "missing": []
             },
             {
               "text": "Experience with React",
@@ -73,13 +76,16 @@
                   "claim": "skill:react:declared",
                   "tier": "declared",
                   "points": 0.4,
-                  "unverified": null
+                  "unverified": null,
+                  "state": "confirmed",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
               "status": "partial",
-              "points": 0.4
+              "points": 0.4,
+              "missing": []
             },
             {
               "text": "PostgreSQL in production",
@@ -90,13 +96,18 @@
                   "claim": null,
                   "tier": "missing",
                   "points": 0.0,
-                  "unverified": null
+                  "unverified": null,
+                  "state": "not_found",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
               "status": "missing",
-              "points": 0.0
+              "points": 0.0,
+              "missing": [
+                "PostgreSQL"
+              ]
             },
             {
               "text": "Rust",
@@ -107,13 +118,16 @@
                   "claim": "project:tiny-sqlite-log:language",
                   "tier": "proven",
                   "points": 1.0,
-                  "unverified": "skill:rust:declared"
+                  "unverified": "skill:rust:declared",
+                  "state": "confirmed",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
               "status": "covered",
-              "points": 1.0
+              "points": 1.0,
+              "missing": []
             }
           ],
           "required_coverage": 0.4666666666666666,
@@ -121,7 +135,8 @@
           "skill_match": 0.573,
           "missing": [
             "PostgreSQL"
-          ]
+          ],
+          "unconfirmed": []
         }
       },
       {
@@ -163,20 +178,25 @@
                   "claim": "project:statechart-lab:language",
                   "tier": "proven",
                   "points": 1.0,
-                  "unverified": "skill:typescript:declared"
+                  "unverified": "skill:typescript:declared",
+                  "state": "confirmed",
+                  "alternative": false
                 },
                 {
                   "skill": "React",
                   "claim": "skill:react:declared",
                   "tier": "declared",
                   "points": 0.4,
-                  "unverified": null
+                  "unverified": null,
+                  "state": "confirmed",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
               "status": "partial",
-              "points": 0.7
+              "points": 0.7,
+              "missing": []
             },
             {
               "text": "Accessibility (WCAG)",
@@ -187,13 +207,16 @@
                   "claim": null,
                   "tier": "missing",
                   "points": 0.0,
-                  "unverified": "skill:accessibility:declared"
+                  "unverified": "skill:accessibility:declared",
+                  "state": "unconfirmed",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
-              "status": "missing",
-              "points": 0.0
+              "status": "needs_yes",
+              "points": 0.0,
+              "missing": []
             },
             {
               "text": "Design systems experience is a plus",
@@ -204,20 +227,29 @@
                   "claim": null,
                   "tier": "missing",
                   "points": 0.0,
-                  "unverified": null
+                  "unverified": null,
+                  "state": "not_found",
+                  "alternative": false
                 }
               ],
               "years": null,
               "years_ok": null,
               "status": "missing",
-              "points": 0.0
+              "points": 0.0,
+              "missing": [
+                "Design systems"
+              ]
             }
           ],
           "required_coverage": 0.35,
           "nice_coverage": 0.0,
           "skill_match": 0.28,
-          "missing": [
-            "Accessibility"
+          "missing": [],
+          "unconfirmed": [
+            {
+              "skill": "Accessibility",
+              "claim": "skill:accessibility:declared"
+            }
           ]
         }
       }

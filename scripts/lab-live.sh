@@ -4,7 +4,8 @@
 # PACKS_DIR  the application packs folder (personal data, read at runtime, never committed).
 # DATA_DIR   optional folder with: jobindex/jobs.jsonl, posting-check/posting_check.py, job-sources/{live_roles_desc.json,
 #            source_rank.csv,pull_desc.py}, private.json, legacy/{ledger.json,WATCHLIST.json},
-#            linkedin/ (official export: Positions.csv, Skills.csv), github-repos.json (gh api users/p10ns11y/repos).
+#            linkedin/ (official export: Positions.csv, Skills.csv), github-repos.json (gh api users/p10ns11y/repos;
+#            github-repos-manifests.json from scripts/github-manifests.py is used when present), cv/CLAIMS.md.
 #            Missing parts are skipped; imports are idempotent and every fact enters as check.
 # Env overrides: PORT (4180), KANITHANJ_HOME (~/.local/share/kanithanj-live), KANITHANJ_JOBS, KANITHANJ_ONLY
 # (default elevenlabs,modal,legora,lovable), LEGACY_DB (~/.local/share/collab-finder/collab-finder.db), REIMPORT=1.
@@ -42,5 +43,7 @@ echo "== open http://127.0.0.1:$PORT/  (profile confirm: /confirm.html, Today: /
 [ -n "$DATA" ] && [ -d "$DATA/linkedin" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-linkedin "$DATA/linkedin" || true
 [ -n "$KANITHANJ_JOBS" ] && [ -f "$KANITHANJ_JOBS" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" ingest-postings "$KANITHANJ_JOBS" || true
 [ -n "$KANITHANJ_PULL" ] && [ -f "$KANITHANJ_PULL" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" ingest-postings "$KANITHANJ_PULL" || true
-[ -n "$DATA" ] && [ -f "$DATA/github-repos.json" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-github "$DATA/github-repos.json" || true
+GH=$(opt github-repos-manifests.json); [ -n "$GH" ] || GH=$(opt github-repos.json)
+[ -n "$GH" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-github "$GH" || true
+CVC=$(opt cv/CLAIMS.md); [ -n "$CVC" ] && "$KANITHANJ_STATE_BIN" "$KANITHANJ_STATE_DB" import-cv "$CVC" || true
 exec node "$ROOT/surfaces/lab/live/bridge/server.js"
