@@ -297,6 +297,10 @@ fn tools_are_labelled_and_none_submits() {
             "voice",
             "voice_audio",
             "voice_log",
+            "pack_save",
+            "pack_rules",
+            "packs",
+            "pack",
             "search"
         ]
     );

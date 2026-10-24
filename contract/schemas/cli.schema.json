@@ -40,7 +40,11 @@
         "voice",
         "voice_audio",
         "voice_log",
-        "voice_start"
+        "voice_start",
+        "pack_save",
+        "pack_rules",
+        "packs",
+        "pack"
       ]
     },
     "ok": {
