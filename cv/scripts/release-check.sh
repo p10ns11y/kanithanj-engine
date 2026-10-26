@@ -12,6 +12,11 @@ PHONE="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['person'
 test -n "$PHONE"
 mk() { make -s cv KANITHANJ="$KBIN" CV_DATA="$DATA" CV_OUT="$OUT" >>"$WORK/log" 2>&1; }
 
+echo "== make cv verifies once (cv release = build + verify)"
+plan="$(make -n cv KANITHANJ=K CV_DATA=d CV_OUT=o)"
+grep -q 'K cv release' <<<"$plan"
+if grep -q 'cv verify' <<<"$plan"; then echo "make cv runs verify twice" >&2; exit 1; fi
+
 echo "== make cv twice: byte-identical, no v2"
 mk
 grep -q '^built v1 ' "$WORK/log"
