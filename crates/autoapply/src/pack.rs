@@ -178,7 +178,7 @@ pub(crate) mod tests {
         std::fs::write(
             d.join("PACK.md"),
             format!(
-                "# {company} - Senior Product Engineer - A go\nApply: https://jobs.ashbyhq.com/{id}/0000-1111/application\nLocation: Stockholm | Lane: Stockholm\n\nWhy it fits: Product engineering on a local-first agent tool.\n\n## Form\n- Name*: as usual\n- Phone*: call +46 70 123 45 67 if needed\n\n## Paste-ready answers\nI build calm, typed tools. Reach me at (070) 123-4567.\n\n## Decisions for you\n- none\n"
+                "# {company} - Senior Product Engineer - A go\nApply: https://jobs.ashbyhq.com/{id}/0000-1111/application\nLocation: Stockholm | Lane: Stockholm\n\nWhy it fits: Product engineering on a local-first agent tool.\n\n## Form\n- Name*: as usual\n- Phone*: call +99 99 999 99 99 if needed\n\n## Paste-ready answers\nI build calm, typed tools. Reach me at (099) 999-9999.\n\n## Decisions for you\n- none\n"
             ),
         )
         .unwrap();
@@ -188,8 +188,8 @@ pub(crate) mod tests {
 
     #[test]
     fn scrub_removes_phone_like_runs_keeps_dates_and_ids() {
-        let s = scrub_phones("call +46 70 123 45 67 or (070) 123-4567; posted 2026-10-27; KSP-108");
-        assert!(!s.contains("123"), "{s}");
+        let s = scrub_phones("call +99 99 999 99 99 or (099) 999-9999; posted 2026-10-27; KSP-108");
+        assert!(!s.contains("999"), "{s}");
         assert!(s.contains("[phone removed]"));
         assert!(s.contains("2026-10-27") && s.contains("KSP-108"), "{s}");
     }
@@ -206,7 +206,7 @@ pub(crate) mod tests {
         assert!(p.cv_version.starts_with("Sample-CV.pdf@"), "{}", p.cv_version);
         assert_eq!(p.relevance.as_deref(), Some("Product engineering on a local-first agent tool."));
         assert!(p.excerpt.starts_with("I build calm, typed tools."), "{}", p.excerpt);
-        assert!(!p.excerpt.contains("123"), "phone must be scrubbed: {}", p.excerpt);
+        assert!(!p.excerpt.contains("999"), "phone must be scrubbed: {}", p.excerpt);
         assert_eq!(p.sha256.len(), 64);
     }
 

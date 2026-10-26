@@ -186,6 +186,6 @@ mod tests {
         for bad in ["<script src", "<link ", "@import", "url(http", "src=\"http"] {
             assert!(!html.contains(bad), "external asset: {bad}");
         }
-        assert!(!html.contains("123 45 67") && !html.contains("123-4567"), "phone leaked");
+        assert!(!html.contains("99 999") && !html.contains("999-9999"), "phone leaked");
     }
 }
