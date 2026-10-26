@@ -14,6 +14,7 @@ pub struct OrderItem {
 /// Parse `N. Company, Role (KSP-1) - note` lines from a submit-order markdown file.
 pub fn parse_order(md: &str) -> Vec<OrderItem> {
     md.lines()
+        .filter(|l| l.contains("(KSP-"))
         .filter_map(|l| {
             let (n, rest) = l.trim().split_once(". ")?;
             let n: u32 = n.parse().ok()?;
@@ -43,8 +44,17 @@ pub fn apply_order(mut packs: Vec<Pack>, order: &[OrderItem]) -> (Vec<Pack>, Vec
             .iter()
             .enumerate()
             .filter(|(_, p)| p.company.to_lowercase().starts_with(&o.company.to_lowercase()))
-            .map(|(i, p)| (i, words(&p.role).iter().filter(|w| ow.contains(w)).count()))
-            .max_by_key(|&(_, score)| score);
+            .map(|(i, p)| {
+                let mut pw = words(&format!("{} {} {}", p.role, p.id, p.location.as_deref().unwrap_or("")));
+                if pw.iter().any(|w| w == "forward") {
+                    pw.push("fde".into());
+                }
+                (i, pw.iter().filter(|w| ow.contains(w)).count())
+            })
+            .fold(None, |best: Option<(usize, usize)>, x| match best {
+                Some(b) if b.1 >= x.1 => Some(b),
+                _ => Some(x),
+            });
         match best {
             Some((i, _)) => {
                 let mut p = packs.remove(i);
@@ -89,7 +99,7 @@ pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str) -> Stri
 mod tests {
     use super::*;
 
-    const ORDER: &str = "## B. Order\nStockholm:\n1. Acme Labs, Senior Product Engineer (KSP-1) - needs 1, 5\n2. Beta, Platform Engineer (KSP-2) - ready\n3. Ghost Co, FDE (KSP-3) - ready\nNot a line\n";
+    const ORDER: &str = "## A. Answer these once\n1. Phone number: 12 forms REQUIRE it (Legora x2, Lovable) - decide\n## B. Order\nStockholm:\n1. Acme Labs, Senior Product Engineer (KSP-1) - needs 1, 5\n2. Beta, Platform Engineer (KSP-2) - ready\n3. Ghost Co, FDE (KSP-3) - ready\nNot a line\n";
 
     fn packs(root: &std::path::Path) -> Vec<Pack> {
         ["beta", "acme"]
@@ -122,6 +132,28 @@ mod tests {
         assert_eq!(ps[0].needs.as_deref(), Some("needs 1, 5"));
         assert_eq!(missing.len(), 1);
         assert_eq!(missing[0].company, "Ghost Co");
+    }
+
+    #[test]
+    fn same_company_packs_match_by_slug_and_fde_alias() {
+        let d = tempfile::tempdir().unwrap();
+        let mk = |id: &str, role: &str| {
+            let mut p = crate::pack::load(&crate::pack::tests::fixture_pack(d.path(), id, "Anthropic")).unwrap();
+            p.role = role.into();
+            p
+        };
+        let ps = vec![
+            mk("anthropic-fde-munich", "Forward Deployed Engineer"),
+            mk("anthropic-product-engineer-computer-use", "Product Engineer, Computer Use"),
+            mk("anthropic-fde-london", "Forward Deployed Engineer"),
+        ];
+        let o = parse_order("22. Anthropic, FDE Munich (KSP-100) - a\n23. Anthropic, FDE London (KSP-101) - b\n27. Anthropic, Product Engineer Computer Use (KSP-109) - c\n");
+        let (got, missing) = apply_order(ps, &o);
+        assert!(missing.is_empty());
+        assert_eq!(
+            got.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            ["anthropic-fde-munich", "anthropic-fde-london", "anthropic-product-engineer-computer-use"]
+        );
     }
 
     #[test]
