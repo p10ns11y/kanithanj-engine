@@ -1,0 +1,259 @@
+//! Company audit (scam risk and due diligence) lookup. Contract: Ensembly's
+//! `ensembly apps audit status <domain-or-company> --json` (exit 0 pass, 3 flag, 4 block,
+//! 5 unaudited/stale) or the same rows read straight from company-audits.jsonl.
+//! Every error is fail-closed: callers treat Err as "may not approve / sign / start".
+use chrono::{DateTime, FixedOffset};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const STALE_AFTER_DAYS: i64 = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    Pass,
+    Flag,
+    Block,
+    Unaudited,
+    Stale,
+}
+
+impl Verdict {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Verdict::Pass => "pass",
+            Verdict::Flag => "flag",
+            Verdict::Block => "block",
+            Verdict::Unaudited => "unaudited",
+            Verdict::Stale => "stale",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Info {
+    pub verdict: Verdict,
+    #[serde(default)]
+    pub audited_at: Option<String>,
+    #[serde(default)]
+    pub reasons: Vec<String>,
+    #[serde(default)]
+    pub evidence: Vec<String>,
+}
+
+pub trait AuditSource {
+    /// `key` = canonical domain when the pack has one, else the company name.
+    fn status(&self, key: &str, now: DateTime<FixedOffset>) -> Result<Info, String>;
+}
+
+/// May an entry with this audit be approved / signed / started?
+pub fn allows(info: &Info, flags_reviewed: bool) -> Result<(), String> {
+    match info.verdict {
+        Verdict::Pass => Ok(()),
+        Verdict::Flag if flags_reviewed => Ok(()),
+        Verdict::Flag => Err("company audit is flag: tick \"I reviewed the flags\" first".into()),
+        v => Err(format!("company audit is {}: not approvable", v.as_str())),
+    }
+}
+
+pub fn canonical_domain(s: &str) -> String {
+    let s = s.trim().to_lowercase();
+    let s = s.split_once("://").map(|(_, r)| r.to_string()).unwrap_or(s);
+    let host = s.split(['/', '?', '#']).next().unwrap_or("").split(':').next().unwrap_or("").trim_end_matches('.');
+    host.strip_prefix("www.").unwrap_or(host).to_string()
+}
+
+/// Reads company-audits.jsonl directly (same rules as Ensembly: last row per domain wins,
+/// older than 30 days = stale). Missing or unreadable file = Err.
+pub struct JsonlSource {
+    pub path: PathBuf,
+}
+
+#[derive(Deserialize)]
+struct Row {
+    company: String,
+    domain: String,
+    verdict: Verdict,
+    #[serde(default)]
+    checks: Vec<Check>,
+    audited_at: String,
+}
+#[derive(Deserialize)]
+struct Check {
+    id: String,
+    result: String,
+    #[serde(default)]
+    note: String,
+    #[serde(default)]
+    sources: Vec<String>,
+}
+
+impl AuditSource for JsonlSource {
+    fn status(&self, key: &str, now: DateTime<FixedOffset>) -> Result<Info, String> {
+        let text = std::fs::read_to_string(&self.path)
+            .map_err(|e| format!("audit store {} unreadable: {e}", self.path.display()))?;
+        let mut cur: Vec<Row> = Vec::new();
+        for (i, l) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+            let r: Row = serde_json::from_str(l).map_err(|e| format!("audit store line {}: {e}", i + 1))?;
+            if !matches!(r.verdict, Verdict::Pass | Verdict::Flag | Verdict::Block) {
+                return Err(format!("audit store line {}: stored verdict must be pass/flag/block", i + 1));
+            }
+            let d = canonical_domain(&r.domain);
+            cur.retain(|o| canonical_domain(&o.domain) != d);
+            cur.push(r);
+        }
+        let k = key.trim();
+        let ts = |r: &Row| DateTime::parse_from_rfc3339(&r.audited_at).map(|t| t.timestamp()).unwrap_or(i64::MIN);
+        let hit = if k.contains('.') {
+            let d = canonical_domain(k);
+            cur.into_iter().find(|r| canonical_domain(&r.domain) == d)
+        } else {
+            let q = k.to_lowercase();
+            cur.into_iter().filter(|r| r.company.trim().to_lowercase() == q).max_by_key(ts)
+        };
+        let Some(r) = hit else {
+            return Ok(Info { verdict: Verdict::Unaudited, audited_at: None, reasons: vec![], evidence: vec![] });
+        };
+        let at =
+            DateTime::parse_from_rfc3339(&r.audited_at).map_err(|e| format!("audited_at {:?}: {e}", r.audited_at))?;
+        let verdict = if now.signed_duration_since(at) > chrono::Duration::days(STALE_AFTER_DAYS) {
+            Verdict::Stale
+        } else {
+            r.verdict
+        };
+        let reasons = r.checks.iter().filter(|c| c.result != "pass").map(|c| format!("{}: {}", c.id, c.note)).collect();
+        let mut evidence: Vec<String> = r.checks.iter().flat_map(|c| c.sources.clone()).collect();
+        evidence.dedup();
+        Ok(Info { verdict, audited_at: Some(r.audited_at), reasons, evidence })
+    }
+}
+
+/// Shells out to `<bin> apps audit status <key> --json`.
+pub struct CliSource {
+    pub bin: PathBuf,
+}
+
+impl AuditSource for CliSource {
+    fn status(&self, key: &str, _now: DateTime<FixedOffset>) -> Result<Info, String> {
+        let out = std::process::Command::new(&self.bin)
+            .args(["apps", "audit", "status", key, "--json"])
+            .output()
+            .map_err(|e| format!("audit CLI {} unavailable: {e}", self.bin.display()))?;
+        let code = out.status.code().unwrap_or(-1);
+        let want = match code {
+            0 => vec![Verdict::Pass],
+            3 => vec![Verdict::Flag],
+            4 => vec![Verdict::Block],
+            5 => vec![Verdict::Unaudited, Verdict::Stale],
+            _ => {
+                return Err(format!("audit CLI failed (exit {code}): {}", String::from_utf8_lossy(&out.stderr).trim()))
+            }
+        };
+        let info: Info = serde_json::from_slice(&out.stdout).map_err(|e| format!("audit CLI output: {e}"))?;
+        if !want.contains(&info.verdict) {
+            return Err(format!("audit CLI exit {code} disagrees with verdict {}", info.verdict.as_str()));
+        }
+        Ok(info)
+    }
+}
+
+pub fn jsonl(path: &Path) -> JsonlSource {
+    JsonlSource { path: path.to_path_buf() }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    /// Test fake: fixed answers per key; unknown key = unaudited; `broken` = store error.
+    pub struct Fake(pub HashMap<String, Info>, pub bool);
+    impl AuditSource for Fake {
+        fn status(&self, key: &str, _now: DateTime<FixedOffset>) -> Result<Info, String> {
+            if self.1 {
+                return Err("audit store unreadable".into());
+            }
+            Ok(self.0.get(key).cloned().unwrap_or(Info {
+                verdict: Verdict::Unaudited,
+                audited_at: None,
+                reasons: vec![],
+                evidence: vec![],
+            }))
+        }
+    }
+    pub fn info(v: Verdict) -> Info {
+        Info { verdict: v, audited_at: Some("2026-10-27T01:00:00+01:00".into()), reasons: vec![], evidence: vec![] }
+    }
+    fn now() -> DateTime<FixedOffset> {
+        DateTime::parse_from_rfc3339("2026-10-27T10:00:00+01:00").unwrap()
+    }
+
+    #[test]
+    fn allows_only_pass_or_reviewed_flag() {
+        assert!(allows(&info(Verdict::Pass), false).is_ok());
+        assert!(allows(&info(Verdict::Flag), false).unwrap_err().contains("reviewed"));
+        assert!(allows(&info(Verdict::Flag), true).is_ok());
+        for v in [Verdict::Block, Verdict::Unaudited, Verdict::Stale] {
+            let e = allows(&info(v), true).unwrap_err();
+            assert!(e.contains(v.as_str()), "{e}");
+        }
+    }
+
+    const ROWS: &str = r#"{"company":"Northwind Robotics","domain":"northwind.example","verdict":"flag","checks":[{"id":"domain_age","result":"flag","note":"domain registered 2026","sources":["https://whois.example/northwind"]}],"audited_at":"2026-10-26T22:00:00+01:00","audited_by":"t"}
+{"company":"Northwind Robotics","domain":"https://www.northwind.example/","verdict":"pass","checks":[{"id":"apply_domain","result":"pass","note":"ok","sources":["https://northwind.example/careers"]}],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+{"company":"Old Co","domain":"old.example","verdict":"pass","checks":[],"audited_at":"2026-09-01T10:00:00+02:00","audited_by":"t"}
+{"company":"Bad Co","domain":"bad.example","verdict":"block","checks":[{"id":"payment_id_ask","result":"block","note":"asks for payment","sources":["https://bad.example/apply"]}],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+"#;
+
+    #[test]
+    fn jsonl_last_row_per_domain_wins_by_domain_or_company() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jsonl");
+        std::fs::write(&p, ROWS).unwrap();
+        let s = jsonl(&p);
+        let a = s.status("northwind.example", now()).unwrap();
+        assert_eq!(a.verdict, Verdict::Pass);
+        assert_eq!(a.evidence, vec!["https://northwind.example/careers".to_string()]);
+        assert_eq!(s.status("northwind robotics", now()).unwrap().verdict, Verdict::Pass);
+        let b = s.status("Bad Co", now()).unwrap();
+        assert_eq!(b.verdict, Verdict::Block);
+        assert_eq!(b.reasons, vec!["payment_id_ask: asks for payment".to_string()]);
+        assert_eq!(s.status("old.example", now()).unwrap().verdict, Verdict::Stale);
+        assert_eq!(s.status("nobody.example", now()).unwrap().verdict, Verdict::Unaudited);
+    }
+
+    #[test]
+    fn jsonl_missing_or_garbage_fails_closed() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(jsonl(&d.path().join("none.jsonl")).status("x", now()).is_err());
+        let p = d.path().join("bad.jsonl");
+        std::fs::write(&p, "{not json\n").unwrap();
+        assert!(jsonl(&p).status("x", now()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cli_source_maps_contract_exit_codes_and_fails_closed_otherwise() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let mk = |name: &str, body: &str| {
+            let p = d.path().join(name);
+            std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            CliSource { bin: p }
+        };
+        let flag = mk(
+            "f",
+            r#"[ "$1 $2 $3 $5" = "apps audit status --json" ] || exit 9; echo '{"verdict":"flag","audited_at":"2026-10-27T01:00:00+01:00"}'; exit 3"#,
+        );
+        assert_eq!(flag.status("northwind.example", now()).unwrap().verdict, Verdict::Flag);
+        let block = mk("b", r#"echo '{"verdict":"block","audited_at":"2026-10-27T01:00:00+01:00"}'; exit 4"#);
+        assert_eq!(block.status("x", now()).unwrap().verdict, Verdict::Block);
+        // exit code and verdict disagree -> refuse
+        let liar = mk("l", r#"echo '{"verdict":"pass"}'; exit 4"#);
+        assert!(liar.status("x", now()).is_err());
+        let crash = mk("c", "echo oops; exit 1");
+        assert!(crash.status("x", now()).is_err());
+        assert!(CliSource { bin: d.path().join("missing") }.status("x", now()).is_err());
+    }
+}
