@@ -3,7 +3,7 @@
 # CV_DATA must be fictional (default: the repo fixture). Never point this at real data.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-DATA="${CV_DATA:-cv/fixtures/cv.synthetic.json}"
+DATA="${CV_DATA:-cv/fixtures/cv.release.json}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 OUT="$WORK/out"

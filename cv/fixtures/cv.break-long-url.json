@@ -151,6 +151,14 @@
             "quality"
           ],
           "priority": 2
+        },
+        {
+          "id": "exp.acme.lead.r",
+          "text": "Introduced a release checklist that cut rollback time for the example platform.",
+          "tags": [
+            "lead"
+          ],
+          "priority": 1
         }
       ],
       "tools": [
@@ -190,6 +198,14 @@
             "lead"
           ],
           "priority": 3
+        },
+        {
+          "id": "exp.horizon.principal.r",
+          "text": "Mentored engineers on incident reviews for a made-up logistics product.",
+          "tags": [
+            "products"
+          ],
+          "priority": 1
         }
       ],
       "tools": [
@@ -220,6 +236,22 @@
             "infra"
           ],
           "priority": 2
+        },
+        {
+          "id": "exp.nebula.dev.r",
+          "text": "Wrote fixture-driven tests for a fictional billing service used only in demos.",
+          "tags": [
+            "products"
+          ],
+          "priority": 1
+        },
+        {
+          "id": "exp.nebula.dev.r2",
+          "text": "Documented the example API so new contributors could onboard in a day.",
+          "tags": [
+            "products"
+          ],
+          "priority": 1
         }
       ],
       "tools": [
