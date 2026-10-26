@@ -1,0 +1,19 @@
+[
+  {
+    "kind": "layout-bounds",
+    "content-left-mm": 15,
+    "content-right-mm": 195,
+    "content-top-mm": 17,
+    "content-bottom-mm": 280,
+    "column-width-mm": 180,
+    "page-width-mm": 210,
+    "page-height-mm": 297
+  },
+  {
+    "kind": "name",
+    "id": "outside-left",
+    "page": 1,
+    "x-pt": 10.0,
+    "y-pt": 200.0
+  }
+]

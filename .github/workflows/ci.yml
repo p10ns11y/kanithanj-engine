@@ -65,6 +65,23 @@ jobs:
       - run: npm ci
       # inPlace keeps ../../../core/tests/fixtures/events.jsonl resolvable; break threshold 95 in stryker.config.json
       - run: npm run mutate
+  cv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
+      - run: |
+          curl -fsSL https://github.com/typst/typst/releases/download/v0.13.1/typst-x86_64-unknown-linux-musl.tar.xz \
+            | tar -xJ -C /tmp
+          sudo mv /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r contract/check/requirements.txt
+      - run: cargo build -p kanithanj-cli --release
+      - run: KANITHANJ_BIN=./target/release/kanithanj bash cv/scripts/ci-check.sh
   tauri-desktop:
     # KSP-62: compile the Tauri shell on Linux. No bundling, no signing, no auto-update.
     runs-on: ubuntu-latest
