@@ -89,4 +89,7 @@ python3 cv/verify/verify.py --data cv/fixtures/cv.break-overlong.json --pdf "$WO
   --report "$WORK/verify-over.json" || true
 assert_gate_fail "$WORK/verify-over.json" G5
 
+echo "== cv release (make cv) idempotency + redaction"
+bash cv/scripts/release-check.sh
+
 echo "cv ci-check ok"
