@@ -44,6 +44,14 @@
   .chip { font-size: 13px; padding: 3px 11px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); }
   .chip.warn { background: var(--warn-bg); color: var(--warn); }
   .chip.need { background: #efece5; color: var(--soft); }
+  .chip.block { background: #f4e1df; color: #9a3b31; }
+  .audit { margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; background: #f8f5ee; font-size: 14px; color: var(--soft); }
+  .audit b { color: var(--ink); font-weight: 600; }
+  .audit ul { margin: 6px 0 0; padding-left: 18px; }
+  .audit .src { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+  .audit .src a { color: var(--focus); text-decoration: none; }
+  .tick { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; min-height: 44px; cursor: pointer; font-size: 15px; }
+  .tick input { width: 22px; height: 22px; accent-color: var(--ok); }
   .act { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 22px 0 0; }
   button { font: inherit; min-height: 52px; border-radius: 12px; cursor: pointer; border: 1px solid var(--line);
     background: transparent; color: var(--ink); transition: background .15s, color .15s, border-color .15s; }
@@ -92,10 +100,19 @@
 (() => {
   const data = JSON.parse(document.getElementById("data").textContent);
   const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-  const dec = {};
+  const dec = {}, reviewed = {};
+  // Approvable here only as a convenience: `sign` re-checks the audit store and is the real gate.
+  const canApprove = (c) => c.rail_ok && !c.audit_error && (c.audit.verdict === "pass" || (c.audit.verdict === "flag" && reviewed[c.id]));
+  function sync(id) {
+    const c = data.cards.find(x => x.id === id), li = cards().find(x => x.dataset.id === id), ap = li.querySelector(".ap");
+    ap.disabled = !canApprove(c);
+    ap.title = ap.disabled ? (!c.rail_ok ? c.rail : c.audit.verdict === "flag" ? "Tick \"I reviewed the flags\" first" : "Company audit: " + c.audit.verdict) : "";
+  }
   const list = document.getElementById("cards");
+  const sm = data.summary;
   document.getElementById("sub").textContent =
-    data.cards.length + " packs · generated " + data.generated_at.replace("T", " ").slice(0, 16) + " Stockholm · nothing is sent from this page";
+    data.cards.length + " packs · " + sm.approvable + " approvable · " + sm.block + " blocked · " + (sm.unaudited + sm.stale) + " unaudited or stale · generated " +
+    data.generated_at.replace("T", " ").slice(0, 16) + " Stockholm · nothing is sent from this page";
   data.cards.forEach((c, i) => {
     const li = el("li", "card"); li.tabIndex = 0; li.dataset.id = c.id;
     li.setAttribute("aria-label", c.company + ", " + c.role);
@@ -110,15 +127,37 @@
     meta.append(cv);
     li.append(meta);
     if (c.relevance) li.append(el("p", "why", c.relevance));
+    const au = c.audit || { verdict: "unaudited", reasons: [], evidence: [] };
+    const box = el("div", "audit");
+    const when = au.audited_at ? " · audited " + au.audited_at.replace("T", " ").slice(0, 16) : "";
+    const head = el("p"); head.style.margin = "0";
+    head.append("Company audit ", el("b", null, au.verdict), when);
+    box.append(head);
+    if (c.audit_error) box.append(el("p", null, "Audit store unavailable, so this pack can't be approved."));
+    if (au.reasons && au.reasons.length) { const ul = el("ul"); au.reasons.slice(0, 4).forEach(r => ul.append(el("li", null, r))); box.append(ul); }
+    if (au.evidence && au.evidence.length) {
+      const src = el("div", "src");
+      au.evidence.slice(0, 4).forEach((u, k) => { const a = el("a", null, "Source " + (k + 1)); a.href = u; a.rel = "noreferrer noopener"; a.target = "_blank"; a.title = u; src.append(a); });
+      box.append(src);
+    }
+    li.append(box);
     if (c.excerpt) { const d = el("details"); d.append(el("summary", null, "Cover note and answers"), el("p", "ex", c.excerpt)); li.append(d); }
     const chips = el("div", "chips");
     chips.append(el("span", c.rail_ok ? "chip" : "chip warn", c.rail_ok ? "Rails clear" : c.rail));
+    const auCls = { pass: "chip", flag: "chip warn" }[au.verdict] || "chip block";
+    chips.append(el("span", auCls, "Audit " + au.verdict));
     if (c.needs && c.needs !== "ready") chips.append(el("span", "chip need", c.needs));
     li.append(chips);
     const act = el("div", "act");
     const ap = el("button", "ap", "Approve"); ap.type = "button"; ap.setAttribute("aria-pressed", "false");
     const sk = el("button", "sk", "Skip"); sk.type = "button"; sk.setAttribute("aria-pressed", "false");
-    if (!c.rail_ok) { ap.disabled = true; ap.title = c.rail; }
+    let tick = null;
+    if (au.verdict === "flag" && c.rail_ok) {
+      const lab = el("label", "tick"); tick = el("input"); tick.type = "checkbox";
+      tick.onchange = () => { reviewed[c.id] = tick.checked; if (!tick.checked && dec[c.id] === "approve") set(c.id, "approve"); sync(c.id); };
+      lab.append(tick, "I reviewed the flags"); li.append(lab);
+    }
+    reviewed[c.id] = false;
     ap.onclick = () => set(c.id, "approve"); sk.onclick = () => set(c.id, "skip");
     act.append(ap, sk); li.append(act); list.append(li);
   });
@@ -129,7 +168,7 @@
   const cards = () => [...list.children];
   function set(id, d) {
     const c = data.cards.find(x => x.id === id);
-    if (d === "approve" && !c.rail_ok) return;
+    if (d === "approve" && !canApprove(c) && dec[id] !== "approve") return;
     dec[id] = dec[id] === d ? undefined : d;
     const li = cards().find(x => x.dataset.id === id);
     li.dataset.d = dec[id] || "";
@@ -150,7 +189,8 @@
   }
   function download() {
     const entries = data.cards.filter(c => dec[c.id]).map(c => ({ pack_id: c.id, pack_dir: c.dir, company: c.company, role: c.role,
-      link: c.link, decision: dec[c.id], pack_sha256: c.sha256 }));
+      link: c.link, decision: dec[c.id], pack_sha256: c.sha256,
+      audit_verdict: c.audit.verdict, audited_at: c.audit.audited_at || null, flags_reviewed: !!reviewed[c.id] }));
     if (!entries.length) return;
     const m = { version: 1, created_at: stamp(), entries, signature: null };
     const a = document.createElement("a");
@@ -164,9 +204,10 @@
     const go = j => { const t = cs[Math.max(0, Math.min(cs.length - 1, j))]; t.focus(); t.scrollIntoView({ block: "center", behavior: "smooth" }); };
     if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
     else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); go(i < 0 ? 0 : i - 1); }
-    else if ((e.key === "a" || e.key === "s") && i >= 0) { set(cs[i].dataset.id, e.key === "a" ? "approve" : "skip"); if (e.key === "s" || data.cards[i].rail_ok) go(i + 1); }
+    else if ((e.key === "a" || e.key === "s") && i >= 0) { set(cs[i].dataset.id, e.key === "a" ? "approve" : "skip"); if (e.key === "s" || canApprove(data.cards[i])) go(i + 1); }
     else if (e.key === "d") download();
   });
+  data.cards.forEach(c => sync(c.id));
   render();
 })();
 </script>

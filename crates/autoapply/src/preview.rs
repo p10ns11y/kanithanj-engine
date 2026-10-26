@@ -76,6 +76,41 @@ pub struct Card {
     /// "ready" or a short stop reason from rails / ledger.
     pub rail: String,
     pub rail_ok: bool,
+    /// Company audit as read at preview time (Err from the store -> unaudited + audit_error).
+    pub audit: crate::audit::Info,
+    pub audit_error: Option<String>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Summary {
+    pub total: usize,
+    pub approvable: usize,
+    pub flag: usize,
+    pub block: usize,
+    pub unaudited: usize,
+    pub stale: usize,
+    pub rail_stopped: usize,
+}
+
+/// Daily summary: approvable = rails clear and audit pass/flag (flag still needs the tick).
+pub fn summary(cards: &[Card]) -> Summary {
+    use crate::audit::Verdict::*;
+    let mut s = Summary { total: cards.len(), ..Default::default() };
+    for c in cards {
+        match c.audit.verdict {
+            Flag => s.flag += 1,
+            Block => s.block += 1,
+            Unaudited => s.unaudited += 1,
+            Stale => s.stale += 1,
+            Pass => {}
+        }
+        if !c.rail_ok {
+            s.rail_stopped += 1;
+        } else if matches!(c.audit.verdict, Pass | Flag) {
+            s.approvable += 1;
+        }
+    }
+    s
 }
 
 /// Calm one-line chip text for a gate stop (full reason stays in the gate JSON).
@@ -96,6 +131,7 @@ pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str) -> Stri
             v["dir"] = serde_json::Value::String(c.pack.dir.display().to_string());
             v
         }).collect::<Vec<_>>(),
+        "summary": summary(cards),
         "missing": missing.iter().map(|m| format!("{}. {}, {}", m.n, m.company, m.role)).collect::<Vec<_>>(),
     });
     // keep the JSON inert inside <script>: no `<` can close the tag
@@ -115,6 +151,30 @@ mod tests {
             .zip(["Beta", "Acme Labs"])
             .map(|(id, c)| crate::pack::load(&crate::pack::tests::fixture_pack(root, id, c)).unwrap())
             .collect()
+    }
+
+    fn card(v: crate::audit::Verdict, rail_ok: bool) -> Card {
+        let d = tempfile::tempdir().unwrap();
+        let p = crate::pack::load(&crate::pack::tests::fixture_pack(d.path(), "x", "X")).unwrap();
+        Card { pack: p, rail: "ready".into(), rail_ok, audit: crate::audit::tests::info(v), audit_error: None }
+    }
+
+    #[test]
+    fn summary_counts_each_verdict() {
+        use crate::audit::Verdict::*;
+        let cs = vec![
+            card(Pass, true),
+            card(Flag, true),
+            card(Block, true),
+            card(Unaudited, true),
+            card(Unaudited, true),
+            card(Stale, true),
+            card(Pass, false),
+        ];
+        assert_eq!(
+            summary(&cs),
+            Summary { total: 7, approvable: 2, flag: 1, block: 1, unaudited: 2, stale: 1, rail_stopped: 1 }
+        );
     }
 
     #[test]
@@ -178,10 +238,21 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let mut ps = packs(d.path());
         ps[0].company = "Evil </script><b>x".into();
-        let cards: Vec<Card> = ps.into_iter().map(|p| Card { pack: p, rail: "ready".into(), rail_ok: true }).collect();
+        let cards: Vec<Card> = ps
+            .into_iter()
+            .map(|p| Card {
+                pack: p,
+                rail: "ready".into(),
+                rail_ok: true,
+                audit: crate::audit::tests::info(crate::audit::Verdict::Block),
+                audit_error: None,
+            })
+            .collect();
         let html = render(&cards, &[], "2026-10-27T08:15:00+01:00");
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("Acme Labs") && html.contains("Download approved manifest"));
+        assert!(html.contains("\"verdict\":\"block\""), "audit verdict in page data");
+        assert!(html.contains("I reviewed the flags"));
         assert!(!html.contains("</script><b>"), "script breakout");
         for bad in ["<script src", "<link ", "@import", "url(http", "src=\"http"] {
             assert!(!html.contains(bad), "external asset: {bad}");

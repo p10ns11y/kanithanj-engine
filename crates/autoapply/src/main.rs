@@ -163,20 +163,34 @@ fn run() -> Result<i32, String> {
                     live_env: None,
                     audit: src.as_ref(),
                 })?;
-                let rail = if g.ok {
+                let (audit, audit_error) = match src.status(&p.audit_key(), t) {
+                    Ok(i) => (i, None),
+                    Err(e) => (
+                        audit::Info {
+                            verdict: audit::Verdict::Unaudited,
+                            audited_at: None,
+                            reasons: vec![],
+                            evidence: vec![],
+                        },
+                        Some(e),
+                    ),
+                };
+                // the gate's audit stop is shown as the audit badge, not as a rail chip
+                let rail_stops: Vec<&String> = g.stops.iter().filter(|x| !x.contains("company audit")).collect();
+                let rail_ok = rail_stops.is_empty();
+                let rail = if rail_ok {
                     "ready".to_string()
                 } else {
-                    g.stops.iter().map(|x| preview::short_rail(x)).collect::<Vec<_>>().join(" · ")
+                    rail_stops.iter().map(|x| preview::short_rail(x)).collect::<Vec<_>>().join(" · ")
                 };
-                cards.push(preview::Card { pack: p, rail, rail_ok: g.ok });
+                cards.push(preview::Card { pack: p, rail, rail_ok, audit, audit_error });
             }
+            let sm = preview::summary(&cards);
             std::fs::write(&out, preview::render(&cards, &missing, &t.format("%Y-%m-%dT%H:%M:%S%:z").to_string()))
                 .map_err(|e| format!("{}: {e}", out.display()))?;
             println!(
-                "preview: {} packs, {} order lines without a pack -> {}",
-                cards.len(),
-                missing.len(),
-                out.display()
+                "preview: {} packs ({} approvable, {} flag, {} block, {} unaudited, {} stale, {} stopped by rails/ledger), {} order lines without a pack -> {}",
+                sm.total, sm.approvable, sm.flag, sm.block, sm.unaudited, sm.stale, sm.rail_stopped, missing.len(), out.display()
             );
             Ok(0)
         }
