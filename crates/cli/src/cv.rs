@@ -30,6 +30,16 @@ fn data_rel(cv_root: &Path, data: &Path) -> Result<String, String> {
     Ok(rel.to_string_lossy().replace('\\', "/"))
 }
 
+/// Typst flags that pin fonts to the vendored `cv/fonts` (same layout on every machine).
+pub fn typst_font_args(_cv_root: &Path) -> Vec<std::ffi::OsString> {
+    Vec::new()
+}
+
+/// A font the template asks for but typst cannot find is a hard error (fallback changes the layout).
+pub fn font_warning_error(_stderr: &str) -> Result<(), String> {
+    Ok(())
+}
+
 fn run(cmd: &mut Command) -> Result<(), String> {
     let out = cmd.output().map_err(|e| e.to_string())?;
     if out.status.success() {
@@ -177,4 +187,45 @@ pub fn cmd_release(data: &Path, out: &Path, template: &str, w: &str) -> Result<S
     let o = crate::cv_release::release(data, out, template, w, &files, epoch, build)?;
     let state = if o.reused { "unchanged" } else { "built" };
     Ok(format!("{state} v{} {}\n", o.version, o.dir.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo_cv() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cv")
+    }
+
+    #[test]
+    fn font_args_pin_vendored_fonts_only() {
+        let root = Path::new("/r/cv");
+        let a: Vec<String> = typst_font_args(root).iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        assert!(a.iter().any(|x| x == "--ignore-system-fonts"), "{a:?}");
+        let i = a.iter().position(|x| x == "--font-path").expect("--font-path");
+        assert_eq!(a[i + 1], "/r/cv/fonts");
+    }
+
+    #[test]
+    fn unknown_font_warning_is_an_error() {
+        let e = font_warning_error("warning: unknown font family: ibm plex sans\n  ┌─ x.typ").unwrap_err();
+        assert!(e.contains("unknown font family"), "{e}");
+        assert!(font_warning_error("").is_ok());
+        assert!(font_warning_error("warning: something else").is_ok());
+    }
+
+    #[test]
+    fn vendored_plex_fonts_and_ofl_present() {
+        let f = repo_cv().join("fonts");
+        for n in [
+            "IBMPlexSans-Regular.ttf",
+            "IBMPlexSans-Medium.ttf",
+            "IBMPlexSans-SemiBold.ttf",
+            "IBMPlexSans-Bold.ttf",
+            "OFL.txt",
+            "SOURCE.md",
+        ] {
+            assert!(f.join(n).is_file(), "missing cv/fonts/{n}");
+        }
+    }
 }
