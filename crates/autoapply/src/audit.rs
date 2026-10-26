@@ -136,7 +136,8 @@ impl AuditSource for JsonlSource {
         };
         let reasons = r.checks.iter().filter(|c| c.result != "pass").map(|c| format!("{}: {}", c.id, c.note)).collect();
         let mut evidence: Vec<String> = r.checks.iter().flat_map(|c| c.sources.clone()).collect();
-        evidence.dedup();
+        let mut seen = std::collections::BTreeSet::new();
+        evidence.retain(|u| seen.insert(u.clone()));
         Ok(Info { verdict, audited_at: Some(r.audited_at), reasons, evidence })
     }
 }
@@ -258,6 +259,16 @@ pub mod tests {
         // "Bad Co (Holding)" in a pack title and "Bad Co" in the store are the same company
         assert_eq!(s.status("Bad Co (Holding)", now()).unwrap().verdict, Verdict::Block);
         assert_eq!(s.status("nobody.example", now()).unwrap().verdict, Verdict::Unaudited);
+    }
+
+    #[test]
+    fn jsonl_evidence_dedups_non_adjacent_and_keeps_order() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jsonl");
+        let row = r#"{"company":"Dup Co","domain":"dup.example","verdict":"pass","checks":[{"id":"a","result":"pass","note":"","sources":["https://a.example/1","https://b.example/2"]},{"id":"b","result":"pass","note":"","sources":["https://a.example/1","https://c.example/3","https://b.example/2"]}],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}"#;
+        std::fs::write(&p, format!("{row}\n")).unwrap();
+        let e = jsonl(&p).status("dup.example", now()).unwrap().evidence;
+        assert_eq!(e, ["https://a.example/1", "https://b.example/2", "https://c.example/3"]);
     }
 
     #[test]
