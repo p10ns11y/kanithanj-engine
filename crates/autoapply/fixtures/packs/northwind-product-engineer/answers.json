@@ -9,5 +9,8 @@
     "work authorization": "Yes",
     "why northwind": "I like building tools that stay quiet until they matter: typed gates before any model call, and a person approving anything that leaves the machine."
   },
-  "resume": "Sample-CV.pdf"
+  "resume": "Sample-CV.pdf",
+  "leave_blank": [
+    "phone"
+  ]
 }
