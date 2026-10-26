@@ -23,13 +23,6 @@ pub fn find_cv_root() -> Result<PathBuf, String> {
     Err("could not find cv/ (run from repo root or set KANITHANJ_CV_ROOT)".into())
 }
 
-fn data_rel(cv_root: &Path, data: &Path) -> Result<String, String> {
-    let data = data.canonicalize().map_err(|e| format!("{}: {e}", data.display()))?;
-    let root = cv_root.canonicalize().map_err(|e| e.to_string())?;
-    let rel = data.strip_prefix(&root).map_err(|_| "data file must live under cv/".to_string())?;
-    Ok(rel.to_string_lossy().replace('\\', "/"))
-}
-
 /// Typst flags that pin fonts to the vendored `cv/fonts` (same layout on every machine).
 pub fn typst_font_args(cv_root: &Path) -> Vec<std::ffi::OsString> {
     vec!["--font-path".into(), cv_root.join("fonts").into_os_string(), "--ignore-system-fonts".into()]
@@ -61,8 +54,25 @@ pub struct StagedRoot {
     pub data_rel: String,
 }
 
-pub fn stage_root(_cv_root: &Path, _data: &Path) -> Result<StagedRoot, String> {
-    Err("unimplemented".into())
+pub fn stage_root(cv_root: &Path, data: &Path) -> Result<StagedRoot, String> {
+    fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+        for e in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?.flatten() {
+            let (src, dst) = (e.path(), to.join(e.file_name()));
+            if src.is_dir() {
+                copy_tree(&src, &dst)?;
+            } else {
+                std::fs::copy(&src, &dst).map_err(|e| format!("{}: {e}", src.display()))?;
+            }
+        }
+        Ok(())
+    }
+    let dir = tempfile::Builder::new().prefix("kanithanj-cv-").tempdir().map_err(|e| e.to_string())?;
+    for sub in ["templates", "fonts", "schema"] {
+        copy_tree(&cv_root.join(sub), &dir.path().join(sub))?;
+    }
+    std::fs::copy(data, dir.path().join("input.json")).map_err(|e| format!("{}: {e}", data.display()))?;
+    Ok(StagedRoot { dir, data_rel: "input.json".into() })
 }
 
 fn run(cmd: &mut Command) -> Result<(), String> {
@@ -82,18 +92,20 @@ pub fn cmd_build(data: &Path, template: &str, output: &Path, w: &str) -> Result<
 /// `epoch` pins the PDF creation date (typst honours SOURCE_DATE_EPOCH) so equal inputs give equal bytes.
 pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: Option<u64>) -> Result<String, String> {
     let cv_root = find_cv_root()?;
-    let typ = cv_root.join("templates").join(template).join("main.typ");
-    if !typ.is_file() {
-        return Err(format!("unknown template {template}: {}", typ.display()));
+    if !cv_root.join("templates").join(template).join("main.typ").is_file() {
+        return Err(format!("unknown template {template}"));
     }
-    let data_rel = data_rel(&cv_root, data)?;
+    let staged = stage_root(&cv_root, data)?;
+    let root = staged.dir.path();
+    let data_in = root.join(&staged.data_rel);
+    let typ = root.join("templates").join(template).join("main.typ");
     let verify_py = cv_root.join("verify/verify.py");
     run(Command::new("python3")
         .arg(&verify_py)
         .arg("--cv-root")
-        .arg(&cv_root)
+        .arg(root)
         .arg("--data")
-        .arg(data)
+        .arg(&data_in)
         .arg("--validate-schema-only"))?;
 
     let parent = output.parent().unwrap_or(Path::new("."));
@@ -107,14 +119,14 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
         .arg(&typ)
         .arg(&tmp)
         .arg("--root")
-        .arg(&cv_root)
+        .arg(root)
         .arg("--input")
-        .arg(format!("data={data_rel}"))
+        .arg(format!("data={}", staged.data_rel))
         .arg("--input")
         .arg(format!("w={w}"))
         .arg("--diagnostic-format")
         .arg("short")
-        .args(typst_font_args(&cv_root));
+        .args(typst_font_args(root));
     if let Some(e) = epoch {
         typst.env("SOURCE_DATE_EPOCH", e.to_string());
     }
@@ -124,7 +136,7 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
     }
 
     let report = parent.join("verify.json");
-    if let Err(e) = cmd_verify(&tmp, data, template, &report, w) {
+    if let Err(e) = verify_at(&cv_root, root, &tmp, &data_in, template, &report, w) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
@@ -132,38 +144,29 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
     Ok(format!("wrote {}\nverify: {}\n", output.display(), report.display()))
 }
 
-/// Run `f` with `data` reachable under the cv root (typst/verify only read inside it): as-is if it
-/// already lives there, else via a git-ignored copy in `cv/.build/` removed afterwards.
-fn with_data_under_root<T>(
-    cv_root: &Path,
-    data: &Path,
-    f: impl FnOnce(&Path) -> Result<T, String>,
-) -> Result<T, String> {
-    if data_rel(cv_root, data).is_ok() {
-        return f(data);
-    }
-    let dir = cv_root.join(".build");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let local = dir.join(format!("input-{}.json", std::process::id()));
-    std::fs::copy(data, &local).map_err(|e| format!("{}: {e}", data.display()))?;
-    let r = f(&local);
-    let _ = std::fs::remove_file(&local);
-    let _ = std::fs::remove_dir(&dir);
-    r
-}
-
 pub fn cmd_verify(pdf: &Path, data: &Path, template: &str, report: &Path, w: &str) -> Result<(), String> {
     let cv_root = find_cv_root()?;
-    with_data_under_root(&cv_root, data, |d| verify_at(&cv_root, pdf, d, template, report, w))
+    let staged = stage_root(&cv_root, data)?;
+    let root = staged.dir.path();
+    verify_at(&cv_root, root, pdf, &root.join(&staged.data_rel), template, report, w)
 }
 
-fn verify_at(cv_root: &Path, pdf: &Path, data: &Path, template: &str, report: &Path, w: &str) -> Result<(), String> {
-    let typ = cv_root.join("templates").join(template).join("main.typ");
+/// `root` is the staged typst root (templates, fonts, schema, data); verify.py itself runs from the repo.
+fn verify_at(
+    cv_root: &Path,
+    root: &Path,
+    pdf: &Path,
+    data: &Path,
+    template: &str,
+    report: &Path,
+    w: &str,
+) -> Result<(), String> {
+    let typ = root.join("templates").join(template).join("main.typ");
     let verify_py = cv_root.join("verify/verify.py");
     run(Command::new("python3")
         .arg(&verify_py)
         .arg("--cv-root")
-        .arg(cv_root)
+        .arg(root)
         .arg("--data")
         .arg(data)
         .arg("--typ")
@@ -208,7 +211,7 @@ pub fn cmd_release(data: &Path, out: &Path, template: &str, w: &str) -> Result<S
     };
     let files = template_files(&cv_root)?;
     let build = |staged: &Path, pdf: &Path| -> Result<(), String> {
-        with_data_under_root(&cv_root, staged, |d| cmd_build_at(d, template, pdf, w, Some(epoch)).map(|_| ()))
+        cmd_build_at(staged, template, pdf, w, Some(epoch)).map(|_| ())
     };
     let o = crate::cv_release::release(data, out, template, w, &files, epoch, build)?;
     let state = if o.reused { "unchanged" } else { "built" };
