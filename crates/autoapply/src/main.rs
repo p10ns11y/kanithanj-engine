@@ -138,7 +138,11 @@ fn run() -> Result<i32, String> {
                     live_flag: false,
                     live_env: None,
                 })?;
-                let rail = if g.ok { "ready".to_string() } else { g.stops.join("; ") };
+                let rail = if g.ok {
+                    "ready".to_string()
+                } else {
+                    g.stops.iter().map(|x| preview::short_rail(x)).collect::<Vec<_>>().join(" · ")
+                };
                 cards.push(preview::Card { pack: p, rail, rail_ok: g.ok });
             }
             std::fs::write(&out, preview::render(&cards, &missing, &t.format("%Y-%m-%dT%H:%M:%S%:z").to_string()))

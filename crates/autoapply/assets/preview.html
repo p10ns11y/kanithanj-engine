@@ -32,7 +32,7 @@
   .role { margin: 4px 0 0; color: var(--soft); }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--soft); }
   .meta a { color: var(--focus); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--focus) 30%, transparent); }
-  .meta code { font: 13px ui-monospace, Menlo, monospace; color: var(--ink); }
+  .meta code { font: 12px ui-monospace, Menlo, monospace; color: var(--faint); margin-left: 6px; }
   .why { margin: 18px 0 0; font-style: italic; color: var(--ink); }
   details { margin: 14px 0 0; }
   summary { cursor: pointer; color: var(--soft); font-size: 14px; list-style: none; }
@@ -104,7 +104,10 @@
     if (c.location) meta.append(el("li", null, c.location));
     const a = el("a", null, "Posting"); a.href = c.link; a.rel = "noreferrer noopener"; a.target = "_blank";
     const la = el("li"); la.append(a); meta.append(la);
-    const cv = el("li"); cv.append("CV ", el("code", null, c.cv_version)); meta.append(cv);
+    const [cvName, cvSha] = c.cv_version.split("@");
+    const cv = el("li", "cv"); cv.title = c.cv_version;
+    cv.append(el("span", null, cvName.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ")), cvSha ? el("code", null, cvSha.slice(0, 7)) : "");
+    meta.append(cv);
     li.append(meta);
     if (c.relevance) li.append(el("p", "why", c.relevance));
     if (c.excerpt) { const d = el("details"); d.append(el("summary", null, "Cover note and answers"), el("p", "ex", c.excerpt)); li.append(d); }

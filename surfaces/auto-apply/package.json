@@ -1,0 +1,13 @@
+{
+  "name": "kanithanj-auto-apply",
+  "private": true,
+  "type": "module",
+  "description": "Ashby form filler. Dry-run by default: stops before Submit. Local fixtures only in tests.",
+  "scripts": {
+    "test": "node --test test/",
+    "shots": "node scripts/shots.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}

@@ -78,6 +78,14 @@ pub struct Card {
     pub rail_ok: bool,
 }
 
+/// Calm one-line chip text for a gate stop (full reason stays in the gate JSON).
+pub fn short_rail(stop: &str) -> String {
+    match stop.rsplit_once("already has status ") {
+        Some((_, st)) => format!("Already {}", st.trim_end_matches(" in the ledger")),
+        None => stop.to_string(),
+    }
+}
+
 const TEMPLATE: &str = include_str!("../assets/preview.html");
 
 pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str) -> String {
@@ -107,6 +115,15 @@ mod tests {
             .zip(["Beta", "Acme Labs"])
             .map(|(id, c)| crate::pack::load(&crate::pack::tests::fixture_pack(root, id, c)).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn short_rail_drops_url() {
+        assert_eq!(
+            short_rail("duplicate: https://x.test/a already has status submitted in the ledger"),
+            "Already submitted"
+        );
+        assert_eq!(short_rail("kill switch present"), "kill switch present");
     }
 
     #[test]
