@@ -272,6 +272,20 @@ mod tests {
     }
 
     #[test]
+    fn unrelated_dotfiles_in_out_survive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = write_data(tmp.path(), &fixture());
+        let out = tmp.path().join("out");
+        std::fs::create_dir_all(out.join(".git")).unwrap();
+        std::fs::write(out.join(".keep"), b"x").unwrap();
+        std::fs::write(out.join(".LATEST.tmp"), b"v9").unwrap();
+        let calls = Cell::new(0);
+        release(&data, &out, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap();
+        assert!(out.join(".git").is_dir() && out.join(".keep").is_file(), "unrelated dot-entries deleted");
+        assert!(!out.join(".LATEST.tmp").exists());
+    }
+
+    #[test]
     fn crash_rerun_cleans_staging_and_failed_build_writes_nothing() {
         let tmp = tempfile::tempdir().unwrap();
         let data = write_data(tmp.path(), &fixture());
