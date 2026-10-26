@@ -22,6 +22,7 @@ pub mod a2a;
 pub mod acp;
 pub mod agui;
 pub mod cv;
+pub mod cv_release;
 pub mod mcp;
 
 #[derive(Parser)]
