@@ -112,9 +112,22 @@ try {
       const required = raw.includes("*") || !!e.querySelector(".req, [required], [aria-required=true]");
       return { idx: i, label: raw.replace(/\*/g, "").trim(), required, kind, options };
     });
-    const stray = [...document.querySelectorAll("form input:not([type=hidden]):not([type=submit]), form textarea, form select")]
-      .filter((x) => !x.closest(".ashby-application-form-field-entry")).length;
-    return { fields, stray, captcha: !!document.querySelector(CAPTCHA) };
+    // Whole document, not just <form>: real Ashby pages render radio groups and consents outside both.
+    const strayEls = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]), textarea, select, [role=radio], [role=checkbox]')]
+      .filter((x) => !x.closest(".ashby-application-form-field-entry"))
+      .filter((x) => !x.closest('[id*="cookie" i], [class*="cookie" i], [aria-label*="cookie" i]'));
+    const labelOf = (x) => {
+      const fs = x.closest("fieldset");
+      const lg = fs && fs.querySelector("legend");
+      let t = lg ? lg.textContent : "";
+      for (let n = x; !t && n && n !== document.body; n = n.parentElement) {
+        const prev = n.previousElementSibling;
+        if (prev && prev.textContent.trim() && !prev.querySelector("input")) t = prev.textContent;
+      }
+      return (t || x.getAttribute("aria-label") || x.name || "?").trim().replace(/\s+/g, " ").slice(0, 160);
+    };
+    const stray_labels = [...new Set(strayEls.map(labelOf))];
+    return { fields, stray: strayEls.length, stray_labels, captcha: !!document.querySelector(CAPTCHA) };
   }, CAPTCHA);
 
   const p = plan(read.fields, answers, { cv });
@@ -132,6 +145,7 @@ try {
     report.plan_stops = p.stops;
     report.captcha = read.captcha;
     report.stray_controls = read.stray;
+    report.stray_labels = read.stray_labels;
     report.screenshot = join(out, `${report.pack}-inspect.png`);
     await page.screenshot({ path: report.screenshot, fullPage: true });
     report.untouched = await page.evaluate(() => [...document.querySelectorAll("input, textarea, select")]
@@ -141,7 +155,7 @@ try {
   }
   const stops = [...p.stops];
   if (read.captcha) stops.push("captcha present: hand to you, no solving");
-  if (read.stray) stops.push(`${read.stray} unexpected control(s) outside known field entries`);
+  if (read.stray) stops.push(`${read.stray} unexpected control(s) outside known field entries: ${read.stray_labels.join(" | ")}`);
   if (read.fields.some((f) => f.kind === "unknown")) stops.push("field of unknown type");
   if (stops.length) await emit({ ...report, stops }, 3);
 

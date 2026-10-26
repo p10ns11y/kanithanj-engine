@@ -15,6 +15,8 @@ const form = readFileSync(join(here, "../fixtures/ashby-form.html"), "utf8");
 const variants = {
   "/form": form,
   "/form-extra": form.replace("<!--EXTRA-->", '<div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="q_new">How many years of Rust?<span class="req">*</span></label><input id="q_new" type="text" required></div>'),
+  // real Ashby (seen 27 Oct inspect): radio groups + consent live outside field entries and outside <form>
+  "/form-outside": form.replace("</form>", "</form>").replace("<!--EXTRA-->", "").replace("</body>", '<div class="ashby-section"><p class="q">Do you need a visa sponsorship?*</p><label><input type="radio" name="v" value="a"> Yes</label><label><input type="radio" name="v" value="b"> No</label><p>Keep my data for 2 years?</p><label><input type="checkbox" name="agree"> I agree</label></div></body>'),
   "/form-captcha": form.replace("<!--EXTRA-->", '<div class="g-recaptcha" data-sitekey="fixture"></div>'),
 };
 let server, base;
@@ -148,4 +150,15 @@ test("answers found in ~/.kanithanj/answers/<pack>/answers.local.json when pack 
   assert.equal(r.code, 0, r.stderr + r.stdout);
   assert.match(r.report.answers_file, /\.kanithanj\/answers\/northwind-product-engineer\/answers\.local\.json$/);
   assert.deepEqual(r.report.missing, []);
+});
+
+test("controls outside field entries / outside <form> are reported and stop the fill", async () => {
+  const s = setup();
+  const i = await run(s, "/form-outside", ["--inspect"]);
+  assert.equal(i.code, 0);
+  assert.equal(i.report.stray_controls, 3);
+  assert.ok(i.report.stray_labels.some((l) => /visa sponsorship/i.test(l)), JSON.stringify(i.report.stray_labels));
+  const d = await run(setup(), "/form-outside");
+  assert.equal(d.code, 3, d.stdout);
+  assert.match(d.report.stops.join(), /outside known field entries/);
 });
