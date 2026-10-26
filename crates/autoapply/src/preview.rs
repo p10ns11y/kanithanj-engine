@@ -143,7 +143,7 @@ pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str) -> Stri
 mod tests {
     use super::*;
 
-    const ORDER: &str = "## A. Answer these once\n1. Phone number: 12 forms REQUIRE it (Legora x2, Lovable) - decide\n## B. Order\nStockholm:\n1. Acme Labs, Senior Product Engineer (KSP-1) - needs 1, 5\n2. Beta, Platform Engineer (KSP-2) - ready\n3. Ghost Co, FDE (KSP-3) - ready\nNot a line\n";
+    const ORDER: &str = "## A. Answer these once\n1. Phone number: 12 forms REQUIRE it (Acme x2, Beta) - decide\n## B. Order\nStockholm:\n1. Acme Labs, Senior Product Engineer (KSP-1) - needs 1, 5\n2. Beta, Platform Engineer (KSP-2) - ready\n3. Ghost Co, FDE (KSP-3) - ready\nNot a line\n";
 
     fn packs(root: &std::path::Path) -> Vec<Pack> {
         ["beta", "acme"]
@@ -215,21 +215,21 @@ mod tests {
     fn same_company_packs_match_by_slug_and_fde_alias() {
         let d = tempfile::tempdir().unwrap();
         let mk = |id: &str, role: &str| {
-            let mut p = crate::pack::load(&crate::pack::tests::fixture_pack(d.path(), id, "Anthropic")).unwrap();
+            let mut p = crate::pack::load(&crate::pack::tests::fixture_pack(d.path(), id, "Litware")).unwrap();
             p.role = role.into();
             p
         };
         let ps = vec![
-            mk("anthropic-fde-munich", "Forward Deployed Engineer"),
-            mk("anthropic-product-engineer-computer-use", "Product Engineer, Computer Use"),
-            mk("anthropic-fde-london", "Forward Deployed Engineer"),
+            mk("litware-fde-munich", "Forward Deployed Engineer"),
+            mk("litware-product-engineer-computer-use", "Product Engineer, Computer Use"),
+            mk("litware-fde-london", "Forward Deployed Engineer"),
         ];
-        let o = parse_order("22. Anthropic, FDE Munich (KSP-100) - a\n23. Anthropic, FDE London (KSP-101) - b\n27. Anthropic, Product Engineer Computer Use (KSP-109) - c\n");
+        let o = parse_order("22. Litware, FDE Munich (KSP-100) - a\n23. Litware, FDE London (KSP-101) - b\n27. Litware, Product Engineer Computer Use (KSP-109) - c\n");
         let (got, missing) = apply_order(ps, &o);
         assert!(missing.is_empty());
         assert_eq!(
             got.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
-            ["anthropic-fde-munich", "anthropic-fde-london", "anthropic-product-engineer-computer-use"]
+            ["litware-fde-munich", "litware-fde-london", "litware-product-engineer-computer-use"]
         );
     }
 
