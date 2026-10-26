@@ -23,3 +23,5 @@ hex = "0.4"
 
 [dev-dependencies]
 tempfile.workspace = true
+hex = "0.4"
+serde_json.workspace = true

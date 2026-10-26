@@ -1,0 +1,13 @@
+{
+  "ats": "ashby",
+  "fields": {
+    "name": "Alex Sample",
+    "email": "alex.sample@example.test",
+    "linkedin": "https://www.linkedin.com/in/alex-sample-fictional",
+    "website": "https://example.test/alex",
+    "location": "Stockholm, Sweden",
+    "work authorization": "Yes",
+    "why northwind": "I like building tools that stay quiet until they matter: typed gates before any model call, and a person approving anything that leaves the machine."
+  },
+  "resume": "Sample-CV.pdf"
+}
