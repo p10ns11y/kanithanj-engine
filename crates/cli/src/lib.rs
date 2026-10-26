@@ -39,6 +39,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum CvCmd {
     Build {
+        /// CV JSON path (files outside cv/ are supported — e.g. ~/.kanithanj/cv/ — staged under cv/ only for the Typst compile).
         #[arg(long)]
         data: PathBuf,
         #[arg(long, default_value = "ledger")]

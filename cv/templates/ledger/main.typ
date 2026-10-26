@@ -10,21 +10,45 @@
 #let w = sys.inputs.at("w", default: "SI")
 #let months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-#let ym(s) = {
-  let p = s.split("-")
-  months.at(int(p.at(1)) - 1) + " " + p.at(0)
+#let w-slot = "{{w_" + lower(w) + "}}"
+
+#let apply-w(text) = {
+  text
+    .replace("{{w}}", w)
+    .replace(w-slot, w)
 }
-#let range(from, to) = [#ym(from) – #ym(to)]
+
+#let nonempty(s) = {
+  if s == none { false } else if type(s) == str and s.trim() == "" { false } else { true }
+}
+
+#let ym(s) = {
+  if s == none {
+    none
+  } else if s.contains("-") {
+    let p = s.split("-")
+    months.at(int(p.at(1)) - 1) + " " + p.at(0)
+  } else {
+    str(s)
+  }
+}
+
+#let range(from, to) = {
+  let end = if to == none { [Present] } else { ym(to) }
+  [#ym(from) – #end]
+}
 
 #let with-strong(text, strongs) = {
+  let t = apply-w(text)
   if strongs.len() == 0 {
-    text
+    t
   } else {
+    let phrase = apply-w(strongs.at(0))
     let out = ()
-    let parts = text.split(strongs.at(0))
+    let parts = t.split(phrase)
     for (i, p) in parts.enumerate() {
       if i > 0 {
-        out.push(strong(strongs.at(0)))
+        out.push(strong(phrase))
       }
       out.push(p)
     }
@@ -32,13 +56,11 @@
   }
 }
 
-#let summary-text = {
-  let raw = data.summary.default.replace("{{w}}", w)
-  raw
-}
+#let summary-text = apply-w(data.summary.default)
 
 #let cv-link(link-id, url, label) = context {
-  let body = link(url)[#text(size: scale.sm, fill: accent)[#label]]
+  let clean = label.trim()
+  let body = link(url)[#text(size: scale.sm, fill: accent)[#clean]]
   let w-box = measure(body).width
   box[#body]
   box-width-probe(link-id, w-box)
@@ -50,10 +72,18 @@
   let parts = (
     p.location,
     p.email,
-    p.phone,
-  )
+    p.at("phone", default: none),
+  ).filter(nonempty)
   let link-parts = p.links.map(l => cv-link("link-" + l.label, l.url, l.label))
-  [#parts.filter(x => x != "").join(" · ")#if link-parts.len() > 0 [ · ]#link-parts.join([ · ])]
+  let sep = [ · ]
+  let core = parts.map(x => [#x]).join(sep)
+  if link-parts.len() == 0 {
+    core
+  } else if parts.len() == 0 {
+    link-parts.join(sep)
+  } else {
+    [#core#sep#link-parts.join(sep)]
+  }
 }
 
 #let section-title(name) = block(sticky: true, spacing: space.md)[
@@ -63,48 +93,58 @@
   #line(length: 100%, stroke: 0.35pt + accent.lighten(50%))
 ]
 
-#let role-block(role-id, title-line, body) = block(breakable: false, spacing: space.sm)[
+#let role-head(role-id, title-line) = block(breakable: false, spacing: space.xs)[
   #cv-probe("role-start", id: role-id)
   #title-line
-  #body
   #cv-probe("role-end", id: role-id)
 ]
 
+#let role-dates(from, to) = align(right)[#text(font: tabular, size: scale.sm, fill: muted)[#range(from, to)]]
+
 #let exp-role(role) = {
-  let dates = align(right)[#text(font: tabular, size: scale.sm, fill: muted)[#range(role.from, role.to)]]
+  let dates = role-dates(role.from, role.at("to", default: none))
+  let map = role.at("map_link", default: none)
+  let org-tail = if map != none {
+    [ — #cv-link("map-" + role.id, map, "map")]
+  } else {
+    []
+  }
   let head = grid(
     columns: (1fr, auto),
     gutter: space.sm,
-    [#text(size: scale.md, weight: "semibold")[#role.title] — #role.org#if "location" in role [ (#role.location)]],
+    align: (left + horizon, right + horizon),
+    [#text(size: scale.md, weight: "semibold")[#role.title] — #role.org#if "location" in role [ (#role.location)]#org-tail],
     dates,
   )
   let bullets = role.bullets.map(b => [
     - #with-strong(b.text, b.at("strong", default: ()))
   ])
-  role-block(role.id, head, bullets.join())
+  role-head(role.id, head)
+  block(breakable: true, spacing: space.sm)[#bullets.join()]
 }
 
 #let ind-role() = {
   let ind = data.independent
-  let dates = align(right)[#text(font: tabular, size: scale.sm, fill: muted)[#range(ind.from, ind.to)]]
+  let dates = role-dates(ind.from, ind.at("to", default: none))
   let head = grid(
     columns: (1fr, auto),
     gutter: space.sm,
+    align: (left + horizon, right + horizon),
     [#text(size: scale.md, weight: "semibold")[#ind.title] — #ind.org],
     dates,
   )
-  let groups = ind.groups.map(g => {
+  role-head("independent", head)
+  for g in ind.groups {
     let items = g.items.map(it => {
-      let links = it.at("links", default: ()).map(l => cv-link("ind-" + it.id + "-" + l.label, l.url, l.label))
-      let tail = if links.len() > 0 { [ (#links.join([, ]))] } else { [] }
+      let links = it.at("links", default: ()).map(l => cv-link("ind-" + it.id + "-" + l.label.trim(), l.url, l.label))
+      let tail = if links.len() > 0 { [(#links.join([, ]))] } else { [] }
       [- #with-strong(it.text, it.at("strong", default: ()))#tail]
     })
-    [
+    block(breakable: true, spacing: space.sm)[
       #text(weight: "medium", size: scale.sm)[#g.title]
       #items.join()
     ]
-  })
-  role-block("independent", head, groups.join())
+  }
 }
 
 #set page(
@@ -156,8 +196,9 @@
   #grid(
     columns: (1fr, auto),
     gutter: space.sm,
+    align: (left + horizon, right + horizon),
     [#text(weight: "medium")[#ed.degree], #ed.institution],
-    align(right)[#text(font: tabular, size: scale.sm, fill: muted)[#range(ed.from, ed.to)]],
+    role-dates(ed.from, ed.at("to", default: none)),
   )
 ]
 

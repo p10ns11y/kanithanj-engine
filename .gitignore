@@ -2,3 +2,4 @@
 mutants.out*/
 FREEZE
 __pycache__/
+cv/.kanithanj-cv-data-*.json

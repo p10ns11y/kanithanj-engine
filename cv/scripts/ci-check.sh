@@ -51,6 +51,21 @@ echo "== cv synthetic"
 K cv build --data cv/fixtures/cv.synthetic.json --template ledger --output "$WORK/synthetic.pdf"
 test -s "$WORK/synthetic.pdf"
 
+echo "== cv synthetic real-shaped"
+K cv build --data cv/fixtures/cv.synthetic.real-shaped.json --template ledger --output "$WORK/real-shaped.pdf"
+test -s "$WORK/real-shaped.pdf"
+python3 -c "
+import json
+c = json.load(open('$WORK/verify.json'))['checks']
+bad = [x for x in c if x['status'] != 'PASS']
+assert not bad, bad
+"
+
+echo "== cv build accepts data outside cv/"
+cp cv/fixtures/cv.synthetic.real-shaped.json "$WORK/private-cv.json"
+K cv build --data "$WORK/private-cv.json" --template ledger --output "$WORK/outside.pdf"
+test -s "$WORK/outside.pdf"
+
 echo "== cv long-url"
 K cv build --data cv/fixtures/cv.break-long-url.json --template ledger --output "$WORK/long-url.pdf"
 python3 -c "

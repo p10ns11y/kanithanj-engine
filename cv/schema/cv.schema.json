@@ -16,21 +16,28 @@
   ],
   "properties": {
     "schema": { "const": 1 },
+    "source": { "type": "string" },
     "person": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "headline", "location", "email", "phone", "links"],
+      "required": ["name", "headline", "location", "email", "links"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "headline": { "type": "string" },
         "location": { "type": "string" },
         "citizenship": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "phone": { "type": "string", "minLength": 1 },
+        "phone": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 1 }
+          ]
+        },
         "links": {
           "type": "array",
           "items": { "$ref": "#/$defs/link" }
-        }
+        },
+        "source": { "type": "string" }
       }
     },
     "summary": {
@@ -42,7 +49,8 @@
         "variants": {
           "type": "object",
           "additionalProperties": { "type": "string" }
-        }
+        },
+        "source": { "type": "string" }
       }
     },
     "skills": {
@@ -57,11 +65,13 @@
         "title": { "type": "string" },
         "org": { "type": "string" },
         "from": { "$ref": "#/$defs/yearMonth" },
-        "to": { "$ref": "#/$defs/yearMonth" },
+        "to": { "$ref": "#/$defs/yearMonthOrNull" },
         "groups": {
           "type": "array",
           "items": { "$ref": "#/$defs/indGroup" }
-        }
+        },
+        "source": { "type": "string" },
+        "map_link": { "type": "string", "format": "uri" }
       }
     },
     "experience": {
@@ -80,7 +90,13 @@
   "$defs": {
     "yearMonth": {
       "type": "string",
-      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+      "pattern": "^([0-9]{4}|[0-9]{4}-(0[1-9]|1[0-2]))$"
+    },
+    "yearMonthOrNull": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/yearMonth" }
+      ]
     },
     "linkKind": {
       "type": "string",
@@ -118,7 +134,8 @@
         "tags": {
           "type": "array",
           "items": { "type": "string" }
-        }
+        },
+        "source": { "type": "string" }
       }
     },
     "indItem": {
@@ -140,7 +157,9 @@
           "type": "array",
           "items": { "type": "string" }
         },
-        "priority": { "type": "integer", "minimum": 1, "maximum": 3 }
+        "priority": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "source": { "type": "string" },
+        "map_link": { "type": "string", "format": "uri" }
       }
     },
     "indGroup": {
@@ -157,7 +176,9 @@
         "items": {
           "type": "array",
           "items": { "$ref": "#/$defs/indItem" }
-        }
+        },
+        "source": { "type": "string" },
+        "map_link": { "type": "string", "format": "uri" }
       }
     },
     "bullet": {
@@ -167,12 +188,23 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "text": { "type": "string" },
-        "metric": { "type": "string" },
+        "metric": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string" }
+          ]
+        },
+        "strong": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "tags": {
           "type": "array",
           "items": { "type": "string" }
         },
-        "priority": { "type": "integer", "minimum": 1, "maximum": 3 }
+        "priority": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "source": { "type": "string" },
+        "map_link": { "type": "string", "format": "uri" }
       }
     },
     "role": {
@@ -185,7 +217,7 @@
         "org": { "type": "string" },
         "location": { "type": "string" },
         "from": { "$ref": "#/$defs/yearMonth" },
-        "to": { "$ref": "#/$defs/yearMonth" },
+        "to": { "$ref": "#/$defs/yearMonthOrNull" },
         "bullets": {
           "type": "array",
           "items": { "$ref": "#/$defs/bullet" }
@@ -193,7 +225,9 @@
         "tools": {
           "type": "array",
           "items": { "type": "string" }
-        }
+        },
+        "source": { "type": "string" },
+        "map_link": { "type": "string", "format": "uri" }
       }
     },
     "education": {
@@ -204,7 +238,9 @@
         "degree": { "type": "string" },
         "institution": { "type": "string" },
         "from": { "$ref": "#/$defs/yearMonth" },
-        "to": { "$ref": "#/$defs/yearMonth" }
+        "to": { "$ref": "#/$defs/yearMonthOrNull" },
+        "source": { "type": "string" },
+        "map_link": { "type": "string", "format": "uri" }
       }
     },
     "publication": {
@@ -214,7 +250,8 @@
       "properties": {
         "title": { "type": "string" },
         "venue": { "type": "string" },
-        "year": { "type": "integer", "minimum": 1900, "maximum": 2100 }
+        "year": { "type": "integer", "minimum": 1900, "maximum": 2100 },
+        "source": { "type": "string" }
       }
     }
   }

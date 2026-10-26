@@ -23,11 +23,30 @@ pub fn find_cv_root() -> Result<PathBuf, String> {
     Err("could not find cv/ (run from repo root or set KANITHANJ_CV_ROOT)".into())
 }
 
-fn data_rel(cv_root: &Path, data: &Path) -> Result<String, String> {
+struct TypstDataInput {
+    /// Relative path under `cv_root` for `--input data=…`.
+    rel: String,
+    /// Staged copy of external data; removed after compile when set.
+    staged: Option<PathBuf>,
+}
+
+/// Private JSON may live outside the repo (e.g. under ~/.kanithanj/cv/); Typst `--root cv` cannot read it directly.
+fn typst_data_input(cv_root: &Path, data: &Path) -> Result<TypstDataInput, String> {
     let data = data.canonicalize().map_err(|e| format!("{}: {e}", data.display()))?;
     let root = cv_root.canonicalize().map_err(|e| e.to_string())?;
-    let rel = data.strip_prefix(&root).map_err(|_| "data file must live under cv/".to_string())?;
-    Ok(rel.to_string_lossy().replace('\\', "/"))
+    if let Ok(rel) = data.strip_prefix(&root) {
+        return Ok(TypstDataInput {
+            rel: rel.to_string_lossy().replace('\\', "/"),
+            staged: None,
+        });
+    }
+    let name = format!(".kanithanj-cv-data-{}.json", std::process::id());
+    let staged = root.join(&name);
+    std::fs::copy(&data, &staged).map_err(|e| format!("{}: {e}", staged.display()))?;
+    Ok(TypstDataInput {
+        rel: name,
+        staged: Some(staged),
+    })
 }
 
 fn run(cmd: &mut Command) -> Result<(), String> {
@@ -46,7 +65,7 @@ pub fn cmd_build(data: &Path, template: &str, output: &Path, w: &str) -> Result<
     if !typ.is_file() {
         return Err(format!("unknown template {template}: {}", typ.display()));
     }
-    let data_rel = data_rel(&cv_root, data)?;
+    let data_input = typst_data_input(&cv_root, data)?;
     let verify_py = cv_root.join("verify/verify.py");
     run(Command::new("python3")
         .arg(&verify_py)
@@ -69,12 +88,16 @@ pub fn cmd_build(data: &Path, template: &str, output: &Path, w: &str) -> Result<
         .arg("--root")
         .arg(&cv_root)
         .arg("--input")
-        .arg(format!("data={data_rel}"))
+        .arg(format!("data={}", data_input.rel))
         .arg("--input")
         .arg(format!("w={w}"))
         .arg("--diagnostic-format")
         .arg("short");
-    if let Err(e) = run(&mut typst) {
+    let typst_result = run(&mut typst);
+    if let Some(staged) = data_input.staged {
+        let _ = std::fs::remove_file(staged);
+    }
+    if let Err(e) = typst_result {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("typst compile failed: {e}"));
     }

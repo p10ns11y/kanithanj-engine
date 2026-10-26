@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -149,10 +150,23 @@ def collect_urls(data: dict) -> set[str]:
     urls = set()
     for l in data["person"]["links"]:
         urls.add(l["url"])
-    for g in data["independent"]["groups"]:
+    ind = data["independent"]
+    if ind.get("map_link"):
+        urls.add(ind["map_link"])
+    for g in ind["groups"]:
+        if g.get("map_link"):
+            urls.add(g["map_link"])
         for it in g["items"]:
+            if it.get("map_link"):
+                urls.add(it["map_link"])
             for l in it.get("links", []):
                 urls.add(l["url"])
+    for role in data["experience"]:
+        if role.get("map_link"):
+            urls.add(role["map_link"])
+    for ed in data["education"]:
+        if ed.get("map_link"):
+            urls.add(ed["map_link"])
     return urls
 
 
@@ -160,7 +174,10 @@ def gate_g6(pdf: Path) -> dict:
     r = run(["pdftotext", "-layout", str(pdf), "-"])
     if r.returncode != 0:
         return {"gate": "G6", "status": "FAIL", "detail": r.stderr.strip() or "pdftotext failed"}
-    date_tail = re.compile(r"\s{2,}\S.{0,40}\d{4}\s*$")
+    # Right-aligned date column (incl. Present and year-only ranges) may leave a wide gap in -layout text.
+    date_tail = re.compile(
+        r"\s{2,}\S.{0,60}(?:\b\d{4}\b(?:\s*[–-]\s*(?:\b\d{4}\b|Present))?|Present)\s*$"
+    )
     bad = []
     for i, line in enumerate(r.stdout.splitlines(), 1):
         if not line.strip():
@@ -176,17 +193,21 @@ def gate_g6(pdf: Path) -> dict:
 
 def ym(s: str) -> str:
     months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    y, m = s.split("-")
+    if "-" not in s:
+        return s
+    y, m = s.split("-", 1)
     return f"{months[int(m) - 1]} {y}"
 
 
 def expected_sequence(data: dict, w: str) -> list[str]:
+    summary_snip = data["summary"]["default"].replace("{{w}}", w)
+    w_slot = "{{w_" + w.lower() + "}}"
+    summary_snip = summary_snip.replace(w_slot, w)
     seq = [
         data["person"]["name"],
         data["person"]["email"],
-        data["person"]["phone"],
         "Summary",
-        data["summary"]["default"].replace("{{w}}", w).split(".")[0][:40],
+        summary_snip.split(".")[0][:40],
         "Skills",
         "Independent",
         data["independent"]["title"],
@@ -201,7 +222,10 @@ def expected_sequence(data: dict, w: str) -> list[str]:
     seq.append("Publications")
     for pub in data["publications"]:
         seq.append(pub["title"][:50])
-    return [re.sub(r"\s+", " ", s).strip() for s in seq if s]
+    phone = data["person"].get("phone")
+    if phone:
+        seq.insert(2, phone)
+    return [re.sub(r"\s+", " ", str(s)).strip() for s in seq if s]
 
 
 def norm(s: str) -> str:
@@ -275,11 +299,16 @@ def validate_schema(schema_path: Path, data_path: Path) -> None:
         raise SystemExit(f"schema: {errs[0].message}")
 
 
-def data_rel_for_typ(data_path: Path, cv_root: Path) -> str:
+def stage_typst_data(data_path: Path, cv_root: Path) -> tuple[str, Path | None]:
+    """Return (data= input relative to cv_root, optional staged file to delete after query/compile)."""
+    resolved = data_path.resolve()
+    root = cv_root.resolve()
     try:
-        return data_path.resolve().relative_to(cv_root.resolve()).as_posix()
+        return resolved.relative_to(root).as_posix(), None
     except ValueError:
-        raise SystemExit("data file must live under cv/ for typst inputs")
+        staged = root / f".kanithanj-cv-data-{os.getpid()}.json"
+        staged.write_text(resolved.read_text())
+        return staged.name, staged
 
 
 def main() -> int:
@@ -304,14 +333,18 @@ def main() -> int:
 
     typ = args.typ or (cv_root / "templates" / args.template / "main.typ")
     typ = typ.resolve()
-    data_rel = data_rel_for_typ(data_path, cv_root)
+    data_rel, staged = stage_typst_data(data_path, cv_root)
 
-    if args.layout and args.layout.is_file():
-        probes = load_json(args.layout)
-    else:
-        probes = typst_query(typ, cv_root, data_rel, args.w)
-        layout_out = args.report.parent / "layout-map.json"
-        save_json(layout_out, probes)
+    try:
+        if args.layout and args.layout.is_file():
+            probes = load_json(args.layout)
+        else:
+            probes = typst_query(typ, cv_root, data_rel, args.w)
+            layout_out = args.report.parent / "layout-map.json"
+            save_json(layout_out, probes)
+    finally:
+        if staged is not None and staged.is_file():
+            staged.unlink()
 
     bounds = mm_bounds_from_probes(probes)
     results = [

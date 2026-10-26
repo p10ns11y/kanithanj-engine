@@ -1,0 +1,326 @@
+{
+  "schema": 1,
+  "source": "synthetic-fixture-real-shaped",
+  "person": {
+    "name": "Alex Example",
+    "headline": "Staff Software Engineer — platforms, layout-safe documents, and agentic tooling",
+    "location": "Example City, EX",
+    "citizenship": "Exampleland",
+    "email": "alex@example.com",
+    "phone": null,
+    "links": [
+      {
+        "label": "GitHub",
+        "url": "https://example.com/u/alex-example",
+        "kind": "github"
+      },
+      {
+        "label": "Site",
+        "url": "https://example.com/~alex",
+        "kind": "site"
+      },
+      {
+        "label": "LinkedIn",
+        "url": "https://example.com/in/alex-example",
+        "kind": "linkedin"
+      },
+      {
+        "label": "X",
+        "url": "https://example.com/alex-example",
+        "kind": "x"
+      },
+      {
+        "label": "Writing",
+        "url": "https://example.com/writing/alex",
+        "kind": "site"
+      },
+      {
+        "label": "Talks",
+        "url": "https://example.com/talks/alex",
+        "kind": "site"
+      },
+      {
+        "label": "OSS",
+        "url": "https://example.com/oss/alex",
+        "kind": "github"
+      }
+    ]
+  },
+  "summary": {
+    "default": "Engineer building reliable platforms and agentic tooling. Writes about {{w}} systems with a focus on measurable outcomes and layout-safe PDF generation.",
+    "variants": {
+      "fde": "Forward-deployed engineer who ships integrations customers can operate."
+    }
+  },
+  "skills": [
+    {
+      "group": "Languages",
+      "items": ["Rust", "TypeScript", "Python"],
+      "tags": ["core"]
+    },
+    {
+      "group": "Platforms",
+      "items": ["Linux", "Containers", "CI pipelines", "Typst"],
+      "tags": ["infra"]
+    },
+    {
+      "group": "Practices",
+      "items": ["Observability", "Contract testing", "Technical writing", "Layout verification"],
+      "tags": ["quality"]
+    }
+  ],
+  "independent": {
+    "title": "Independent projects",
+    "org": "Self-directed",
+    "from": "2024-01",
+    "to": null,
+    "groups": [
+      {
+        "id": "agentic",
+        "title": "Agentic tooling",
+        "items": [
+          {
+            "id": "ind.kanithanj",
+            "text": "Built a deterministic job-search assistant with hard layout checks for generated documents.",
+            "strong": ["deterministic", "layout checks"],
+            "links": [
+              {
+                "label": "repo",
+                "url": "https://example.com/kanithanj"
+              },
+              {
+                "label": "docs",
+                "url": "https://example.com/kanithanj/docs"
+              }
+            ],
+            "tags": ["agentic"],
+            "priority": 1
+          },
+          {
+            "id": "ind.collab",
+            "text": "Maintained an integration sketch for partner discovery workflows (out of scope for this CV template).",
+            "links": [
+              {
+                "label": "collab-finder",
+                "url": "https://example.com/collab-finder"
+              }
+            ],
+            "tags": ["products"],
+            "priority": 2
+          },
+          {
+            "id": "ind.statechart-lab",
+            "text": "Published a statechart lab for teaching event-driven UX flows.",
+            "links": [
+              {
+                "label": "lab",
+                "url": "https://example.com/statechart-lab"
+              }
+            ],
+            "tags": ["products"],
+            "priority": 2
+          }
+        ]
+      },
+      {
+        "id": "infra",
+        "title": "Infrastructure experiments",
+        "items": [
+          {
+            "id": "ind.metrics",
+            "text": "Prototyped a metrics pipeline with explicit sampling and back-pressure.",
+            "links": [
+              {
+                "label": "demo",
+                "url": "https://example.com/metrics-demo"
+              }
+            ],
+            "tags": ["infra"],
+            "priority": 2
+          },
+          {
+            "id": "ind.verify",
+            "text": "Shipped probe-based PDF verification gates for CV templates.",
+            "links": [
+              {
+                "label": "gates",
+                "url": "https://example.com/cv-gates"
+              },
+              {
+                "label": "slides",
+                "url": "https://example.com/cv-gates/slides"
+              }
+            ],
+            "tags": ["quality"],
+            "priority": 1
+          }
+        ]
+      }
+    ]
+  },
+  "experience": [
+    {
+      "id": "exp.horizon.principal",
+      "title": "Principal Engineer",
+      "org": "Horizon Mock AB",
+      "location": "Remote",
+      "from": "2023-01",
+      "to": null,
+      "map_link": "https://example.com/maps/horizon-mock",
+      "bullets": [
+        {
+          "id": "exp.horizon.principal.1",
+          "text": "Owned a document preview service used by many sandbox tenants in weekly demos.",
+          "metric": "35% faster preview median",
+          "tags": ["products"],
+          "priority": 1
+        },
+        {
+          "id": "exp.horizon.principal.2",
+          "text": "Introduced {{w_si}}-assisted review workflows with explicit human sign-off for customer-facing copy.",
+          "strong": ["{{w_si}}"],
+          "metric": null,
+          "tags": ["agentic"],
+          "priority": 1
+        },
+        {
+          "id": "exp.horizon.principal.3",
+          "text": "Shortened incident recovery with playbooks and structured logs.",
+          "tags": ["infra"],
+          "priority": 2
+        },
+        {
+          "id": "exp.horizon.principal.4",
+          "text": "Ran pairing sessions on review habits and test design.",
+          "tags": ["lead"],
+          "priority": 3
+        }
+      ],
+      "tools": ["Rust", "Kubernetes"]
+    },
+    {
+      "id": "exp.acme.lead",
+      "title": "Platform Lead",
+      "org": "Acme Example Ltd",
+      "location": "Remote",
+      "from": "2021-10",
+      "to": "2022-12",
+      "bullets": [
+        {
+          "id": "exp.acme.lead.1",
+          "text": "Coordinated a small team shipping internal workflow APIs with published SLOs.",
+          "metric": "99.9% monthly availability",
+          "tags": ["lead"],
+          "priority": 1
+        },
+        {
+          "id": "exp.acme.lead.2",
+          "text": "Added schema checks between services to catch incompatible releases early.",
+          "tags": ["quality"],
+          "priority": 2
+        }
+      ],
+      "tools": ["TypeScript", "PostgreSQL"]
+    },
+    {
+      "id": "exp.nebula.long",
+      "title": "Senior Application Developer",
+      "org": "Nebula Demo GmbH",
+      "location": "Example City",
+      "from": "2010",
+      "to": "2021-09",
+      "bullets": [
+        {
+          "id": "exp.nebula.long.1",
+          "text": "Shipped operator dashboards with accessible defaults and keyboard paths.",
+          "tags": ["products"],
+          "priority": 1
+        },
+        {
+          "id": "exp.nebula.long.2",
+          "text": "Shared on-call duties and wrote blameless post-incident notes.",
+          "tags": ["infra"],
+          "priority": 2
+        },
+        {
+          "id": "exp.nebula.long.3",
+          "text": "Migrated a monolithic reporting module into services with versioned contracts.",
+          "tags": ["quality"],
+          "priority": 2
+        },
+        {
+          "id": "exp.nebula.long.4",
+          "text": "Built PDF export pipelines with regression fixtures and visual diff tooling.",
+          "tags": ["products"],
+          "priority": 1
+        },
+        {
+          "id": "exp.nebula.long.5",
+          "text": "Partnered with design on typography tokens reused across web and print surfaces.",
+          "tags": ["products"],
+          "priority": 3
+        },
+        {
+          "id": "exp.nebula.long.6",
+          "text": "Mentored interns on testing strategies for layout-sensitive documents.",
+          "tags": ["lead"],
+          "priority": 3
+        },
+        {
+          "id": "exp.nebula.long.7",
+          "text": "Reduced flaky end-to-end suites by isolating clock and network dependencies.",
+          "tags": ["quality"],
+          "priority": 2
+        },
+        {
+          "id": "exp.nebula.long.8",
+          "text": "Documented runbooks for seasonal traffic spikes on filing deadlines.",
+          "tags": ["infra"],
+          "priority": 3
+        }
+      ],
+      "tools": ["Vue", "Node.js", "PostgreSQL"]
+    }
+  ],
+  "education": [
+    {
+      "degree": "M.Sc. Computer Science",
+      "institution": "Example Institute of Technology",
+      "from": "2014-09",
+      "to": "2016-06"
+    },
+    {
+      "degree": "B.Sc. Computer Science",
+      "institution": "Example Polytechnic",
+      "from": "2010",
+      "to": "2014-06"
+    }
+  ],
+  "publications": [
+    {
+      "title": "Practical layout verification for generated PDFs",
+      "venue": "Example Systems Letters",
+      "year": 2025
+    },
+    {
+      "title": "Deterministic selection pipelines for job-search agents",
+      "venue": "Example Workshop on Agents",
+      "year": 2024
+    },
+    {
+      "title": "Teaching statecharts with small reproducible labs",
+      "venue": "Example CS Education Forum",
+      "year": 2023
+    },
+    {
+      "title": "Probe-based gates for two-page CV templates",
+      "venue": "Example Letters",
+      "year": 2022
+    },
+    {
+      "title": "Synthetic publication note on layout-safe document generation",
+      "venue": "Example Letters",
+      "year": 2021
+    }
+  ]
+}
