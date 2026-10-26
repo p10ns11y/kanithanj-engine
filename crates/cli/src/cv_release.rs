@@ -1,33 +1,56 @@
 //! Versioned CV release: `<out>/v<N>/{cv.pdf, public.json, manifest.json}`.
 //! Input is parsed once at the boundary; projection, digest and version picking are pure.
-use serde_json::Value;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 pub const RELEASE_FORMAT: u64 = 1;
+const FILES: [&str; 2] = ["cv.pdf", "public.json"];
 
 /// Parse CV bytes once; reject anything that is not a schema-1 object with a `person` object.
-pub fn parse_cv(_bytes: &[u8]) -> Result<Value, String> {
-    Err("unimplemented".into())
+pub fn parse_cv(bytes: &[u8]) -> Result<Value, String> {
+    let v: Value = serde_json::from_slice(bytes).map_err(|e| format!("cv data is not JSON: {e}"))?;
+    if v.get("schema").and_then(Value::as_u64) != Some(1) {
+        return Err("cv data: schema must be 1".into());
+    }
+    if !v.get("person").is_some_and(Value::is_object) {
+        return Err("cv data: person object required".into());
+    }
+    Ok(v)
 }
 
 /// Site-safe projection: every `phone` key removed, at any depth.
-pub fn public_projection(_cv: &Value) -> Value {
-    Value::Null
+pub fn public_projection(cv: &Value) -> Value {
+    match cv {
+        Value::Object(m) => Value::Object(
+            m.iter().filter(|(k, _)| k.as_str() != "phone").map(|(k, v)| (k.clone(), public_projection(v))).collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(public_projection).collect()),
+        other => other.clone(),
+    }
 }
 
-pub fn sha256_hex(_bytes: &[u8]) -> String {
-    String::new()
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Digest of everything that determines the outputs (data, template sources, options).
-pub fn input_digest(
-    _data: &[u8],
-    _template_files: &[(String, Vec<u8>)],
-    _template: &str,
-    _w: &str,
-    _epoch: u64,
-) -> String {
-    String::new()
+pub fn input_digest(data: &[u8], template_files: &[(String, Vec<u8>)], template: &str, w: &str, epoch: u64) -> String {
+    let mut h = Sha256::new();
+    let mut part = |b: &[u8]| {
+        h.update((b.len() as u64).to_le_bytes());
+        h.update(b);
+    };
+    part(&RELEASE_FORMAT.to_le_bytes());
+    part(data);
+    part(template.as_bytes());
+    part(w.as_bytes());
+    part(&epoch.to_le_bytes());
+    for (name, bytes) in template_files {
+        part(name.as_bytes());
+        part(bytes);
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[derive(Debug, PartialEq)]
@@ -37,20 +60,92 @@ pub struct Outcome {
     pub reused: bool,
 }
 
+fn io<T>(r: std::io::Result<T>, what: &Path) -> Result<T, String> {
+    r.map_err(|e| format!("{}: {e}", what.display()))
+}
+
+fn versions(out: &Path) -> Result<Vec<u64>, String> {
+    let mut v: Vec<u64> = io(std::fs::read_dir(out), out)?
+        .filter_map(|e| e.ok()?.file_name().to_str()?.strip_prefix('v')?.parse().ok())
+        .collect();
+    v.sort_unstable();
+    Ok(v)
+}
+
+/// A version dir is reusable only if its manifest names this digest and every file still matches its sha.
+fn intact(dir: &Path, digest: &str) -> bool {
+    let Ok(bytes) = std::fs::read(dir.join("manifest.json")) else { return false };
+    let Ok(m) = serde_json::from_slice::<Value>(&bytes) else { return false };
+    m["input_sha256"] == digest
+        && FILES.iter().all(|f| std::fs::read(dir.join(f)).is_ok_and(|b| m["files"][*f] == sha256_hex(&b)))
+}
+
+fn write_latest(out: &Path, version: u64) -> Result<(), String> {
+    let tmp = out.join(".LATEST.tmp");
+    io(std::fs::write(&tmp, format!("v{version}\n")), &tmp)?;
+    io(std::fs::rename(&tmp, out.join("LATEST")), out)
+}
+
 /// Build closure: (staged data path, pdf output path) -> Ok when the PDF passed verify.
 pub fn release<B>(
-    _data: &Path,
-    _out: &Path,
-    _template: &str,
-    _w: &str,
-    _template_files: &[(String, Vec<u8>)],
-    _epoch: u64,
-    _build: B,
+    data: &Path,
+    out: &Path,
+    template: &str,
+    w: &str,
+    template_files: &[(String, Vec<u8>)],
+    epoch: u64,
+    build: B,
 ) -> Result<Outcome, String>
 where
     B: Fn(&Path, &Path) -> Result<(), String>,
 {
-    Err("unimplemented".into())
+    let bytes = io(std::fs::read(data), data)?;
+    let cv = parse_cv(&bytes)?;
+    let digest = input_digest(&bytes, template_files, template, w, epoch);
+    io(std::fs::create_dir_all(out), out)?;
+    // crash leftovers: staging dirs and temp pointer files are never valid output
+    for e in io(std::fs::read_dir(out), out)?.flatten() {
+        if e.file_name().to_string_lossy().starts_with('.') {
+            let p = e.path();
+            let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        }
+    }
+    let existing = versions(out)?;
+    if let Some(&n) = existing.iter().rev().find(|n| intact(&out.join(format!("v{n}")), &digest)) {
+        write_latest(out, n)?;
+        return Ok(Outcome { dir: out.join(format!("v{n}")), version: n, reused: true });
+    }
+    let n = existing.last().map_or(1, |l| l + 1);
+    let staging = out.join(format!(".staging-v{n}"));
+    io(std::fs::create_dir_all(&staging), &staging)?;
+    let result = (|| {
+        let staged_data = staging.join(".input.json");
+        io(std::fs::write(&staged_data, &bytes), &staged_data)?;
+        build(&staged_data, &staging.join("cv.pdf"))?;
+        let _ = std::fs::remove_file(&staged_data);
+        let mut public = serde_json::to_vec_pretty(&public_projection(&cv)).map_err(|e| e.to_string())?;
+        public.push(b'\n');
+        io(std::fs::write(staging.join("public.json"), &public), &staging)?;
+        let mut files = serde_json::Map::new();
+        for f in FILES {
+            files.insert(f.into(), json!(sha256_hex(&io(std::fs::read(staging.join(f)), &staging)?)));
+        }
+        let manifest = json!({
+            "release_format": RELEASE_FORMAT, "schema_version": cv["schema"], "version": n,
+            "template": template, "w": w, "source_date_epoch": epoch, "input_sha256": digest, "files": files,
+        });
+        let mut m = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+        m.push(b'\n');
+        io(std::fs::write(staging.join("manifest.json"), m), &staging)
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+    let dir = out.join(format!("v{n}"));
+    io(std::fs::rename(&staging, &dir), &dir)?;
+    write_latest(out, n)?;
+    Ok(Outcome { dir, version: n, reused: false })
 }
 
 #[cfg(test)]
