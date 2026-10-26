@@ -54,10 +54,15 @@ pub struct StagedRoot {
     pub data_rel: String,
 }
 
+/// Entries of a `read_dir`, failing on the first unreadable entry instead of skipping it.
+pub(crate) fn dir_entries<T>(it: impl IntoIterator<Item = std::io::Result<T>>, dir: &Path) -> Result<Vec<T>, String> {
+    it.into_iter().map(|e| e.map_err(|e| format!("{}: {e}", dir.display()))).collect()
+}
+
 pub fn stage_root(cv_root: &Path, data: &Path) -> Result<StagedRoot, String> {
     fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
         std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
-        for e in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?.flatten() {
+        for e in dir_entries(std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?, from)? {
             let (src, dst) = (e.path(), to.join(e.file_name()));
             if src.is_dir() {
                 copy_tree(&src, &dst)?;
@@ -183,7 +188,7 @@ fn verify_at(
 /// Every file under `cv/templates`, sorted by relative path (feeds the release digest).
 pub fn template_files(cv_root: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     fn walk(base: &Path, dir: &Path, acc: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
-        for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
+        for e in dir_entries(std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?, dir)? {
             let p = e.path();
             if p.is_dir() {
                 walk(base, &p, acc)?;
@@ -221,6 +226,16 @@ pub fn cmd_release(data: &Path, out: &Path, template: &str, w: &str) -> Result<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dir_entries_surfaces_entry_errors() {
+        let dir = Path::new("tpl");
+        let ok: Vec<std::io::Result<u8>> = vec![Ok(1), Ok(2)];
+        assert_eq!(dir_entries(ok, dir).unwrap(), vec![1, 2]); // control: non-empty passes through
+        let bad: Vec<std::io::Result<u8>> = vec![Ok(1), Err(std::io::Error::other("unreadable")), Ok(3)];
+        let e = dir_entries(bad, dir).unwrap_err();
+        assert!(e.contains("tpl") && e.contains("unreadable"), "{e}");
+    }
 
     fn repo_cv() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cv")

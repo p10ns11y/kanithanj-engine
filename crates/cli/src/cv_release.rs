@@ -104,7 +104,7 @@ where
     let digest = input_digest(&bytes, template_files, template, w, epoch);
     io(std::fs::create_dir_all(out), out)?;
     // crash leftovers are only ever ours: `.staging-*` dirs and the `.LATEST.tmp` pointer
-    for e in io(std::fs::read_dir(out), out)?.flatten() {
+    for e in crate::cv::dir_entries(io(std::fs::read_dir(out), out)?, out)? {
         let name = e.file_name().to_string_lossy().into_owned();
         if name.starts_with(".staging-") || name == ".LATEST.tmp" {
             let p = e.path();
