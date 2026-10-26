@@ -69,7 +69,10 @@ pub fn name_key(s: &str) -> String {
 pub fn canonical_domain(s: &str) -> String {
     let s = s.trim().to_lowercase();
     let s = s.split_once("://").map(|(_, r)| r.to_string()).unwrap_or(s);
-    let host = s.split(['/', '?', '#']).next().unwrap_or("").split(':').next().unwrap_or("").trim_end_matches('.');
+    let host = s.split(['/', '?', '#']).next().unwrap_or("");
+    // Strip `user[:pw]@` like Ensembly's company_audit::canonical_domain.
+    let host = host.rsplit('@').next().unwrap_or(host);
+    let host = host.split(':').next().unwrap_or(host).trim_end_matches('.');
     host.strip_prefix("www.").unwrap_or(host).to_string()
 }
 
@@ -202,6 +205,23 @@ pub mod tests {
     }
     fn now() -> DateTime<FixedOffset> {
         DateTime::parse_from_rfc3339("2026-10-27T10:00:00+01:00").unwrap()
+    }
+
+    /// Shared with ensembly-kernel company_audit.rs (keep the two lists identical).
+    pub const DOMAIN_VECTORS: &[(&str, &str)] = &[
+        ("https://x@acme.example/", "acme.example"),
+        ("https://user:pw@www.Acme.Example:8443/jobs?a=1#f", "acme.example"),
+        (" HTTPS://www.Northwind.Example.test/jobs?x=1 ", "northwind.example.test"),
+        ("northwind.example.test.", "northwind.example.test"),
+        ("jobs.acme.example/apply", "jobs.acme.example"),
+    ];
+
+    #[test]
+    fn canonical_domain_shared_vectors() {
+        assert!(!DOMAIN_VECTORS.is_empty());
+        for (i, o) in DOMAIN_VECTORS {
+            assert_eq!(canonical_domain(i), *o, "input {i:?}");
+        }
     }
 
     #[test]
