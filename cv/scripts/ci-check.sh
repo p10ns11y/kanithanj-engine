@@ -50,6 +50,11 @@ python3 -m unittest discover -s cv/verify -p 'test_*.py' -v
 echo "== cv release fixture (pinned fonts: page-2 fill 35%)"
 K cv build --data cv/fixtures/cv.release.json --template ledger --output "$WORK/release.pdf"
 test -s "$WORK/release.pdf"
+echo "== cv fonts: Medium + SemiBold subsets embedded (weights render as designed)"
+fonts="$(pdffonts "$WORK/release.pdf")"
+for f in IBMPlexSans-Medm IBMPlexSans-SmBld IBMPlexSans; do
+  grep -q "+${f}[[:space:]]" <<<"$fonts" || { echo "missing embedded font $f" >&2; echo "$fonts" >&2; exit 1; }
+done
 
 echo "== cv synthetic must fail G5 (pinned fonts: page-2 fill 24% < 30%)"
 expect_build_fail_no_pdf cv/fixtures/cv.synthetic.json "$WORK/synthetic.pdf"
