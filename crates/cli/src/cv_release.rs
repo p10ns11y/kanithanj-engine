@@ -103,9 +103,10 @@ where
     let cv = parse_cv(&bytes)?;
     let digest = input_digest(&bytes, template_files, template, w, epoch);
     io(std::fs::create_dir_all(out), out)?;
-    // crash leftovers: staging dirs and temp pointer files are never valid output
+    // crash leftovers are only ever ours: `.staging-*` dirs and the `.LATEST.tmp` pointer
     for e in io(std::fs::read_dir(out), out)?.flatten() {
-        if e.file_name().to_string_lossy().starts_with('.') {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with(".staging-") || name == ".LATEST.tmp" {
             let p = e.path();
             let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
         }
