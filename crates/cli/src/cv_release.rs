@@ -123,7 +123,8 @@ where
         let staged_data = staging.join(".input.json");
         io(std::fs::write(&staged_data, &bytes), &staged_data)?;
         build(&staged_data, &staging.join("cv.pdf"))?;
-        let _ = std::fs::remove_file(&staged_data);
+        // The staged input is the full private CV: if it cannot be removed, abort before the rename.
+        io(std::fs::remove_file(&staged_data), &staged_data)?;
         let mut public = serde_json::to_vec_pretty(&public_projection(&cv)).map_err(|e| e.to_string())?;
         public.push(b'\n');
         io(std::fs::write(staging.join("public.json"), &public), &staging)?;
@@ -180,6 +181,30 @@ mod tests {
             let d = std::fs::read(data).map_err(|e| e.to_string())?;
             std::fs::write(pdf, [b"%PDF-fake\n".as_slice(), &d].concat()).map_err(|e| e.to_string())
         }
+    }
+
+    #[test]
+    fn failed_delete_of_staged_input_aborts_release() {
+        let d = tempfile::tempdir().unwrap();
+        let data = write_data(d.path(), &fixture());
+        let out = d.path().join("out");
+        // Control (guards against passing on an empty/no-op run): a normal release succeeds.
+        let calls = Cell::new(0);
+        let ok_out = d.path().join("ok");
+        let o = release(&data, &ok_out, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap();
+        assert!(o.dir.join("cv.pdf").exists() && !o.dir.join(".input.json").exists());
+        // Build succeeds, then .input.json is swapped for a non-empty dir so remove_file
+        // fails (EISDIR) even as root, while every later write in staging still works.
+        let swap = |data: &Path, pdf: &Path| {
+            std::fs::write(pdf, b"%PDF-fake\n").map_err(|e| e.to_string())?;
+            std::fs::remove_file(data).map_err(|e| e.to_string())?;
+            std::fs::create_dir(data).map_err(|e| e.to_string())?;
+            std::fs::write(data.join("keep"), b"x").map_err(|e| e.to_string())
+        };
+        let r = release(&data, &out, "ledger", "SI", &tfiles(), 0, swap);
+        assert!(r.is_err(), "release must abort when the staged input cannot be deleted");
+        assert!(!out.join("v1").exists(), "staging must never be renamed to v1");
+        assert!(!out.join("LATEST").exists());
     }
 
     #[test]
