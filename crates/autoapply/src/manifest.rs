@@ -13,6 +13,18 @@ pub struct Entry {
     /// "approve" | "skip"
     pub decision: String,
     pub pack_sha256: String,
+    /// Company audit verdict and time as shown on the preview; signed, so any change breaks the signature.
+    #[serde(default = "unaudited")]
+    pub audit_verdict: String,
+    #[serde(default)]
+    pub audited_at: Option<String>,
+    /// Explicit "I reviewed the flags" tick (required for a flag verdict).
+    #[serde(default)]
+    pub flags_reviewed: bool,
+}
+
+fn unaudited() -> String {
+    "unaudited".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,6 +117,39 @@ pub fn approved_entry<'a>(m: &'a Manifest, key: &[u8], pack_id: &str) -> Result<
     Ok(e)
 }
 
+/// Re-check every approved entry against the audit store now: verdict must allow approval
+/// (pass, or flag + reviewed tick) and still equal what the preview showed. Fail closed.
+pub fn check_audits(
+    m: &Manifest,
+    src: &dyn crate::audit::AuditSource,
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Result<(), String> {
+    for e in m.entries.iter().filter(|e| e.decision == "approve") {
+        check_entry_audit(e, src, now)?;
+    }
+    Ok(())
+}
+
+/// One entry: store must allow it now, and must still say what was approved.
+pub fn check_entry_audit(
+    e: &Entry,
+    src: &dyn crate::audit::AuditSource,
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Result<(), String> {
+    let p = crate::pack::load(Path::new(&e.pack_dir))?;
+    let info = src.status(&p.audit_key(), now).map_err(|err| format!("pack {}: {err}", e.pack_id))?;
+    crate::audit::allows(&info, e.flags_reviewed).map_err(|err| format!("pack {}: {err}", e.pack_id))?;
+    if info.verdict.as_str() != e.audit_verdict || info.audited_at != e.audited_at {
+        return Err(format!(
+            "pack {}: company audit changed since the preview ({} -> {}): regenerate and re-approve",
+            e.pack_id,
+            e.audit_verdict,
+            info.verdict.as_str()
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +174,9 @@ mod tests {
             link: p.link.clone(),
             decision: d.into(),
             pack_sha256: p.sha256.clone(),
+            audit_verdict: "pass".into(),
+            audited_at: Some("2026-10-27T01:00:00+01:00".into()),
+            flags_reviewed: false,
         };
         Manifest {
             version: 1,
@@ -187,5 +235,72 @@ mod tests {
         assert_eq!(k1.len(), 32);
         assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(k1, load_or_create_key(&p).unwrap());
+    }
+
+    use crate::audit::{
+        tests::{info, Fake},
+        Verdict,
+    };
+    fn now() -> chrono::DateTime<chrono::FixedOffset> {
+        chrono::DateTime::parse_from_rfc3339("2026-10-27T10:00:00+01:00").unwrap()
+    }
+    fn fake(v: Verdict) -> Fake {
+        Fake([("Acme".to_string(), info(v))].into_iter().collect(), false)
+    }
+
+    #[test]
+    fn check_audits_per_verdict() {
+        let d = tempfile::tempdir().unwrap();
+        let m = manifest(d.path());
+        check_audits(&m, &fake(Verdict::Pass), now()).unwrap();
+        for v in [Verdict::Block, Verdict::Unaudited, Verdict::Stale] {
+            let e = check_audits(&m, &fake(v), now()).unwrap_err();
+            assert!(e.contains("acme") && e.contains(v.as_str()), "{e}");
+        }
+        // skipped entries (beta) are never looked up: Fake has no Beta -> unaudited, still ok
+    }
+
+    #[test]
+    fn flag_needs_reviewed_tick_and_matching_preview_verdict() {
+        let d = tempfile::tempdir().unwrap();
+        let mut m = manifest(d.path());
+        m.entries[0].audit_verdict = "flag".into();
+        assert!(check_audits(&m, &fake(Verdict::Flag), now()).unwrap_err().contains("reviewed"));
+        m.entries[0].flags_reviewed = true;
+        check_audits(&m, &fake(Verdict::Flag), now()).unwrap();
+        // preview said flag, store now says pass: changed since preview -> refuse (re-preview)
+        assert!(check_audits(&m, &fake(Verdict::Pass), now()).unwrap_err().contains("changed"));
+    }
+
+    #[test]
+    fn page_claiming_pass_cannot_override_store() {
+        // bypass: HTML edited so the entry claims pass while the store says block
+        let d = tempfile::tempdir().unwrap();
+        let m = manifest(d.path());
+        assert!(check_audits(&m, &fake(Verdict::Block), now()).unwrap_err().contains("block"));
+    }
+
+    #[test]
+    fn store_unreadable_fails_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let m = manifest(d.path());
+        assert!(check_audits(&m, &Fake(Default::default(), true), now()).is_err());
+    }
+
+    #[test]
+    fn audit_fields_are_signed() {
+        let d = tempfile::tempdir().unwrap();
+        let key = b"k".repeat(32);
+        let mut m = manifest(d.path());
+        sign(&mut m, &key);
+        for f in [
+            |m: &mut Manifest| m.entries[0].audit_verdict = "block".into(),
+            |m: &mut Manifest| m.entries[0].audited_at = Some("2026-01-01T00:00:00+01:00".into()),
+            |m: &mut Manifest| m.entries[0].flags_reviewed = true,
+        ] {
+            let mut t = m.clone();
+            f(&mut t);
+            assert!(verify(&t, &key).unwrap_err().contains("signature"));
+        }
     }
 }

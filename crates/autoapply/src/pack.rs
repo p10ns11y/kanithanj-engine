@@ -17,6 +17,15 @@ pub struct Pack {
     pub excerpt: String,
     pub needs: Option<String>,
     pub sha256: String,
+    /// Company domain from a `Domain:` line, if the pack has one.
+    pub domain: Option<String>,
+}
+
+impl Pack {
+    /// Key for the company audit store: canonical domain when known, else the company name.
+    pub fn audit_key(&self) -> String {
+        self.domain.clone().unwrap_or_else(|| self.company.clone())
+    }
 }
 
 /// Replace any run of >= 8 digits (allowing spaces, dashes, dots, parens, leading +) with a marker.
@@ -165,6 +174,12 @@ pub fn load(dir: &Path) -> Result<Pack, String> {
         excerpt,
         needs: None,
         sha256: hash_dir(dir)?,
+        domain: md
+            .lines()
+            .take(12)
+            .find_map(|l| l.strip_prefix("Domain:"))
+            .map(crate::audit::canonical_domain)
+            .filter(|d| !d.is_empty()),
     })
 }
 
@@ -218,6 +233,19 @@ pub(crate) mod tests {
         assert_eq!(a, hash_dir(&dir).unwrap());
         std::fs::write(dir.join("Sample-CV.pdf"), b"%PDF-1.4 changed").unwrap();
         assert_ne!(a, hash_dir(&dir).unwrap());
+    }
+
+    #[test]
+    fn audit_key_prefers_domain_line_else_company() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = fixture_pack(d.path(), "acme", "Acme Labs");
+        assert_eq!(load(&dir).unwrap().audit_key(), "Acme Labs");
+        let md = std::fs::read_to_string(dir.join("PACK.md")).unwrap();
+        std::fs::write(dir.join("PACK.md"), md.replace("Location:", "Domain: https://www.Acme.example/\nLocation:"))
+            .unwrap();
+        let p = load(&dir).unwrap();
+        assert_eq!(p.domain.as_deref(), Some("acme.example"));
+        assert_eq!(p.audit_key(), "acme.example");
     }
 
     #[test]

@@ -16,6 +16,8 @@ pub struct Input<'a> {
     pub live_flag: bool,
     /// Value of KANITHANJ_LIVE_SUBMIT (passed in so tests stay pure).
     pub live_env: Option<&'a str>,
+    /// Company audit store; Err from it = stop (fail closed).
+    pub audit: &'a dyn crate::audit::AuditSource,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -50,6 +52,22 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
     }
     if let rails::Verdict::Stop(m) = rails::check(&ledger::sent_history(&rows), &p.company, i.now, killed) {
         stops.push(m);
+    }
+    // Company audit: re-checked at every gate; reviewed tick comes from the signed manifest entry.
+    let entry = i.manifest.and_then(|(m, _)| m.entries.iter().find(|e| e.pack_id == p.id));
+    match i.audit.status(&p.audit_key(), i.now) {
+        Err(e) => stops.push(format!("company audit store: {e}")),
+        Ok(info) => {
+            if let Err(e) = crate::audit::allows(&info, entry.is_some_and(|e| e.flags_reviewed)) {
+                stops.push(e);
+            } else if i.live_flag {
+                if let Some(e) = entry {
+                    if let Err(err) = manifest::check_entry_audit(e, i.audit, i.now) {
+                        stops.push(format!("live refused: {err}"));
+                    }
+                }
+            }
+        }
     }
     let live = i.live_flag;
     if live {
@@ -86,6 +104,8 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audit::tests::{info, Fake};
+    use crate::audit::Verdict;
 
     struct Fx {
         _d: tempfile::TempDir,
@@ -94,6 +114,7 @@ mod tests {
         kill: PathBuf,
         m: manifest::Manifest,
         key: Vec<u8>,
+        audit: Fake,
     }
     fn fx(ledger_text: &str, decision: &str) -> Fx {
         let d = tempfile::tempdir().unwrap();
@@ -113,11 +134,15 @@ mod tests {
                 link: p.link,
                 decision: decision.into(),
                 pack_sha256: p.sha256,
+                audit_verdict: "pass".into(),
+                audited_at: Some("2026-10-27T01:00:00+01:00".into()),
+                flags_reviewed: false,
             }],
             signature: None,
         };
         manifest::sign(&mut m, &key);
-        Fx { kill: d.path().join("KILL"), _d: d, pack, ledger, m, key }
+        let audit = Fake([("Acme".to_string(), info(Verdict::Pass))].into_iter().collect(), false);
+        Fx { kill: d.path().join("KILL"), _d: d, pack, ledger, m, key, audit }
     }
     fn input<'a>(f: &'a Fx, kills: &'a [PathBuf], live: bool, env: Option<&'a str>) -> Input<'a> {
         Input {
@@ -128,6 +153,7 @@ mod tests {
             now: DateTime::parse_from_rfc3339("2026-10-27T10:00:00+01:00").unwrap(),
             live_flag: live,
             live_env: env,
+            audit: &f.audit,
         }
     }
 
@@ -187,6 +213,53 @@ mod tests {
             "# Acme - Senior Product Engineer\nApply: https://jobs.ashbyhq.com/acme/0000-1111/application\n",
         )
         .unwrap();
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("changed")), "{:?}", o.stops);
+    }
+
+    fn with_audit(f: &mut Fx, v: Option<Verdict>, broken: bool) {
+        f.audit = Fake(v.map(|v| ("Acme".to_string(), info(v))).into_iter().collect(), broken);
+    }
+
+    #[test]
+    fn audit_block_unaudited_stale_stop_both_modes() {
+        for v in [Some(Verdict::Block), None, Some(Verdict::Stale)] {
+            let mut f = fx("", "approve");
+            with_audit(&mut f, v, false);
+            let o = check(&input(&f, &[], false, None)).unwrap();
+            assert!(!o.ok && o.stops.iter().any(|s| s.contains("company audit")), "{v:?} {:?}", o.stops);
+            let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+            assert!(!o.ok, "{v:?}");
+        }
+    }
+
+    #[test]
+    fn audit_store_unreadable_stops() {
+        let mut f = fx("", "approve");
+        with_audit(&mut f, None, true);
+        let o = check(&input(&f, &[], false, None)).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("unreadable")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn flag_without_reviewed_tick_stops_with_tick_passes_dry_run() {
+        let mut f = fx("", "approve");
+        with_audit(&mut f, Some(Verdict::Flag), false);
+        assert!(!check(&input(&f, &[], false, None)).unwrap().ok);
+        f.m.entries[0].audit_verdict = "flag".into();
+        f.m.entries[0].flags_reviewed = true;
+        manifest::sign(&mut f.m, &f.key);
+        let o = check(&input(&f, &[], false, None)).unwrap();
+        assert!(o.ok, "{:?}", o.stops);
+    }
+
+    #[test]
+    fn live_refused_when_audit_changed_since_approval() {
+        // approved as pass at 01:00; store now has a newer pass at a different time -> re-approve
+        let mut f = fx("", "approve");
+        let mut i = info(Verdict::Pass);
+        i.audited_at = Some("2026-10-27T09:00:00+01:00".into());
+        f.audit = Fake([("Acme".to_string(), i)].into_iter().collect(), false);
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert!(!o.ok && o.stops.iter().any(|s| s.contains("changed")), "{:?}", o.stops);
     }

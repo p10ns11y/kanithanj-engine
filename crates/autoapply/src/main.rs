@@ -1,7 +1,7 @@
 //! kanithanj-apply: local batch preview, signed approvals, and the executor gate.
 //! Never submits anything itself; the live path is refused unless gate checks all pass.
 use clap::{Parser, Subcommand};
-use kanithanj_autoapply::{gate, ledger, manifest, pack, preview};
+use kanithanj_autoapply::{audit, gate, ledger, manifest, pack, preview};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -29,6 +29,9 @@ enum Cmd {
         ledger: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
+        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
+        #[arg(long)]
+        audits: Option<PathBuf>,
     },
     /// Sign a decisions file downloaded from the preview page (re-hashes every pack first)
     Sign {
@@ -37,6 +40,9 @@ enum Cmd {
         key: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
+        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
+        #[arg(long)]
+        audits: Option<PathBuf>,
     },
     /// Check signature and that no pack changed after approval
     VerifyManifest {
@@ -59,6 +65,9 @@ enum Cmd {
         kill: Vec<PathBuf>,
         #[arg(long)]
         live: bool,
+        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
+        #[arg(long)]
+        audits: Option<PathBuf>,
     },
     /// After a live submit only: re-gate (live) and append a submitted row via `ensembly apps append`
     Record {
@@ -74,6 +83,9 @@ enum Cmd {
         submit_time: String,
         #[arg(long, default_value = "ensembly")]
         ensembly_bin: PathBuf,
+        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
+        #[arg(long)]
+        audits: Option<PathBuf>,
     },
 }
 
@@ -92,6 +104,17 @@ fn read_manifest(p: &Path) -> Result<manifest::Manifest, String> {
     let t = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
     serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display()))
 }
+/// Audit store: --audits JSONL, else $KANITHANJ_AUDITS, else the Ensembly CLI
+/// ($KANITHANJ_ENSEMBLY_BIN or `ensembly` on PATH). Any failure later = fail closed.
+fn audit_source(flag: Option<PathBuf>) -> Box<dyn audit::AuditSource> {
+    match flag.or_else(|| std::env::var_os("KANITHANJ_AUDITS").map(PathBuf::from)) {
+        Some(p) => Box::new(audit::jsonl(&p)),
+        None => Box::new(audit::CliSource {
+            bin: std::env::var_os("KANITHANJ_ENSEMBLY_BIN").map(PathBuf::from).unwrap_or_else(|| "ensembly".into()),
+        }),
+    }
+}
+
 fn now() -> chrono::DateTime<chrono::FixedOffset> {
     chrono::Local::now().fixed_offset()
 }
@@ -116,7 +139,8 @@ fn pack_dirs(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 
 fn run() -> Result<i32, String> {
     match Cli::parse().cmd {
-        Cmd::Preview { roots, order, ledger, out } => {
+        Cmd::Preview { roots, order, ledger, out, audits } => {
+            let src = audit_source(audits);
             let packs = pack_dirs(&roots)?.iter().map(|d| pack::load(d)).collect::<Result<Vec<_>, _>>()?;
             let order = match order {
                 Some(o) => {
@@ -137,6 +161,7 @@ fn run() -> Result<i32, String> {
                     now: t,
                     live_flag: false,
                     live_env: None,
+                    audit: src.as_ref(),
                 })?;
                 let rail = if g.ok {
                     "ready".to_string()
@@ -155,7 +180,8 @@ fn run() -> Result<i32, String> {
             );
             Ok(0)
         }
-        Cmd::Sign { decisions, key, out } => {
+        Cmd::Sign { decisions, key, out, audits } => {
+            let src = audit_source(audits);
             let mut m = read_manifest(&decisions)?;
             for e in &m.entries {
                 if !matches!(e.decision.as_str(), "approve" | "skip") {
@@ -166,6 +192,8 @@ fn run() -> Result<i32, String> {
                     return Err(format!("pack {} changed since the preview: regenerate and re-approve", e.pack_id));
                 }
             }
+            // the page is not trusted: re-check every approved company audit against the store now
+            manifest::check_audits(&m, src.as_ref(), now())?;
             let k = manifest::load_or_create_key(&key_path(key))?;
             manifest::sign(&mut m, &k);
             let json = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
@@ -182,7 +210,8 @@ fn run() -> Result<i32, String> {
             println!("ok: signature valid, {} packs unchanged since approval", m.entries.len());
             Ok(0)
         }
-        Cmd::Gate { pack, ledger, manifest: mp, key, kill, live } => {
+        Cmd::Gate { pack, ledger, manifest: mp, key, kill, live, audits } => {
+            let src = audit_source(audits);
             let m = mp.as_deref().map(read_manifest).transpose()?;
             let k = match &m {
                 Some(_) => {
@@ -201,11 +230,13 @@ fn run() -> Result<i32, String> {
                 now: now(),
                 live_flag: live,
                 live_env: env.as_deref(),
+                audit: src.as_ref(),
             })?;
             println!("{}", serde_json::to_string(&o).map_err(|e| e.to_string())?);
             Ok(if o.ok { 0 } else { 2 })
         }
-        Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin } => {
+        Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin, audits } => {
+            let src = audit_source(audits);
             let m = read_manifest(&mp)?;
             let kp = key_path(key);
             let k = std::fs::read(&kp).map_err(|e| format!("key {}: {e}", kp.display()))?;
@@ -219,6 +250,7 @@ fn run() -> Result<i32, String> {
                 now: now(),
                 live_flag: true,
                 live_env: env.as_deref(),
+                audit: src.as_ref(),
             })?;
             if !o.ok {
                 return Err(format!("record refused: {}", o.stops.join("; ")));
