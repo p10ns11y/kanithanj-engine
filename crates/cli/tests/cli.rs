@@ -113,3 +113,32 @@ fn today_ranks_the_17_oct_fixture_and_labels_scores() {
     assert_eq!(last["data"]["ranked"][0]["score_kind"], "rubric_estimate");
     assert_eq!(validate_event(last), Ok(()));
 }
+
+#[test]
+fn today_accepts_a_plain_board_file_and_approve_emits_real_why() {
+    let d = tempfile::tempdir().unwrap();
+    let f = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures");
+    let posts = f.join("board/postings.json").to_str().unwrap().to_string();
+    let prof = f.join("top5-2026-10-17/profile.json").to_str().unwrap().to_string();
+    let h = d.path();
+    let out = k(h, &["today", "--run", "run-board", "--profile", &prof, "--postings", &posts]).unwrap();
+    assert!(out.contains("Acme Synthetic"), "{out}");
+    let evs = read_run(&h.join("runs/run-board.jsonl")).unwrap();
+    let find = evs.iter().find(|e| e["step"] == "find" && e["status"] == "done").unwrap();
+    assert_eq!(find["data"]["format"], "board");
+    let pick = evs.last().unwrap();
+    let id = pick["data"]["fields"][0].as_str().unwrap().to_string();
+    assert!(id.starts_with("p-"));
+    let out = k(h, &["approve", "--run", "run-board", "--id", &id]).unwrap();
+    assert!(out.contains("why "), "{out}");
+    let evs = read_run(&h.join("runs/run-board.jsonl")).unwrap();
+    let why = evs.iter().find(|e| e["step"] == "why").unwrap();
+    assert_eq!(validate_event(why), Ok(()));
+    assert_ne!(why["data"]["phase"], "stub");
+    let reasons = why["data"]["reasons"].as_array().unwrap();
+    assert!(reasons.len() >= 5);
+    assert!(reasons.iter().any(|r| r["known"] == false && r["value"] == "Unknown"));
+    for e in &evs {
+        assert_eq!(validate_event(e), Ok(()), "{e}");
+    }
+}
