@@ -4,10 +4,14 @@
 // (approved signed manifest entry + rails + ledger). Field values are never printed.
 //
 //   node ashby.mjs --pack <dir> --url <ashby form url> [--cv <pdf>] [--ledger <jsonl>]
-//                  [--manifest <json>] [--out <dir>] [--live]
-// Exit: 0 filled (dry-run) / submitted (live), 1 error, 2 gate stop, 3 form mismatch.
+//                  [--manifest <json>] [--out <dir>] [--live | --inspect] [--timeout ms]
+// --inspect: load, enumerate fields, compare with the answers file, screenshot the UNFILLED form,
+//            exit without touching any input (no typing, no upload, no clicks).
+// Exit: 0 filled (dry-run) / submitted (live) / inspected, 1 error, 2 gate stop, 3 form mismatch,
+//       4 inspect: no Ashby form found (selector failure).
 import { spawnSync } from "node:child_process";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch } from "./lib/browser.mjs";
@@ -22,6 +26,7 @@ function args(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--live") o.live = true;
+    else if (a === "--inspect") o.inspect = true;
     else if (a.startsWith("--")) o[a.slice(2)] = argv[++i];
   }
   return o;
@@ -42,15 +47,28 @@ const pack = resolve(o.pack);
 const out = resolve(o.out || join(here, "out"));
 mkdirSync(out, { recursive: true });
 const bin = process.env.KANITHANJ_APPLY_BIN || join(here, "../../target/debug/kanithanj-apply");
-const mode = o.live ? "live" : "dry-run";
+if (o.live && o.inspect) die("--live and --inspect are exclusive");
+const mode = o.inspect ? "inspect" : o.live ? "live" : "dry-run";
 const report = { mode, pack: pack.split("/").pop(), url: url.origin + url.pathname, submitted: false, filled: [], stops: [], screenshot: null };
 
+// Answers: in the pack, else ~/.kanithanj/answers/<pack>/ (for packs that sit inside a git repo).
+export function findAnswers(packDir, home = process.env.HOME || homedir()) {
+  const id = packDir.split("/").pop();
+  return [join(packDir, "answers.local.json"), join(packDir, "answers.json"), join(home, ".kanithanj/answers", id, "answers.local.json")].find(existsSync);
+}
+
 // 1. Gate: kill switch, ledger duplicate, rails; live also env + signed approval.
+//    Inspect only reads a public page, so it honours the kill files but skips ledger/rails.
+const home = process.env.HOME || homedir();
+if (o.inspect && [join(home, ".kanithanj/KILL"), "/workspace/ops/kanithanj/STOP"].some(existsSync)) {
+  console.log(JSON.stringify({ ...report, stops: ["kill switch present"] }));
+  process.exit(2);
+}
 const gargs = ["gate", "--pack", pack];
 if (o.ledger) gargs.push("--ledger", o.ledger);
 if (o.manifest) gargs.push("--manifest", o.manifest);
 if (o.live) gargs.push("--live");
-const g = spawnSync(bin, gargs, { encoding: "utf8" });
+const g = o.inspect ? { status: 0 } : spawnSync(bin, gargs, { encoding: "utf8" });
 if (g.status !== 0) {
   let gate = null;
   try { gate = JSON.parse(g.stdout); } catch {}
@@ -59,8 +77,9 @@ if (g.status !== 0) {
 }
 
 // 2. Approved answers (local file in the pack; never printed).
-const af = ["answers.local.json", "answers.json"].map((f) => join(pack, f)).find(existsSync);
-if (!af) await emit({ ...report, stops: ["pack has no answers.local.json / answers.json"] }, 3);
+const af = findAnswers(pack, home);
+if (!af) await emit({ ...report, stops: ["no answers.local.json / answers.json in pack or ~/.kanithanj/answers/<pack>/"] }, 3);
+report.answers_file = af;
 const answers = JSON.parse(readFileSync(af, "utf8"));
 const cv = o.cv ? resolve(o.cv) : answers.resume ? join(pack, answers.resume) : null;
 if (cv && !existsSync(cv)) await emit({ ...report, stops: [`CV not found: ${cv.split("/").pop()}`] }, 3);
@@ -69,7 +88,14 @@ browser = await launch();
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".ashby-application-form-field-entry", { timeout: 15000 });
+  try {
+    await page.waitForSelector(".ashby-application-form-field-entry", { timeout: Number(o.timeout || 15000) });
+  } catch {
+    if (!o.inspect) throw new Error("no .ashby-application-form-field-entry on page");
+    report.screenshot = join(out, `${report.pack}-inspect.png`);
+    await page.screenshot({ path: report.screenshot, fullPage: true });
+    await emit({ ...report, fields: [], selector_failures: [`.ashby-application-form-field-entry not found within ${o.timeout || 15000} ms at ${report.url}`] }, 4);
+  }
 
   // 3. Read the form as it is now.
   const read = await page.evaluate((CAPTCHA) => {
@@ -92,6 +118,27 @@ try {
   }, CAPTCHA);
 
   const p = plan(read.fields, answers, { cv });
+  if (o.inspect) {
+    const mapped = new Set(p.steps.map((x) => x.label));
+    const blank = (answers.leave_blank || []).map((b) => ` ${b.toLowerCase()} `);
+    const isBlank = (l) => blank.some((b) => ` ${l.toLowerCase().replace(/[^a-z0-9/ -]/g, " ").replace(/\s+/g, " ")} `.includes(b));
+    const un = read.fields.filter((f) => !mapped.has(f.label));
+    delete report.filled;
+    report.fields = read.fields.map(({ label, kind, required, options }) => ({ label, kind, required, options }));
+    report.would_match = [...mapped];
+    report.missing = un.filter((f) => f.required).map((f) => f.label);
+    report.unexpected = un.filter((f) => !f.required && !isBlank(f.label)).map((f) => f.label);
+    report.left_blank = un.filter((f) => !f.required && isBlank(f.label)).map((f) => f.label);
+    report.plan_stops = p.stops;
+    report.captcha = read.captcha;
+    report.stray_controls = read.stray;
+    report.screenshot = join(out, `${report.pack}-inspect.png`);
+    await page.screenshot({ path: report.screenshot, fullPage: true });
+    report.untouched = await page.evaluate(() => [...document.querySelectorAll("input, textarea, select")]
+      .every((c) => (c.type === "file" ? c.files.length === 0 : c.type === "radio" || c.type === "checkbox" ? !c.checked : !c.value)));
+    report.submitted = await page.evaluate(() => document.body.dataset.submitted === "yes");
+    await emit(report, 0);
+  }
   const stops = [...p.stops];
   if (read.captcha) stops.push("captcha present: hand to you, no solving");
   if (read.stray) stops.push(`${read.stray} unexpected control(s) outside known field entries`);

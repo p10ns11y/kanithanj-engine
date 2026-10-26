@@ -107,3 +107,45 @@ test("non-Ashby, non-local host is refused", async () => {
   assert.equal(r.code, 1);
   assert.match(r.stderr, /host/);
 });
+
+test("--inspect enumerates and compares without touching any input", async () => {
+  const s = setup();
+  const r = await run(s, "/form-extra", ["--inspect"]);
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.equal(r.report.mode, "inspect");
+  assert.equal(r.report.fields.length, 10);
+  assert.ok(r.report.fields.every((f) => "label" in f && "kind" in f && "required" in f));
+  assert.ok(r.report.would_match.includes("Name"));
+  assert.deepEqual(r.report.missing, ["How many years of Rust?"]);
+  assert.equal(r.report.untouched, true, "inputs must stay empty");
+  assert.equal(r.report.submitted, false);
+  assert.ok(existsSync(r.report.screenshot));
+  assert.equal(r.report.filled, undefined);
+});
+
+test("--inspect reports captcha and unexpected optional fields", async () => {
+  const r = await run(setup(), "/form-captcha", ["--inspect"]);
+  assert.equal(r.code, 0);
+  assert.equal(r.report.captcha, true);
+});
+
+test("--inspect logs a selector failure with the URL when no Ashby form renders", async () => {
+  const r = await run(setup(), "/nope", ["--inspect", "--timeout", "1500"]);
+  assert.equal(r.code, 4, r.stderr + r.stdout);
+  assert.match(r.report.selector_failures[0], /ashby-application-form-field-entry/);
+  assert.ok(r.report.url.endsWith("/nope"));
+  assert.ok(existsSync(r.report.screenshot));
+});
+
+test("answers found in ~/.kanithanj/answers/<pack>/answers.local.json when pack has none", async () => {
+  const s = setup();
+  const src = join(s.pack, "answers.json");
+  const dst = join(s.home, ".kanithanj/answers/northwind-product-engineer");
+  mkdirSync(dst, { recursive: true });
+  writeFileSync(join(dst, "answers.local.json"), readFileSync(src));
+  spawnSync("rm", [src]);
+  const r = await run(s, "/form", ["--inspect"]);
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.report.answers_file, /\.kanithanj\/answers\/northwind-product-engineer\/answers\.local\.json$/);
+  assert.deepEqual(r.report.missing, []);
+});
