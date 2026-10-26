@@ -3,4 +3,5 @@
 pub mod ledger;
 pub mod manifest;
 pub mod pack;
+pub mod preview;
 pub mod rails;

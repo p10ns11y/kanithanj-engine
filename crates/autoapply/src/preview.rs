@@ -1,0 +1,142 @@
+//! Batch preview page: one self-contained HTML file (no network assets), approve/skip per pack,
+//! downloads an unsigned decisions file that `kanithanj-apply sign` turns into a manifest.
+use crate::pack::Pack;
+use serde::Serialize;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrderItem {
+    pub n: u32,
+    pub company: String,
+    pub role: String,
+    pub note: String,
+}
+
+/// Parse `N. Company, Role (KSP-1) - note` lines from a submit-order markdown file.
+pub fn parse_order(md: &str) -> Vec<OrderItem> {
+    md.lines()
+        .filter_map(|l| {
+            let (n, rest) = l.trim().split_once(". ")?;
+            let n: u32 = n.parse().ok()?;
+            let (head, note) = match rest.split_once(") - ") {
+                Some((h, note)) => (format!("{h})"), note.trim().to_string()),
+                None => (rest.to_string(), String::new()),
+            };
+            let (company, role) = head.split_once(", ")?;
+            let role = role.rsplit_once(" (KSP-").map(|(r, _)| r).unwrap_or(role).trim().to_string();
+            Some(OrderItem { n, company: company.trim().to_string(), role, note })
+        })
+        .collect()
+}
+
+fn words(s: &str) -> Vec<String> {
+    s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1).map(String::from).collect()
+}
+
+/// Order packs by the submit order; attach the order note as `needs`.
+/// Returns (ordered packs, order items with no pack folder).
+pub fn apply_order(mut packs: Vec<Pack>, order: &[OrderItem]) -> (Vec<Pack>, Vec<OrderItem>) {
+    let mut out = Vec::new();
+    let mut missing = Vec::new();
+    for o in order {
+        let ow = words(&o.role);
+        let best = packs
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.company.to_lowercase().starts_with(&o.company.to_lowercase()))
+            .map(|(i, p)| (i, words(&p.role).iter().filter(|w| ow.contains(w)).count()))
+            .max_by_key(|&(_, score)| score);
+        match best {
+            Some((i, _)) => {
+                let mut p = packs.remove(i);
+                p.needs = Some(o.note.clone()).filter(|n| !n.is_empty());
+                out.push(p);
+            }
+            None => missing.push(o.clone()),
+        }
+    }
+    packs.sort_by(|a, b| a.id.cmp(&b.id));
+    out.extend(packs);
+    (out, missing)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Card {
+    #[serde(flatten)]
+    pub pack: Pack,
+    /// "ready" or a short stop reason from rails / ledger.
+    pub rail: String,
+    pub rail_ok: bool,
+}
+
+const TEMPLATE: &str = include_str!("../assets/preview.html");
+
+pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str) -> String {
+    let data = serde_json::json!({
+        "generated_at": generated_at,
+        "cards": cards.iter().map(|c| {
+            let mut v = serde_json::to_value(c).expect("card serializes");
+            v["dir"] = serde_json::Value::String(c.pack.dir.display().to_string());
+            v
+        }).collect::<Vec<_>>(),
+        "missing": missing.iter().map(|m| format!("{}. {}, {}", m.n, m.company, m.role)).collect::<Vec<_>>(),
+    });
+    // keep the JSON inert inside <script>: no `<` can close the tag
+    let json = data.to_string().replace('<', "\\u003c").replace('>', "\\u003e");
+    TEMPLATE.replace("__DATA__", &json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ORDER: &str = "## B. Order\nStockholm:\n1. Acme Labs, Senior Product Engineer (KSP-1) - needs 1, 5\n2. Beta, Platform Engineer (KSP-2) - ready\n3. Ghost Co, FDE (KSP-3) - ready\nNot a line\n";
+
+    fn packs(root: &std::path::Path) -> Vec<Pack> {
+        ["beta", "acme"]
+            .iter()
+            .zip(["Beta", "Acme Labs"])
+            .map(|(id, c)| crate::pack::load(&crate::pack::tests::fixture_pack(root, id, c)).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn order_lines_parse() {
+        let o = parse_order(ORDER);
+        assert_eq!(o.len(), 3);
+        assert_eq!(
+            o[0],
+            OrderItem {
+                n: 1,
+                company: "Acme Labs".into(),
+                role: "Senior Product Engineer".into(),
+                note: "needs 1, 5".into()
+            }
+        );
+    }
+
+    #[test]
+    fn apply_order_sorts_and_reports_missing() {
+        let d = tempfile::tempdir().unwrap();
+        let (ps, missing) = apply_order(packs(d.path()), &parse_order(ORDER));
+        assert_eq!(ps.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["acme", "beta"]);
+        assert_eq!(ps[0].needs.as_deref(), Some("needs 1, 5"));
+        assert_eq!(missing.len(), 1);
+        assert_eq!(missing[0].company, "Ghost Co");
+    }
+
+    #[test]
+    fn render_is_self_contained_safe_and_phone_free() {
+        let d = tempfile::tempdir().unwrap();
+        let mut ps = packs(d.path());
+        ps[0].company = "Evil </script><b>x".into();
+        let cards: Vec<Card> = ps.into_iter().map(|p| Card { pack: p, rail: "ready".into(), rail_ok: true }).collect();
+        let html = render(&cards, &[], "2026-10-27T08:15:00+01:00");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Acme Labs") && html.contains("Download approved manifest"));
+        assert!(!html.contains("</script><b>"), "script breakout");
+        for bad in ["<script src", "<link ", "@import", "url(http", "src=\"http"] {
+            assert!(!html.contains(bad), "external asset: {bad}");
+        }
+        assert!(!html.contains("123 45 67") && !html.contains("123-4567"), "phone leaked");
+    }
+}
