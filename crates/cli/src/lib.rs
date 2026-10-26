@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 pub mod a2a;
 pub mod acp;
 pub mod agui;
+pub mod cv;
 pub mod mcp;
 
 #[derive(Parser)]
@@ -33,6 +34,31 @@ struct Cli {
     now: Option<String>,
     #[command(subcommand)]
     cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum CvCmd {
+    Build {
+        #[arg(long)]
+        data: PathBuf,
+        #[arg(long, default_value = "ledger")]
+        template: String,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long, default_value = "SI")]
+        w: String,
+    },
+    Verify {
+        pdf: PathBuf,
+        #[arg(long)]
+        data: PathBuf,
+        #[arg(long, default_value = "ledger")]
+        template: String,
+        #[arg(long, default_value = "verify.json")]
+        report: PathBuf,
+        #[arg(long, default_value = "SI")]
+        w: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -195,6 +221,11 @@ enum Cmd {
         schema: String,
         #[arg(long, default_value = "local")]
         provider: String,
+    },
+    /// Build a CV PDF from JSON data and a Typst template; fails without writing output if verify fails.
+    Cv {
+        #[command(subcommand)]
+        cv: CvCmd,
     },
     /// Long-running JSON-line service on stdin/stdout over a scenario session.
     /// Ops: {"op":"replay"|"step"|"status"|"quit"} and {"op":"act","action":{..},"t":n}.
@@ -784,6 +815,13 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         }
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
+        Cmd::Cv { cv } => match cv {
+            CvCmd::Build { data, template, output, w } => return cv::cmd_build(data, template, output, w),
+            CvCmd::Verify { pdf, data, template, report, w } => {
+                cv::cmd_verify(pdf, data, template, report, w)?;
+                return Ok(format!("verify: {}\n", report.display()));
+            }
+        },
         Cmd::Metrics { config, private, outcomes, traces, json } => {
             let sc = load_scorer(config, private)?;
             let e = eval_outcomes(&sc, &read_json(outcomes)?, &now)?;
@@ -874,7 +912,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::OutcomesMigrate { .. }
         | Cmd::Metrics { .. }
         | Cmd::Mcp { .. }
-        | Cmd::Acp { .. } => {
+        | Cmd::Acp { .. }
+        | Cmd::Cv { .. } => {
             unreachable!("handled above")
         }
     }

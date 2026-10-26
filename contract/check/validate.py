@@ -60,6 +60,14 @@ def main():
         n += 1
         if cli.is_valid(doc["doc"]):
             bad.append(f"contract/fixtures/cli-invalid.jsonl:{i}: expected invalid ({doc['why_invalid']})")
+    cv_schema = ROOT / "cv" / "schema" / "cv.schema.json"
+    if cv_schema.is_file():
+        cv = Draft202012Validator(load(cv_schema))
+        for p in sorted((ROOT / "cv" / "fixtures").glob("cv*.json")):
+            n += 1
+            errs = list(cv.iter_errors(load(p)))
+            if errs:
+                bad.append(f"{p.relative_to(ROOT)}: expected valid ({errs[0].message})")
     for b in bad:
         print(b)
     print(f"schemas {len(docs)}, documents {n}, disagreements {len(bad)}")
