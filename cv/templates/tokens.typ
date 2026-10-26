@@ -14,5 +14,5 @@
 #let page-height = 297mm
 #let accent = rgb("#2a5f8f")
 #let muted = rgb("#555555")
-#let body-font = ("IBM Plex Sans", "DejaVu Sans")
-#let tabular = ("IBM Plex Sans", "DejaVu Sans Mono")
+#let body-font = "IBM Plex Sans"
+#let tabular = "IBM Plex Sans"

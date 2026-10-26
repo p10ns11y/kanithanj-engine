@@ -29,12 +29,14 @@ def run(cmd: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProce
 
 def font_args(cv_root: Path) -> list[str]:
     """Pin fonts to the vendored cv/fonts so layout probes match on every machine."""
-    return []
+    return ["--font-path", str(cv_root / "fonts"), "--ignore-system-fonts"]
 
 
 def check_font_warnings(stderr: str) -> None:
     """Raise when typst fell back because a requested font family is missing."""
-    return None
+    for line in stderr.splitlines():
+        if "unknown font family" in line:
+            raise RuntimeError(f"font not pinned: {line.strip()}")
 
 
 def typst_query(typ: Path, cv_root: Path, data_rel: str, w: str) -> list[dict]:

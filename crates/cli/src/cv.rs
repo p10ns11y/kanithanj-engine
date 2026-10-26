@@ -31,13 +31,26 @@ fn data_rel(cv_root: &Path, data: &Path) -> Result<String, String> {
 }
 
 /// Typst flags that pin fonts to the vendored `cv/fonts` (same layout on every machine).
-pub fn typst_font_args(_cv_root: &Path) -> Vec<std::ffi::OsString> {
-    Vec::new()
+pub fn typst_font_args(cv_root: &Path) -> Vec<std::ffi::OsString> {
+    vec!["--font-path".into(), cv_root.join("fonts").into_os_string(), "--ignore-system-fonts".into()]
 }
 
 /// A font the template asks for but typst cannot find is a hard error (fallback changes the layout).
-pub fn font_warning_error(_stderr: &str) -> Result<(), String> {
-    Ok(())
+pub fn font_warning_error(stderr: &str) -> Result<(), String> {
+    match stderr.lines().find(|l| l.contains("unknown font family")) {
+        Some(l) => Err(format!("font not pinned: {}", l.trim())),
+        None => Ok(()),
+    }
+}
+
+/// Like `run`, but a successful typst run that warned about a missing font still fails.
+fn run_typst(cmd: &mut Command) -> Result<(), String> {
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(stderr.trim().to_string());
+    }
+    font_warning_error(&stderr)
 }
 
 fn run(cmd: &mut Command) -> Result<(), String> {
@@ -88,11 +101,12 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
         .arg("--input")
         .arg(format!("w={w}"))
         .arg("--diagnostic-format")
-        .arg("short");
+        .arg("short")
+        .args(typst_font_args(&cv_root));
     if let Some(e) = epoch {
         typst.env("SOURCE_DATE_EPOCH", e.to_string());
     }
-    if let Err(e) = run(&mut typst) {
+    if let Err(e) = run_typst(&mut typst) {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("typst compile failed: {e}"));
     }
