@@ -33,15 +33,21 @@ before(async () => {
 });
 after(() => server.close());
 
+function writeAudit(f, verdict, at = new Date(Date.now() - 3600e3).toISOString().slice(0, 19) + "+00:00") {
+  writeFileSync(f, JSON.stringify({ company: "Northwind Robotics", domain: "northwind.example", verdict,
+    checks: [{ id: "reviews_news", result: verdict, note: "fixture", sources: ["https://example.test/e"] }], audited_at: at, audited_by: "test" }) + "\n");
+}
 function setup() {
   const home = mkdtempSync(join(tmpdir(), "kk-home-"));
   const pack = join(home, "packs/northwind-product-engineer");
   cpSync(join(repo, "crates/autoapply/fixtures/packs/northwind-product-engineer"), pack, { recursive: true });
-  return { home, pack, out: join(home, "out") };
+  const audits = join(home, "audits.jsonl");
+  writeAudit(audits, "pass");
+  return { home, pack, out: join(home, "out"), audits };
 }
 // async spawn: the fixture server lives in this process, so the event loop must keep running
-async function run({ home, pack, out }, path, extra = [], env = {}) {
-  const c = spawn("node", [join(here, "../ashby.mjs"), "--pack", pack, "--url", base + path, "--out", out, ...extra], {
+async function run({ home, pack, out, audits }, path, extra = [], env = {}) {
+  const c = spawn("node", [join(here, "../ashby.mjs"), "--pack", pack, "--url", base + path, "--out", out, "--audits", audits, ...extra], {
     env: { ...process.env, HOME: home, KANITHANJ_APPLY_BIN: bin, KANITHANJ_LIVE_SUBMIT: "", ...env },
   });
   const r = { stdout: "", stderr: "" };
@@ -161,4 +167,26 @@ test("controls outside field entries / outside <form> are reported and stop the 
   const d = await run(setup(), "/form-outside");
   assert.equal(d.code, 3, d.stdout);
   assert.match(d.report.stops.join(), /outside known field entries/);
+});
+
+test("filler refuses to start unless the company audit is pass (or reviewed flag)", async () => {
+  for (const [v, re] of [["block", /company audit is block/], ["flag", /reviewed the flags/]]) {
+    const s = setup();
+    writeAudit(s.audits, v);
+    const r = await run(s, "/form");
+    assert.equal(r.code, 2, v + r.stdout);
+    assert.match(r.report.stops.join(), re);
+    assert.equal(r.report.screenshot, null, "page never opened");
+  }
+  const st = setup();
+  writeAudit(st.audits, "pass", "2026-01-01T10:00:00+01:00");
+  assert.match((await run(st, "/form")).report.stops.join(), /stale/);
+  const un = setup();
+  writeFileSync(un.audits, "");
+  assert.match((await run(un, "/form")).report.stops.join(), /unaudited/);
+  const gone = setup();
+  spawnSync("rm", [gone.audits]);
+  const r = await run(gone, "/form");
+  assert.equal(r.code, 2);
+  assert.match(r.report.stops.join(), /audit store.*unreadable/);
 });

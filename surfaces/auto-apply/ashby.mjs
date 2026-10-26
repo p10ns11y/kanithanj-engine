@@ -4,7 +4,7 @@
 // (approved signed manifest entry + rails + ledger). Field values are never printed.
 //
 //   node ashby.mjs --pack <dir> --url <ashby form url> [--cv <pdf>] [--ledger <jsonl>]
-//                  [--manifest <json>] [--out <dir>] [--live | --inspect] [--timeout ms]
+//                  [--manifest <json>] [--audits <company-audits.jsonl>] [--out <dir>] [--live | --inspect] [--timeout ms]
 // --inspect: load, enumerate fields, compare with the answers file, screenshot the UNFILLED form,
 //            exit without touching any input (no typing, no upload, no clicks).
 // Exit: 0 filled (dry-run) / submitted (live) / inspected, 1 error, 2 gate stop, 3 form mismatch,
@@ -67,12 +67,15 @@ if (o.inspect && [join(home, ".kanithanj/KILL"), "/workspace/ops/kanithanj/STOP"
 const gargs = ["gate", "--pack", pack];
 if (o.ledger) gargs.push("--ledger", o.ledger);
 if (o.manifest) gargs.push("--manifest", o.manifest);
+// company audit store (else the gate uses $KANITHANJ_AUDITS or `ensembly apps audit status`); fail closed
+if (o.audits) gargs.push("--audits", o.audits);
 if (o.live) gargs.push("--live");
 const g = o.inspect ? { status: 0 } : spawnSync(bin, gargs, { encoding: "utf8" });
 if (g.status !== 0) {
   let gate = null;
   try { gate = JSON.parse(g.stdout); } catch {}
   if (!gate) die(`gate error: ${g.stderr.trim()}`);
+  if (gate.stops.some((x) => /company audit/.test(x))) console.error("refusing to start: company audit is not pass / reviewed flag");
   await emit({ ...report, stops: gate.stops }, 2);
 }
 
