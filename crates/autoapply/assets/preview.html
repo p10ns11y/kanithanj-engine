@@ -111,7 +111,7 @@
   const list = document.getElementById("cards");
   const sm = data.summary;
   document.getElementById("sub").textContent =
-    data.cards.length + " packs · " + sm.approvable + " approvable · " + sm.block + " blocked · " + (sm.unaudited + sm.stale) + " unaudited or stale · generated " +
+    data.cards.length + " packs · " + sm.approvable + " approvable · " + sm.flag + " need the flag tick · " + sm.block + " blocked · " + (sm.unaudited + sm.stale) + " unaudited or stale · generated " +
     data.generated_at.replace("T", " ").slice(0, 16) + " Stockholm · nothing is sent from this page";
   data.cards.forEach((c, i) => {
     const li = el("li", "card"); li.tabIndex = 0; li.dataset.id = c.id;

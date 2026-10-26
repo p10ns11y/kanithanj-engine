@@ -1,5 +1,5 @@
 //! Company audit (scam risk and due diligence) lookup. Contract: Ensembly's
-//! `ensembly apps audit status <domain-or-company> --json` (exit 0 pass, 3 flag, 4 block,
+//! `ensembly apps audit [--store F] status <domain-or-company>` (exit 0 pass, 3 flag, 4 block,
 //! 5 unaudited/stale) or the same rows read straight from company-audits.jsonl.
 //! Every error is fail-closed: callers treat Err as "may not approve / sign / start".
 use chrono::{DateTime, FixedOffset};
@@ -56,6 +56,16 @@ pub fn allows(info: &Info, flags_reviewed: bool) -> Result<(), String> {
     }
 }
 
+/// Company-name match key: lowercase, a trailing "(...)" dropped, so "Acme (Parent)" == "Acme".
+pub fn name_key(s: &str) -> String {
+    let s = s.trim();
+    let s = match (s.ends_with(')'), s.rfind(" (")) {
+        (true, Some(i)) => &s[..i],
+        _ => s,
+    };
+    s.trim().to_lowercase()
+}
+
 pub fn canonical_domain(s: &str) -> String {
     let s = s.trim().to_lowercase();
     let s = s.split_once("://").map(|(_, r)| r.to_string()).unwrap_or(s);
@@ -108,8 +118,8 @@ impl AuditSource for JsonlSource {
             let d = canonical_domain(k);
             cur.into_iter().find(|r| canonical_domain(&r.domain) == d)
         } else {
-            let q = k.to_lowercase();
-            cur.into_iter().filter(|r| r.company.trim().to_lowercase() == q).max_by_key(ts)
+            let q = name_key(k);
+            cur.into_iter().filter(|r| name_key(&r.company) == q).max_by_key(ts)
         };
         let Some(r) = hit else {
             return Ok(Info { verdict: Verdict::Unaudited, audited_at: None, reasons: vec![], evidence: vec![] });
@@ -128,15 +138,21 @@ impl AuditSource for JsonlSource {
     }
 }
 
-/// Shells out to `<bin> apps audit status <key> --json`.
+/// Shells out to `<bin> apps audit [--store <jsonl>] status <key>` (prints JSON).
 pub struct CliSource {
     pub bin: PathBuf,
+    pub store: Option<PathBuf>,
 }
 
 impl AuditSource for CliSource {
     fn status(&self, key: &str, _now: DateTime<FixedOffset>) -> Result<Info, String> {
-        let out = std::process::Command::new(&self.bin)
-            .args(["apps", "audit", "status", key, "--json"])
+        let mut cmd = std::process::Command::new(&self.bin);
+        cmd.args(["apps", "audit"]);
+        if let Some(st) = &self.store {
+            cmd.arg("--store").arg(st);
+        }
+        let out = cmd
+            .args(["status", key])
             .output()
             .map_err(|e| format!("audit CLI {} unavailable: {e}", self.bin.display()))?;
         let code = out.status.code().unwrap_or(-1);
@@ -219,6 +235,8 @@ pub mod tests {
         assert_eq!(b.verdict, Verdict::Block);
         assert_eq!(b.reasons, vec!["payment_id_ask: asks for payment".to_string()]);
         assert_eq!(s.status("old.example", now()).unwrap().verdict, Verdict::Stale);
+        // "Bad Co (Holding)" in a pack title and "Bad Co" in the store are the same company
+        assert_eq!(s.status("Bad Co (Holding)", now()).unwrap().verdict, Verdict::Block);
         assert_eq!(s.status("nobody.example", now()).unwrap().verdict, Verdict::Unaudited);
     }
 
@@ -240,13 +258,19 @@ pub mod tests {
             let p = d.path().join(name);
             std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
             std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-            CliSource { bin: p }
+            CliSource { bin: p, store: None }
         };
         let flag = mk(
             "f",
-            r#"[ "$1 $2 $3 $5" = "apps audit status --json" ] || exit 9; echo '{"verdict":"flag","audited_at":"2026-10-27T01:00:00+01:00"}'; exit 3"#,
+            r#"[ "$1 $2 $3" = "apps audit status" ] && [ -z "$5" ] || exit 9; echo '{"verdict":"flag","audited_at":"2026-10-27T01:00:00+01:00"}'; exit 3"#,
         );
         assert_eq!(flag.status("northwind.example", now()).unwrap().verdict, Verdict::Flag);
+        let mut with_store = mk(
+            "s",
+            r#"[ "$1 $2 $3 $4 $5 $6" = "apps audit --store /s/a.jsonl status k" ] || exit 9; echo '{"verdict":"pass","audited_at":"2026-10-27T01:00:00+01:00"}'"#,
+        );
+        with_store.store = Some("/s/a.jsonl".into());
+        assert_eq!(with_store.status("k", now()).unwrap().verdict, Verdict::Pass);
         let block = mk("b", r#"echo '{"verdict":"block","audited_at":"2026-10-27T01:00:00+01:00"}'; exit 4"#);
         assert_eq!(block.status("x", now()).unwrap().verdict, Verdict::Block);
         // exit code and verdict disagree -> refuse
@@ -254,6 +278,6 @@ pub mod tests {
         assert!(liar.status("x", now()).is_err());
         let crash = mk("c", "echo oops; exit 1");
         assert!(crash.status("x", now()).is_err());
-        assert!(CliSource { bin: d.path().join("missing") }.status("x", now()).is_err());
+        assert!(CliSource { bin: d.path().join("missing"), store: None }.status("x", now()).is_err());
     }
 }

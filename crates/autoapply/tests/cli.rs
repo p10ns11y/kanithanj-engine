@@ -7,7 +7,6 @@ fn bin(home: &Path) -> Command {
     c.env("HOME", home).env_remove("KANITHANJ_LIVE_SUBMIT").env("KANITHANJ_AUDITS", home.join("audits.jsonl"));
     c
 }
-const AT: &str = "2026-10-27T01:00:00+01:00";
 /// Fictional audit row for the Northwind fixture (no domain line in the pack -> company-name lookup).
 fn write_audit(home: &Path, verdict: &str, at: &str) {
     let row = serde_json::json!({"company":"Northwind Robotics","domain":"northwind.example","verdict":verdict,

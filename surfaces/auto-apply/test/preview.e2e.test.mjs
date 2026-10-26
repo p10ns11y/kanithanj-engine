@@ -32,7 +32,7 @@ test("approve disabled for block/unaudited/stale, flag needs the tick, sign re-c
   const html = join(home, "p.html");
   const pv = spawnSync(bin, ["preview", "--pack-root", join(home, "packs"), "--out", html], { env, encoding: "utf8" });
   assert.equal(pv.status, 0, pv.stderr);
-  assert.match(pv.stdout, /2 approvable, 1 flag, 1 block, 1 unaudited, 1 stale/);
+  assert.match(pv.stdout, /1 approvable, 1 flag, 1 block, 1 unaudited, 1 stale/);
 
   const dec = join(home, "approvals.json");
   const b = await launch();

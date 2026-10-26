@@ -111,6 +111,7 @@ fn audit_source(flag: Option<PathBuf>) -> Box<dyn audit::AuditSource> {
         Some(p) => Box::new(audit::jsonl(&p)),
         None => Box::new(audit::CliSource {
             bin: std::env::var_os("KANITHANJ_ENSEMBLY_BIN").map(PathBuf::from).unwrap_or_else(|| "ensembly".into()),
+            store: std::env::var_os("KANITHANJ_AUDIT_STORE").map(PathBuf::from),
         }),
     }
 }

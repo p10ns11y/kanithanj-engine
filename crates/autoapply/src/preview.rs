@@ -92,7 +92,7 @@ pub struct Summary {
     pub rail_stopped: usize,
 }
 
-/// Daily summary: approvable = rails clear and audit pass/flag (flag still needs the tick).
+/// Daily summary: approvable = rails clear and audit pass; flags are counted apart (they need the tick).
 pub fn summary(cards: &[Card]) -> Summary {
     use crate::audit::Verdict::*;
     let mut s = Summary { total: cards.len(), ..Default::default() };
@@ -106,7 +106,7 @@ pub fn summary(cards: &[Card]) -> Summary {
         }
         if !c.rail_ok {
             s.rail_stopped += 1;
-        } else if matches!(c.audit.verdict, Pass | Flag) {
+        } else if c.audit.verdict == Pass {
             s.approvable += 1;
         }
     }
@@ -173,7 +173,7 @@ mod tests {
         ];
         assert_eq!(
             summary(&cs),
-            Summary { total: 7, approvable: 2, flag: 1, block: 1, unaudited: 2, stale: 1, rail_stopped: 1 }
+            Summary { total: 7, approvable: 1, flag: 1, block: 1, unaudited: 2, stale: 1, rail_stopped: 1 }
         );
     }
 
