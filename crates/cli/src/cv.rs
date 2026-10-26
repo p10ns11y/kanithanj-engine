@@ -53,6 +53,18 @@ fn run_typst(cmd: &mut Command) -> Result<(), String> {
     font_warning_error(&stderr)
 }
 
+/// A private typst root in the system temp dir: copies of `templates/`, `fonts/`, `schema/` and the
+/// data as `input.json`. Nothing (real CV data included) is ever written inside the repo tree, and
+/// the dir is removed on drop, including on panic/unwind.
+pub struct StagedRoot {
+    pub dir: tempfile::TempDir,
+    pub data_rel: String,
+}
+
+pub fn stage_root(_cv_root: &Path, _data: &Path) -> Result<StagedRoot, String> {
+    Err("unimplemented".into())
+}
+
 fn run(cmd: &mut Command) -> Result<(), String> {
     let out = cmd.output().map_err(|e| e.to_string())?;
     if out.status.success() {
@@ -209,6 +221,36 @@ mod tests {
 
     fn repo_cv() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cv")
+    }
+
+    fn tree(dir: &Path) -> Vec<PathBuf> {
+        let mut v: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn staged_root_lives_outside_repo_and_is_removed_even_on_panic() {
+        let cv = repo_cv().canonicalize().unwrap();
+        let before = tree(&cv);
+        let src = tempfile::tempdir().unwrap();
+        let data = src.path().join("cv.json");
+        std::fs::write(&data, br#"{"schema":1,"person":{"phone":"+1 555 0123"}}"#).unwrap();
+        let mut seen = PathBuf::new();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let s = stage_root(&cv, &data).unwrap();
+            seen = s.dir.path().to_path_buf();
+            assert!(!seen.starts_with(&cv), "staged inside repo: {}", seen.display());
+            assert!(seen.join(&s.data_rel).is_file());
+            assert!(seen.join("templates/ledger/main.typ").is_file());
+            assert!(seen.join("fonts/IBMPlexSans-Regular.ttf").is_file());
+            assert!(seen.join("schema/cv.schema.json").is_file());
+            panic!("simulated crash mid-build");
+        }));
+        assert!(r.is_err());
+        assert!(!seen.as_os_str().is_empty() && !seen.exists(), "staged root left behind");
+        assert_eq!(before, tree(&cv), "repo cv/ tree changed");
+        assert!(!cv.join(".build").exists());
     }
 
     #[test]
