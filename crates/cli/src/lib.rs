@@ -160,8 +160,12 @@ enum Cmd {
     Today {
         #[arg(long)]
         run: String,
+        /// Hard-rule profile; default <data-dir>/profile.json.
         #[arg(long)]
-        profile: PathBuf,
+        profile: Option<PathBuf>,
+        /// Real-data dir outside the repo (or $KANITHANJ_DATA_DIR): postings/profile/history/scores.json.
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
         #[arg(long)]
         history: Option<PathBuf>,
         /// Postings file instead of the last sweep (e.g. a fixture).
@@ -211,6 +215,20 @@ enum Cmd {
         run: String,
         #[arg(long)]
         id: String,
+        /// Real-data dir outside the repo (or $KANITHANJ_DATA_DIR). With it (or --postings), why runs the rules
+        /// (det:why@2, each reason has a rule_id) and needs no stored trace.
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+        #[arg(long)]
+        profile: Option<PathBuf>,
+        #[arg(long)]
+        postings: Option<PathBuf>,
+        #[arg(long)]
+        history: Option<PathBuf>,
+        #[arg(long)]
+        scores: Option<PathBuf>,
+        #[arg(long, default_value_t = 5)]
+        top: usize,
     },
     /// Print the picked posting's apply URL. Read-only; you fill and submit yourself.
     Apply {
@@ -500,10 +518,12 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
         Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
         None => vec![],
     };
-    let mut o = apply_hard_rules(&posts, &prof, &hist, &c.now)?;
+    // With scores, rank every passing posting first and cap after, so the cap keeps the best, not the newest.
+    let uncapped = Profile { daily_cap: usize::MAX, ..prof.clone() };
+    let mut o = apply_hard_rules(&posts, if t.scores.is_some() { &uncapped } else { &prof }, &hist, &c.now)?;
     let mut ranked = None;
     if let Some(sp) = t.scores {
-        let r = rank_shortlist(&o.survivors, &read_json(sp)?, t.top)?;
+        let r = rank_shortlist(&o.survivors, &read_json(sp)?, t.top.min(prof.daily_cap))?;
         let keep: Vec<Posting> =
             r.iter().filter_map(|x| o.survivors.iter().find(|p| p.posting_id == x.posting_id).cloned()).collect();
         o.survivors = keep;
@@ -529,8 +549,17 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
         let _ =
             writeln!(c.out, "  {}  {} — {} ({})", p.posting_id, p.firm, p.title, p.location.as_deref().unwrap_or("-"));
     }
-    for d in &o.drops {
-        let _ = writeln!(c.out, "  hidden by rules: {} {:?}: {}", d.posting_id, d.reason, d.detail);
+    if o.drops.len() <= 20 {
+        for d in &o.drops {
+            let _ = writeln!(c.out, "  hidden by rules: {} {:?}: {}", d.posting_id, d.reason, d.detail);
+        }
+    } else {
+        let mut by: BTreeMap<String, usize> = BTreeMap::new();
+        for d in &o.drops {
+            *by.entry(format!("{:?}", d.reason)).or_default() += 1;
+        }
+        let _ =
+            writeln!(c.out, "  hidden by rules: {} ({by:?}); `why --id <posting_id>` explains any one", o.drops.len());
     }
     Ok(())
 }
@@ -659,6 +688,46 @@ fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
         return Ok(());
     }
     Err(format!("{id} not in this run"))
+}
+
+/// Data dir from the flag or $KANITHANJ_DATA_DIR; refused inside the repo.
+fn data_dir_arg(a: Option<&Path>) -> Result<Option<PathBuf>, String> {
+    kanithanj_core::why::data_dir(a)
+}
+
+/// The explicit path, else `<data dir>/<name>` when it exists.
+fn in_dir(x: &Option<PathBuf>, dd: Option<&Path>, name: &str) -> Option<PathBuf> {
+    x.clone().or_else(|| dd.map(|d| d.join(name)).filter(|p| p.exists()))
+}
+
+struct WhyIn {
+    postings: PathBuf,
+    profile: Option<PathBuf>,
+    history: Option<PathBuf>,
+    scores: Option<PathBuf>,
+    top: usize,
+}
+
+/// Rules-only why (det:why@2): every reason carries a rule_id. No trace, network or model needed.
+fn cmd_why_rules(c: &mut Ctx, id: &str, i: &WhyIn) -> Result<(), String> {
+    let posts: Vec<Posting> = serde_json::from_value(read_json(&i.postings)?).map_err(|e| e.to_string())?;
+    let prof: Profile = match &i.profile {
+        Some(p) => serde_json::from_value(read_json(p)?).map_err(|e| e.to_string())?,
+        None => Profile::default(),
+    };
+    let hist: Vec<HistoryRow> = match &i.history {
+        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
+        None => vec![],
+    };
+    let scores = i.scores.as_deref().map(read_json).transpose()?;
+    let rs = kanithanj_core::why::explain(&posts, &prof, &hist, &c.now, id, scores.as_ref(), i.top)?;
+    let p = posts.iter().find(|p| p.posting_id == id).ok_or("posting missing")?;
+    let _ = writeln!(c.out, "{id}: {} — {} (det:why@2, rules only)", p.firm, p.title);
+    for r in &rs {
+        let v = serde_json::to_value(r.verdict).map_err(|e| e.to_string())?;
+        let _ = writeln!(c.out, "  [{}] {}: {}", r.rule_id, v.as_str().unwrap_or("?"), r.detail);
+    }
+    Ok(())
 }
 
 /// "preference P (cov 71%, 5 used)  general G (...)  combined C (...)": "unknown" for a missing layer,
@@ -923,21 +992,42 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             cmd_select(&mut c, config, private, *top, general.as_deref())?
         }
         Cmd::Ingest { pull, source_rank, .. } => cmd_ingest(&mut c, pull, source_rank)?,
-        Cmd::Today { profile, history, postings, scores, top, .. } => {
-            let o = TodayOpts {
-                history: history.as_deref(),
-                postings: postings.as_deref(),
-                scores: scores.as_deref(),
-                top: *top,
-            };
-            cmd_today(&mut c, profile, &o)?
+        Cmd::Today { profile, data_dir, history, postings, scores, top, .. } => {
+            // $KANITHANJ_DATA_DIR applies only when no explicit --profile is given (explicit files never mix).
+            let dd = if data_dir.is_some() || profile.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
+            let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
+            let (h, ps, sc) =
+                (pick(history, "history.json"), pick(postings, "postings.json"), pick(scores, "scores.json"));
+            let prof = pick(profile, "profile.json").ok_or("today: --profile or --data-dir needed")?;
+            let o = TodayOpts { history: h.as_deref(), postings: ps.as_deref(), scores: sc.as_deref(), top: *top };
+            cmd_today(&mut c, &prof, &o)?
         }
         Cmd::Approve { id, .. } => cmd_approve(&mut c, id)?,
         Cmd::Pack { .. } => cmd_pack(&mut c)?,
         Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,
         Cmd::Steer { note, target, .. } => cmd_steer(&mut c, note, target)?,
         Cmd::Status { .. } => cmd_status(&mut c)?,
-        Cmd::Why { id, .. } => cmd_why(&mut c, id)?,
+        Cmd::Why { id, data_dir, profile, postings, history, scores, top, .. } => {
+            // $KANITHANJ_DATA_DIR applies only when no explicit --postings is given (explicit files never mix).
+            let dd = if data_dir.is_some() || postings.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
+            let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
+            match pick(postings, "postings.json") {
+                // An id not in the data dir's queue falls back to the run store (traces, ranked, drops).
+                Some(ps)
+                    if read_json(&ps)?.as_array().is_some_and(|a| a.iter().any(|p| p["posting_id"] == id.as_str())) =>
+                {
+                    let i = WhyIn {
+                        postings: ps,
+                        profile: pick(profile, "profile.json"),
+                        history: pick(history, "history.json"),
+                        scores: pick(scores, "scores.json"),
+                        top: *top,
+                    };
+                    cmd_why_rules(&mut c, id, &i)?
+                }
+                _ => cmd_why(&mut c, id)?,
+            }
+        }
         Cmd::Apply { .. } => cmd_apply(&mut c)?,
         Cmd::Demo { .. }
         | Cmd::Serve { .. }

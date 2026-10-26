@@ -11,8 +11,8 @@ Build the data dir (no network):
 Point the CLI and the real-data tests at it:
 
     export KANITHANJ_DATA_DIR=~/.local/share/kanithanj/data
-    kanithanj --home ~/.local/share/kanithanj/home today --run r1 --data-dir "$KANITHANJ_DATA_DIR" --top 5
-    kanithanj --home ~/.local/share/kanithanj/home why --run r1 --id <posting_id> --data-dir "$KANITHANJ_DATA_DIR"
+    kanithanj --home ~/.local/share/kanithanj/home today --run run-r1 --data-dir "$KANITHANJ_DATA_DIR" --top 5
+    kanithanj --home ~/.local/share/kanithanj/home why --run run-r1 --id <posting_id> --data-dir "$KANITHANJ_DATA_DIR"
     KANITHANJ_DATA_DIR=... cargo test -p kanithanj-core --test why_rules
 
 A data dir inside the repo is refused. `why` is rules only (det:why@2): no network, no model.
