@@ -85,11 +85,11 @@ fn section(md: &str, heading: &str) -> Option<String> {
     let mut on = false;
     let mut out = Vec::new();
     for l in md.lines() {
-        if l.starts_with("## ") {
+        if let Some(h) = l.strip_prefix("## ") {
             if on {
                 break;
             }
-            on = l[3..].trim().to_lowercase().starts_with(heading);
+            on = h.trim().to_lowercase().starts_with(heading);
             continue;
         }
         if on {
