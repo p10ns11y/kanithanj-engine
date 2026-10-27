@@ -385,3 +385,48 @@ fn submit_lock_is_exclusive_and_live_gate_needs_it() {
     assert!(rel(token.trim()).0);
     assert!(lock(&mut bin(d.path())).0, "free again after release");
 }
+
+#[test]
+fn preview_recomputes_pack_hash_and_marks_changed_approvals_stale() {
+    // follow-up #9: PACK.md changes after the manifest -> the card is stale and not approvable
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    let at = now_at();
+    write_audit(d.path(), "pass", &at);
+    let old = kanithanj_autoapply::pack::hash_dir(&pack).unwrap();
+    let man = d.path().join("approvals.json");
+    std::fs::write(&man, decisions(&pack, &old, "pass", &at, false).to_string()).unwrap();
+    let html = d.path().join("p.html");
+    let preview = || {
+        run(bin(d.path())
+            .args(["preview", "--pack-root"])
+            .arg(d.path().join("packs"))
+            .arg("--manifest")
+            .arg(&man)
+            .arg("--out")
+            .arg(&html))
+    };
+    let card = || {
+        let page = std::fs::read_to_string(&html).unwrap();
+        let json = page.split("id=\"data\">").nth(1).unwrap().split("</script>").next().unwrap();
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        v["cards"][0].clone()
+    };
+    let (ok, _, e) = preview();
+    assert!(ok, "{e}");
+    assert_eq!(card()["approval"]["stale"], false, "{}", card());
+    let md = std::fs::read_to_string(pack.join("PACK.md")).unwrap();
+    std::fs::write(
+        pack.join("PACK.md"),
+        md.replace("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"),
+    )
+    .unwrap();
+    let (ok, out, e) = preview();
+    assert!(ok, "{e}");
+    let c = card();
+    assert_ne!(c["sha256"], old.as_str(), "hash recomputed from the folder");
+    assert_eq!(c["approval"]["stale"], true, "{c}");
+    assert_eq!(c["approval"]["approved_sha256"], old.as_str());
+    assert!(out.contains("(0 approvable") && out.contains("1 changed since approval"), "{out}");
+    assert!(std::fs::read_to_string(&html).unwrap().contains("c.approval && c.approval.stale"), "page refuses approve");
+}

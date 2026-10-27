@@ -32,6 +32,10 @@ enum Cmd {
         /// Company audits JSONL (else $KANITHANJ_AUDITS / $KANITHANJ_AUDIT_STORE; none = refuse)
         #[arg(long)]
         audits: Option<PathBuf>,
+        /// Earlier approvals (signed manifest or downloaded decisions): cards whose pack changed
+        /// since are marked stale and cannot be approved on this page
+        #[arg(long)]
+        manifest: Option<PathBuf>,
     },
     /// Sign a decisions file downloaded from the preview page (re-hashes every pack first)
     Sign {
@@ -163,7 +167,8 @@ fn pack_dirs(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 
 fn run() -> Result<i32, String> {
     match Cli::parse().cmd {
-        Cmd::Preview { roots, order, ledger, out, audits } => {
+        Cmd::Preview { roots, order, ledger, out, audits, manifest: prior } => {
+            let prior = prior.as_deref().map(read_manifest).transpose()?;
             let st = audit_store(audits)?;
             let src: Box<dyn audit::AuditSource> = Box::new(audit::jsonl(&st.path));
             let store_label = st.path.display().to_string();
@@ -211,7 +216,8 @@ fn run() -> Result<i32, String> {
                 } else {
                     rail_stops.iter().map(|x| preview::short_rail(x)).collect::<Vec<_>>().join(" · ")
                 };
-                cards.push(preview::Card { pack: p, rail, rail_ok, audit, audit_error });
+                let approval = prior.as_ref().and_then(|m| preview::approval_for(&p, m));
+                cards.push(preview::Card { pack: p, rail, rail_ok, audit, audit_error, approval });
             }
             let sm = preview::summary(&cards);
             std::fs::write(
@@ -220,8 +226,8 @@ fn run() -> Result<i32, String> {
             )
             .map_err(|e| format!("{}: {e}", out.display()))?;
             println!(
-                "preview: {} packs ({} approvable, {} flag, {} block, {} unaudited, {} stale, {} stopped by rails/ledger), {} order lines without a pack -> {} (audit store: {})",
-                sm.total, sm.approvable, sm.flag, sm.block, sm.unaudited, sm.stale, sm.rail_stopped, missing.len(), out.display(), store_label
+                "preview: {} packs ({} approvable, {} flag, {} block, {} unaudited, {} stale, {} stopped by rails/ledger), {} changed since approval, {} order lines without a pack -> {} (audit store: {})",
+                sm.total, sm.approvable, sm.flag, sm.block, sm.unaudited, sm.stale, sm.rail_stopped, sm.changed, missing.len(), out.display(), store_label
             );
             Ok(0)
         }
