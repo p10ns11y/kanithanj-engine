@@ -279,6 +279,7 @@ try {
   const t = new Date(), off = -t.getTimezoneOffset(), z = (n) => String(Math.abs(n)).padStart(2, "0");
   const stamp = `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}T${z(t.getHours())}:${z(t.getMinutes())}:${z(t.getSeconds())}${off >= 0 ? "+" : "-"}${z(Math.trunc(off / 60))}:${z(off % 60)}`;
   const recArgs = ["record", "--pack", pack, "--ledger", o.ledger, "--manifest", o.manifest, ...(o.key ? ["--key", o.key] : []),
+    ...(lock ? ["--lock-token", lock.token] : []),
     "--submit-time", stamp, "--ensembly-bin", process.env.ENSEMBLY_BIN || "ensembly"];
   if (!confirmed) {
     // Clicked but no confirmation seen: do NOT record as submitted; a person checks (email, Ashby) and records by hand.
