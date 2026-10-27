@@ -19,6 +19,8 @@ const variants = {
   // real Ashby (seen 27 Oct inspect): radio groups + consent live outside field entries and outside <form>
   "/form-outside": form.replace("</form>", "</form>").replace("<!--EXTRA-->", "").replace("</body>", '<div class="ashby-section"><p class="q">Do you need a visa sponsorship?*</p><label><input type="radio" name="v" value="a"> Yes</label><label><input type="radio" name="v" value="b"> No</label><p>Keep my data for 2 years?</p><label><input type="checkbox" name="agree"> I agree</label></div></body>'),
   "/form-captcha": form.replace("<!--EXTRA-->", '<div class="g-recaptcha" data-sitekey="fixture"></div>'),
+  // submit does nothing visible: no confirmation (review #14)
+  "/form-silent": form.replace(/\/\*CONFIRM\*\/.*?\/\*END\*\//, ""),
   // same form, but it is another posting (another company's board)
   "/form-other": form.replace("jobs.ashbyhq.com/northwind-fictional/", "jobs.ashbyhq.com/other-fictional/"),
 };
@@ -275,4 +277,42 @@ test("two concurrent live runs on the fixture: exactly one submits and records",
   const c = await run(s, "/form", live, env);
   assert.equal(c.code, 2);
   assert.match(c.report.stops.join(), /duplicate/);
+});
+
+test("dry-run refuses a real form when the live gate would refuse the pack", async () => {
+  // review #12: no signed approval (and no Domain: line) -> no filling of the real page
+  const r = await run(setup(), "/form", ["--url", "https://jobs.ashbyhq.com/northwind-fictional/00000000-0000-4000-8000-000000000001/application"]);
+  assert.equal(r.code, 2, r.stderr + r.stdout);
+  assert.match(r.report.stops.join(), /live gate would refuse/);
+  assert.equal(r.report.screenshot, null, "browser never started");
+});
+
+test("live re-runs the gate under the lock right before the click", async () => {
+  // review #13: a kill file that appears during the fill stops the submit
+  const s = liveSetup();
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key, "--test-pause-before-click", "20000"];
+  const p = run(s, "/form", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
+  const marker = join(s.out, "paused-before-click");
+  for (let i = 0; i < 300 && !existsSync(marker); i++) await new Promise((ok) => setTimeout(ok, 100));
+  assert.ok(existsSync(marker), "filler reached the click");
+  mkdirSync(join(s.home, ".kanithanj"), { recursive: true });
+  writeFileSync(join(s.home, ".kanithanj/KILL"), "");
+  const r = await p;
+  assert.equal(r.code, 2, r.stderr + r.stdout);
+  assert.match(r.report.stops.join(), /kill/);
+  assert.equal(r.report.submitted, false);
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+  assert.ok(!existsSync(s.ledger + ".lock"), "lock released");
+});
+
+test("no Ashby confirmation after the click: unknown, no ledger row, non-zero, manual record command", async () => {
+  // review #14
+  const s = liveSetup();
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key, "--confirm-timeout", "1500"];
+  const r = await run(s, "/form-silent", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
+  assert.equal(r.code, 5, r.stderr + r.stdout);
+  assert.equal(r.report.submitted, "unknown");
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "nothing recorded as submitted");
+  assert.match(r.report.record_manually, /kanithanj-apply record --pack .* --submit-time/);
+  assert.ok(existsSync(s.ledger + ".lock"), "lock kept for a person to check");
 });

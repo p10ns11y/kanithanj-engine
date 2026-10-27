@@ -32,6 +32,10 @@ node ashby.mjs --pack <dir> --url <the pack's Ashby form url> [--ledger L] [--ma
 #   dry-run: fills from answers.local.json|answers.json + CV, stops before Submit, full-page screenshot
 #   live: refuses --cv and answers outside the pack; holds the ledger lock from gate to record
 #   (a failed record keeps the lock: check the submission, then remove L.lock by hand)
+#   dry-run on a real Ashby form only for packs the live gate would accept (signed approval, Domain:)
+#   live re-runs the gate right before the click; after it, it waits for Ashby's confirmation.
+#   No confirmation: exit 5, submitted "unknown", nothing recorded, lock kept, and the report's
+#   record_manually holds the exact `record` command to run once you have checked it went through
 npm test                                        # mapper unit tests + e2e on a 127.0.0.1 fixture
 ```
 
