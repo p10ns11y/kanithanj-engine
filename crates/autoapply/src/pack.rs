@@ -65,29 +65,47 @@ pub fn scrub_phones(s: &str) -> String {
 }
 
 /// sha256 over every regular file in the pack dir (sorted relative path + NUL + bytes + NUL).
+/// Version tag on every pack hash; a manifest hash without it is from an older scheme.
+pub const HASH_SCHEME: &str = "v2:";
+
 pub fn hash_dir(dir: &Path) -> Result<String, String> {
+    // No symlinks at all: one could point out of the pack or loop, and either way the
+    // approved bytes would not be the pack's own.
     fn walk(base: &Path, d: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
         for e in std::fs::read_dir(d).map_err(|e| format!("{}: {e}", d.display()))? {
             let p = e.map_err(|e| e.to_string())?.path();
-            if p.is_dir() {
+            let ft = std::fs::symlink_metadata(&p).map_err(|e| format!("{}: {e}", p.display()))?.file_type();
+            if ft.is_symlink() {
+                return Err(format!("pack {}: {} is a symlink: refuse", base.display(), p.display()));
+            } else if ft.is_dir() {
                 walk(base, &p, out)?;
-            } else if p.is_file() {
+            } else if ft.is_file() {
                 out.push(p.strip_prefix(base).map_err(|e| e.to_string())?.to_path_buf());
+            } else {
+                return Err(format!("pack {}: {} is not a plain file", base.display(), p.display()));
             }
         }
         Ok(())
+    }
+    let md = std::fs::symlink_metadata(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if md.file_type().is_symlink() {
+        return Err(format!("pack {} is a symlink: refuse", dir.display()));
     }
     let mut files = Vec::new();
     walk(dir, dir, &mut files)?;
     files.sort();
     let mut h = Sha256::new();
+    h.update(b"kanithanj-pack-hash v2\0");
+    h.update((files.len() as u64).to_be_bytes());
     for f in files {
-        h.update(f.to_string_lossy().as_bytes());
-        h.update([0]);
-        h.update(std::fs::read(dir.join(&f)).map_err(|e| e.to_string())?);
-        h.update([0]);
+        let name = f.to_string_lossy().into_owned().into_bytes();
+        let body = std::fs::read(dir.join(&f)).map_err(|e| e.to_string())?;
+        h.update((name.len() as u64).to_be_bytes());
+        h.update(&name);
+        h.update((body.len() as u64).to_be_bytes());
+        h.update(&body);
     }
-    Ok(hex::encode(h.finalize()))
+    Ok(format!("{HASH_SCHEME}{}", hex::encode(h.finalize())))
 }
 
 fn section(md: &str, heading: &str) -> Option<String> {
@@ -222,7 +240,33 @@ pub(crate) mod tests {
         assert_eq!(p.relevance.as_deref(), Some("Product engineering on a local-first agent tool."));
         assert!(p.excerpt.starts_with("I build calm, typed tools."), "{}", p.excerpt);
         assert!(!p.excerpt.contains("999"), "phone must be scrubbed: {}", p.excerpt);
-        assert_eq!(p.sha256.len(), 64);
+        assert!(p.sha256.starts_with(HASH_SCHEME) && p.sha256.len() == HASH_SCHEME.len() + 64, "{}", p.sha256);
+    }
+
+    #[test]
+    fn hash_frames_names_and_contents_so_file_boundaries_cannot_shift() {
+        // re-review N4: name\0content\0 let one file "a" = "1\0b\02" equal files a="1", b="2"
+        let d = tempfile::tempdir().unwrap();
+        let (x, y) = (d.path().join("x"), d.path().join("y"));
+        std::fs::create_dir_all(&x).unwrap();
+        std::fs::create_dir_all(&y).unwrap();
+        std::fs::write(x.join("a"), b"1\0b\x002").unwrap();
+        std::fs::write(y.join("a"), b"1").unwrap();
+        std::fs::write(y.join("b"), b"2").unwrap();
+        assert_ne!(hash_dir(&x).unwrap(), hash_dir(&y).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hash_refuses_symlinks_out_of_the_pack_and_loops() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = fixture_pack(d.path(), "acme", "Acme");
+        std::fs::write(d.path().join("outside.txt"), b"not in the pack").unwrap();
+        std::os::unix::fs::symlink(d.path().join("outside.txt"), dir.join("leak.txt")).unwrap();
+        assert!(hash_dir(&dir).unwrap_err().contains("symlink"));
+        std::fs::remove_file(dir.join("leak.txt")).unwrap();
+        std::os::unix::fs::symlink(&dir, dir.join("loop")).unwrap();
+        assert!(hash_dir(&dir).unwrap_err().contains("symlink"));
     }
 
     #[test]

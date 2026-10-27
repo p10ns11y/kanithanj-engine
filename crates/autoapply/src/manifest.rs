@@ -112,6 +112,20 @@ pub fn sign(m: &mut Manifest, key: &[u8]) {
 }
 
 /// Each pack_id may appear once: two `--pack-root`s with the same folder name are ambiguous.
+/// Every entry must carry the current pack-hash scheme tag; older approvals are void.
+pub fn check_hash_scheme(m: &Manifest) -> Result<(), String> {
+    for e in &m.entries {
+        if !e.pack_sha256.starts_with(crate::pack::HASH_SCHEME) {
+            return Err(format!(
+                "pack {}: approval uses an old pack-hash scheme (no {} tag): void, re-approve",
+                e.pack_id,
+                crate::pack::HASH_SCHEME
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn check_unique_ids(m: &Manifest) -> Result<(), String> {
     let mut ids = std::collections::BTreeSet::new();
     match m.entries.iter().find(|e| !ids.insert(e.pack_id.as_str())) {
@@ -126,7 +140,8 @@ pub fn verify_signature(m: &Manifest, key: &[u8]) -> Result<(), String> {
     if !ct_eq(sig, &hmac_hex(key, &signing_bytes(m))) {
         return Err("signature mismatch: manifest edited or signed with another key".into());
     }
-    check_unique_ids(m)
+    check_unique_ids(m)?;
+    check_hash_scheme(m)
 }
 
 /// After a live submit: the signed manifest approves this pack folder. Nothing else is
@@ -253,6 +268,17 @@ mod tests {
             entries: vec![e(&a, "approve"), e(&b, "skip")],
             signature: None,
         }
+    }
+
+    #[test]
+    fn signed_manifest_with_an_old_untagged_hash_is_void() {
+        // re-review N4: a v1 (untagged) hash must be rejected, not silently compared
+        let d = tempfile::tempdir().unwrap();
+        let key = b"k".repeat(32);
+        let mut m = manifest(d.path());
+        m.entries[0].pack_sha256 = m.entries[0].pack_sha256.trim_start_matches(pack::HASH_SCHEME).to_string();
+        sign(&mut m, &key);
+        assert!(verify(&m, &key).unwrap_err().contains("old pack-hash scheme"));
     }
 
     #[test]

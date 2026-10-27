@@ -59,7 +59,8 @@ fn preview_sign_verify_then_tamper_fails() {
     let page = std::fs::read_to_string(&html).unwrap();
     assert!(page.contains("Northwind Robotics"));
     // what the page's Download button writes
-    let sha = page.split("\"sha256\":\"").nth(1).unwrap()[..64].to_string();
+    let sha = page.split("\"sha256\":\"").nth(1).unwrap()[..67].to_string();
+    assert!(sha.starts_with("v2:"), "{sha}");
     let decisions = decisions(&pack, &sha, "pass", &at, false);
     let dec = d.path().join("approvals.json");
     std::fs::write(&dec, decisions.to_string()).unwrap();
