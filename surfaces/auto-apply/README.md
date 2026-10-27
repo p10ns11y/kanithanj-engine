@@ -1,23 +1,42 @@
 # auto-apply (local only)
 
 Dry-run by default. Nothing here submits unless **all** hold: `--live`, `KANITHANJ_LIVE_SUBMIT=1`,
-an approved entry in a signed manifest for that exact pack (unchanged since approval), an existing
-Ensembly ledger with no non-prepared row for the posting, and the rails (30/day, 8/hour,
-3 per company per rolling 7 days, no `~/.kanithanj/KILL` or `/workspace/ops/kanithanj/STOP`).
+an approved entry in a signed manifest for that exact pack folder and content (same canonical path,
+same sha256), a `Domain:` line in PACK.md that owns the posting, a company audit of pass (or flag
+with "I reviewed the flags"), the form URL being that approved posting, the submit lock on the
+ledger, an existing Ensembly ledger with no non-prepared row for the posting, and the rails
+(30/day, 8/hour, 3 per company per rolling 7 days, no `~/.kanithanj/KILL` or
+`/workspace/ops/kanithanj/STOP`).
+
+Company audit store: every command resolves it the same way: `--audits <company-audits.jsonl>`,
+else `$KANITHANJ_AUDITS`, else `$KANITHANJ_AUDIT_STORE`. Nothing configured, or a path that is not
+a file, is refused. The path used is printed by preview (and in the page footer), by sign, and in
+the gate and filler JSON (`audit_store`).
 
 ```sh
 cargo build -p kanithanj-autoapply             # builds target/debug/kanithanj-apply
 B=target/debug/kanithanj-apply
-$B preview --pack-root <dir> [--pack-root <dir>] [--order submit-order.md] [--ledger ledger.jsonl] --out preview.html
+$B preview --pack-root <dir> [--pack-root <dir>] [--order submit-order.md] [--ledger ledger.jsonl] \
+   --audits company-audits.jsonl [--manifest earlier-approvals.json] --out preview.html
 #   open preview.html, Approve/Skip (keys j k a s d), "Download approved manifest" -> approvals-YYYY-MM-DD.json
-$B sign approvals-*.json --out manifest.json   # re-hashes packs, HMAC-SHA256 with ~/.kanithanj/approval.key (0600, created if missing)
+#   --manifest: packs whose files changed since that approval are marked "approval void", no Approve
+$B sign approvals-*.json --audits A --out manifest.json
+#   needs you at a terminal: lists every approve entry on /dev/tty and signs only after you type
+#   "I approve N". Re-hashes packs, re-checks audits, HMAC-SHA256 with ~/.kanithanj/approval.key (0600)
 $B verify-manifest manifest.json               # fails if any pack changed after approval
-$B gate --pack <dir> [--ledger L] [--manifest M] [--live]   # JSON; exit 0 go, 2 stop
+$B gate --pack <dir> [--ledger L] [--manifest M] [--audits A] [--live --lock-token T]   # JSON; exit 0 go, 2 stop
+$B lock acquire --ledger L   /   $B lock release --ledger L --token T   # one live run per ledger
 
 cd surfaces/auto-apply && npm install          # playwright-core only; uses system Chrome (CHROME_PATH to override)
-node ashby.mjs --pack <dir> --url <ashby form url or local fixture> [--ledger L] [--out dir]
+node ashby.mjs --pack <dir> --url <the pack's Ashby form url> [--ledger L] [--manifest M] [--key K] [--audits A] [--out dir]
 #   dry-run: fills from answers.local.json|answers.json + CV, stops before Submit, full-page screenshot
+#   live: refuses --cv and answers outside the pack; holds the ledger lock from gate to record
+#   (a failed record keeps the lock: check the submission, then remove L.lock by hand)
 npm test                                        # mapper unit tests + e2e on a 127.0.0.1 fixture
 ```
+
+Tests only: `--test-fixture` lets the filler open a local fixture page, and a build with the
+cargo feature `test-only-confirm` (built into `target/test-only-confirm`, never `target/debug`)
+takes the sign confirmation from `KANITHANJ_TEST_ONLY_CONFIRM`, and only with a non-default `--key`.
 
 Real packs, answers and CVs stay outside git. Field values are never printed.
