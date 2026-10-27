@@ -19,6 +19,8 @@ const variants = {
   // real Ashby (seen 27 Oct inspect): radio groups + consent live outside field entries and outside <form>
   "/form-outside": form.replace("</form>", "</form>").replace("<!--EXTRA-->", "").replace("</body>", '<div class="ashby-section"><p class="q">Do you need a visa sponsorship?*</p><label><input type="radio" name="v" value="a"> Yes</label><label><input type="radio" name="v" value="b"> No</label><p>Keep my data for 2 years?</p><label><input type="checkbox" name="agree"> I agree</label></div></body>'),
   "/form-captcha": form.replace("<!--EXTRA-->", '<div class="g-recaptcha" data-sitekey="fixture"></div>'),
+  // same form, but it is another posting (another company's board)
+  "/form-other": form.replace("jobs.ashbyhq.com/northwind-fictional/", "jobs.ashbyhq.com/other-fictional/"),
 };
 let server, base;
 
@@ -48,7 +50,7 @@ function setup() {
 }
 // async spawn: the fixture server lives in this process, so the event loop must keep running
 async function run({ home, pack, out, audits }, path, extra = [], env = {}) {
-  const c = spawn("node", [join(here, "../ashby.mjs"), "--pack", pack, "--url", base + path, "--out", out, "--audits", audits, ...extra], {
+  const c = spawn("node", [join(here, "../ashby.mjs"), "--pack", pack, "--url", base + path, "--out", out, "--audits", audits, "--test-fixture", ...extra], {
     env: { ...process.env, HOME: home, KANITHANJ_APPLY_BIN: bin, KANITHANJ_LIVE_SUBMIT: "", ...env },
   });
   const r = { stdout: "", stderr: "" };
@@ -191,4 +193,86 @@ test("filler refuses to start unless the company audit is pass (or reviewed flag
   const r = await run(gone, "/form");
   assert.equal(r.code, 2);
   assert.match(r.report.stops.join(), /audit store.*missing/);
+});
+
+test("form URL must be the pack's (approved) posting; local pages only with --test-fixture", async () => {
+  // review #2: another company's Ashby form is refused before any browser starts
+  const r = await run(setup(), "/form", ["--url", "https://jobs.ashbyhq.com/other-fictional/00000000-0000-4000-8000-000000000009/application"]);
+  assert.equal(r.code, 2, r.stderr + r.stdout);
+  assert.match(r.report.stops.join(), /not the pack's posting/);
+  assert.equal(r.report.screenshot, null);
+  const o = await run(setup(), "/form-other");
+  assert.equal(o.code, 2, o.stderr + o.stdout);
+  assert.match(o.report.stops.join(), /not the pack's posting/);
+  assert.equal(o.report.filled.length, 0, "nothing typed");
+  const s = setup();
+  const c = spawn("node", [join(here, "../ashby.mjs"), "--pack", s.pack, "--url", base + "/form", "--out", s.out, "--audits", s.audits],
+    { env: { ...process.env, HOME: s.home, KANITHANJ_APPLY_BIN: bin } });
+  let err = ""; c.stderr.on("data", (d) => (err += d));
+  assert.equal(await new Promise((ok) => c.on("close", ok)), 1);
+  assert.match(err, /--test-fixture/);
+});
+
+test("live refuses --cv and answers from outside the pack", async () => {
+  // review #4: only files inside the approved (hashed) pack may be submitted live
+  const env = { KANITHANJ_LIVE_SUBMIT: "1" };
+  const s = setup();
+  const r = await run(s, "/form", ["--live", "--cv", join(s.pack, "Sample-CV.pdf")], env);
+  assert.equal(r.code, 2, r.stderr + r.stdout);
+  assert.match(r.report.stops.join(), /--cv/);
+  const t = setup();
+  const dst = join(t.home, ".kanithanj/answers/northwind-product-engineer");
+  mkdirSync(dst, { recursive: true });
+  writeFileSync(join(dst, "answers.local.json"), readFileSync(join(t.pack, "answers.json")));
+  spawnSync("rm", [join(t.pack, "answers.json")]);
+  const r2 = await run(t, "/form", ["--live"], env);
+  assert.equal(r2.code, 2, r2.stderr + r2.stdout);
+  assert.match(r2.report.stops.join(), /outside the pack/);
+});
+
+// Full live path on the LOCAL fixture with a temp key and TEST-ONLY confirmation: sign -> two
+// concurrent live runs -> exactly one submit and one ledger row (review #5, #6 and gap 30).
+function liveSetup() {
+  const s = setup();
+  const md = join(s.pack, "PACK.md");
+  writeFileSync(md, readFileSync(md, "utf8").replace("Location:", "Domain: northwind.example\nLocation:"));
+  writeFileSync(s.audits, JSON.stringify({ company: "Northwind Robotics", domain: "northwind.example",
+    apply_url: "https://jobs.ashbyhq.com/northwind-fictional/00000000-0000-4000-8000-000000000001/application", verdict: "pass",
+    checks: [], audited_at: new Date(Date.now() - 3600e3).toISOString().slice(0, 19) + "+00:00", audited_by: "test" }) + "\n");
+  const ledger = join(s.home, "ledger.jsonl"); writeFileSync(ledger, "");
+  const stub = join(s.home, "ensembly-stub");
+  // fictional stand-in for `ensembly apps --ledger L append ...`: appends one submitted row
+  writeFileSync(stub, `#!/bin/sh\nL="$3"; shift 4\nprintf '{"company":"Northwind Robotics","role":"Product Engineer","link":"https://jobs.ashbyhq.com/northwind-fictional/00000000-0000-4000-8000-000000000001","status":"submitted","submit_time":"%s","cv_version":"v1"}\\n' "$(date -Iseconds)" >> "$L"\necho appended\n`, { mode: 0o755 });
+  const pk = JSON.parse(spawnSync(bin, ["gate", "--pack", s.pack, "--audits", s.audits], { encoding: "utf8", env: { ...process.env, HOME: s.home } }).stdout);
+  const sha = spawnSync(bin, ["preview", "--pack-root", join(s.home, "packs"), "--audits", s.audits, "--out", join(s.home, "p.html")], { encoding: "utf8", env: { ...process.env, HOME: s.home } });
+  assert.equal(sha.status, 0, sha.stderr);
+  const page = readFileSync(join(s.home, "p.html"), "utf8");
+  const card = JSON.parse(page.match(/id="data">(.*?)<\/script>/s)[1].replace(/\\u003c/g, "<").replace(/\\u003e/g, ">")).cards[0];
+  const dec = join(s.home, "approvals.json");
+  writeFileSync(dec, JSON.stringify({ version: 1, created_at: "2026-10-27T08:00:00+01:00", signature: null, entries: [{ pack_id: card.id,
+    pack_dir: card.dir, company: card.company, role: card.role, link: pk.link, decision: "approve", pack_sha256: card.sha256,
+    audit_verdict: card.audit.verdict, audited_at: card.audit.audited_at, flags_reviewed: false }] }));
+  const key = join(s.home, "test.key"), man = join(s.home, "m.json");
+  const sg = spawnSync(bin, ["sign", dec, "--key", key, "--audits", s.audits, "--out", man],
+    { encoding: "utf8", env: { ...process.env, HOME: s.home, KANITHANJ_TEST_ONLY_CONFIRM: "I approve 1" } });
+  assert.equal(sg.status, 0, sg.stderr);
+  return { ...s, ledger, stub, key, man };
+}
+
+test("two concurrent live runs on the fixture: exactly one submits and records", async () => {
+  const s = liveSetup();
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
+  const env = { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub };
+  const [a, b] = await Promise.all([run(s, "/form", live, env), run(s, "/form", live, env)]);
+  const rs = [a, b];
+  assert.equal(rs.filter((r) => r.report && r.report.submitted === true).length, 1, JSON.stringify(rs.map((r) => r.report || r.stderr)));
+  const other = rs.find((r) => !(r.report && r.report.submitted));
+  assert.equal(other.code, 2, other.stderr + other.stdout);
+  assert.match(other.report.stops.join(), /locked|duplicate/);
+  assert.equal(readFileSync(s.ledger, "utf8").trim().split("\n").length, 1, "one ledger row");
+  assert.ok(!existsSync(s.ledger + ".lock"), "lock released after record");
+  // and a third run afterwards is a duplicate
+  const c = await run(s, "/form", live, env);
+  assert.equal(c.code, 2);
+  assert.match(c.report.stops.join(), /duplicate/);
 });
