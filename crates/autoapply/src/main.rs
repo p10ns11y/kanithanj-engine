@@ -76,6 +76,19 @@ enum Cmd {
         #[arg(long)]
         lock_token: Option<String>,
     },
+    /// Add a `Domain:` line to each pack's PACK.md from its apply link + the audit store (one JSON
+    /// line per pack). Dry run unless --write; re-running changes nothing
+    AddDomainLines {
+        #[arg(long = "pack-root", required = true)]
+        roots: Vec<PathBuf>,
+        #[arg(long)]
+        audits: Option<PathBuf>,
+        #[arg(long)]
+        write: bool,
+        /// Copy each PACK.md here (absolute path kept) before changing it
+        #[arg(long)]
+        backup: Option<PathBuf>,
+    },
     /// Submit lock on a ledger (one live run at a time): `acquire` prints a token, `release` frees it
     Lock {
         #[arg(value_parser = ["acquire", "release"])]
@@ -295,6 +308,20 @@ fn run() -> Result<i32, String> {
             o.audit_store = store_label;
             println!("{}", serde_json::to_string(&o).map_err(|e| e.to_string())?);
             Ok(if o.ok { 0 } else { 2 })
+        }
+        Cmd::AddDomainLines { roots, audits, write, backup } => {
+            let st = audit_store(audits)?;
+            eprintln!("audit store: {}", st.path.display());
+            if write && backup.is_none() {
+                return Err("--write needs --backup <dir>".into());
+            }
+            let src = audit::jsonl(&st.path);
+            let t = now();
+            for d in pack_dirs(&roots)? {
+                let o = kanithanj_autoapply::domainline::apply(&d, &src, t, write, backup.as_deref())?;
+                println!("{}", serde_json::to_string(&o).map_err(|e| e.to_string())?);
+            }
+            Ok(0)
         }
         Cmd::Lock { action, ledger, token } => {
             if action == "acquire" {

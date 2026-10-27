@@ -430,3 +430,27 @@ fn preview_recomputes_pack_hash_and_marks_changed_approvals_stale() {
     assert!(out.contains("(0 approvable") && out.contains("1 changed since approval"), "{out}");
     assert!(std::fs::read_to_string(&html).unwrap().contains("c.approval && c.approval.stale"), "page refuses approve");
 }
+
+#[test]
+fn add_domain_lines_dry_run_then_write_then_idempotent() {
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    std::fs::write(
+        d.path().join("audits.jsonl"),
+        r#"{"company":"Northwind Robotics","domain":"northwind.example","apply_url":"https://jobs.ashbyhq.com/northwind-fictional/00000000-0000-4000-8000-000000000001/application","verdict":"pass","checks":[],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+"#,
+    )
+    .unwrap();
+    let before = std::fs::read(pack.join("PACK.md")).unwrap();
+    let go = |extra: &[&str]| {
+        run(bin(d.path()).args(["add-domain-lines", "--pack-root"]).arg(d.path().join("packs")).args(extra))
+    };
+    let (ok, out, e) = go(&[]);
+    assert!(ok && out.contains("\"added\"") && out.contains("northwind.example"), "{out}{e}");
+    assert_eq!(std::fs::read(pack.join("PACK.md")).unwrap(), before, "dry run writes nothing");
+    let bk = d.path().join("bk");
+    let (ok, out, e) = go(&["--write", "--backup", bk.to_str().unwrap()]);
+    assert!(ok && out.contains("\"added\""), "{out}{e}");
+    let (ok, out, _) = go(&["--write", "--backup", bk.to_str().unwrap()]);
+    assert!(ok && out.contains("\"already\""), "{out}");
+}

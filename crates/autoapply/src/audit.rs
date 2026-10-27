@@ -155,8 +155,9 @@ struct Check {
     sources: Vec<String>,
 }
 
-impl AuditSource for JsonlSource {
-    fn status(&self, key: &str, now: DateTime<FixedOffset>) -> Result<Info, String> {
+impl JsonlSource {
+    /// Current rows: last row per canonical domain wins. Missing/garbage store = Err.
+    fn current(&self) -> Result<Vec<Row>, String> {
         let text = std::fs::read_to_string(&self.path)
             .map_err(|e| format!("audit store {} unreadable: {e}", self.path.display()))?;
         let mut cur: Vec<Row> = Vec::new();
@@ -169,6 +170,32 @@ impl AuditSource for JsonlSource {
             cur.retain(|o| canonical_domain(&o.domain) != d);
             cur.push(r);
         }
+        Ok(cur)
+    }
+
+    /// The one audited domain that owns this apply link under `org_binding` (board slug ==
+    /// domain label, or the row's audited apply_url is on the same board; own site = domain or
+    /// subdomain). None or several = Err (never guess).
+    pub fn domain_for_link(&self, link: &str) -> Result<String, String> {
+        let mut ds: Vec<String> = self
+            .current()?
+            .iter()
+            .filter(|r| org_binding(&r.domain, link, r.apply_url.as_deref()).is_ok())
+            .map(|r| canonical_domain(&r.domain))
+            .collect();
+        ds.sort();
+        ds.dedup();
+        match ds.len() {
+            1 => Ok(ds.remove(0)),
+            0 => Err(format!("no audited domain owns {link}")),
+            _ => Err(format!("several audited domains match {link}: {}", ds.join(", "))),
+        }
+    }
+}
+
+impl AuditSource for JsonlSource {
+    fn status(&self, key: &str, now: DateTime<FixedOffset>) -> Result<Info, String> {
+        let cur = self.current()?;
         let k = key.trim();
         let ts = |r: &Row| DateTime::parse_from_rfc3339(&r.audited_at).map(|t| t.timestamp()).unwrap_or(i64::MIN);
         let hit = if k.contains('.') {
@@ -481,5 +508,27 @@ pub mod tests {
         assert_eq!((st.path, st.from), (std::fs::canonicalize(&a).unwrap(), "$KANITHANJ_AUDITS"));
         let both = |k: &str| Some(if k == "KANITHANJ_AUDITS" { a_s.clone() } else { "/other.jsonl".into() });
         assert!(resolve_store(None, &both).unwrap_err().contains("disagree"));
+    }
+
+    #[test]
+    fn domain_for_link_uses_the_binding_rule_and_never_guesses() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jsonl");
+        std::fs::write(
+            &p,
+            r#"{"company":"Northwind","domain":"northwind.example","verdict":"pass","checks":[],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+{"company":"Contoso","domain":"contosohq.example","apply_url":"https://jobs.ashbyhq.com/contoso/1/application","verdict":"flag","checks":[],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+{"company":"Fabrikam","domain":"fabrikam.example","verdict":"pass","checks":[],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+{"company":"Fabrikam EU","domain":"fabrikam.example.test","verdict":"pass","checks":[],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+"#,
+        )
+        .unwrap();
+        let s = jsonl(&p);
+        assert_eq!(s.domain_for_link("https://jobs.ashbyhq.com/northwind/9").unwrap(), "northwind.example");
+        assert_eq!(s.domain_for_link("https://jobs.ashbyhq.com/contoso/7").unwrap(), "contosohq.example");
+        assert_eq!(s.domain_for_link("https://careers.northwind.example/jobs/1").unwrap(), "northwind.example");
+        assert!(s.domain_for_link("https://jobs.ashbyhq.com/tailspin/1").unwrap_err().contains("no audited"));
+        assert!(s.domain_for_link("https://jobs.ashbyhq.com/fabrikam/1").unwrap_err().contains("several"));
+        assert!(jsonl(&d.path().join("none")).domain_for_link("https://jobs.ashbyhq.com/x/1").is_err());
     }
 }

@@ -40,3 +40,10 @@ cargo feature `test-only-confirm` (built into `target/test-only-confirm`, never 
 takes the sign confirmation from `KANITHANJ_TEST_ONLY_CONFIRM`, and only with a non-default `--key`.
 
 Real packs, answers and CVs stay outside git. Field values are never printed.
+
+Adding `Domain:` lines (one-off, packs live outside git):
+`$B add-domain-lines --pack-root <dir>... --audits A` prints one JSON line per pack (dry run);
+add `--write --backup <dir>` to edit. The domain comes from the apply link via the same rule the
+gate uses (board slug or audited apply_url, or own careers host), must match exactly one audited
+domain, and is inserted after the link line; nothing else in the file changes. Packs with no or
+several matching audited domains are left unchanged and reported. Re-running changes nothing.
