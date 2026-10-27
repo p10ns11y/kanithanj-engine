@@ -23,12 +23,15 @@ const variants = {
   "/form-silent": form.replace(/\/\*CONFIRM\*\/.*?\/\*END\*\//, ""),
   // same form, but it is another posting (another company's board)
   "/form-other": form.replace("jobs.ashbyhq.com/northwind-fictional/", "jobs.ashbyhq.com/other-fictional/"),
+  // the page changes its own URL once someone types (re-review N3: pre-click URL check)
+  "/form-moves": form.replace("</body>", '<script>document.addEventListener("input", () => history.replaceState(null, "", "/somewhere-else"), { once: true });</script></body>'),
 };
 let server, base;
 
 before(async () => {
   bin = testBin();
   server = createServer((req, res) => {
+    if (req.url === "/redirect") { res.writeHead(302, { location: "/form" }); return res.end(); }
     const body = variants[req.url];
     res.writeHead(body ? 200 : 404, { "content-type": "text/html" });
     res.end(body || "nope");
@@ -315,4 +318,48 @@ test("no Ashby confirmation after the click: unknown, no ledger row, non-zero, m
   assert.equal(readFileSync(s.ledger, "utf8"), "", "nothing recorded as submitted");
   assert.match(r.report.record_manually, /kanithanj-apply record --pack .* --submit-time/);
   assert.ok(existsSync(s.ledger + ".lock"), "lock kept for a person to check");
+});
+
+// re-review N3: the page URL is checked after load (redirects) and again just before the click
+test("live refuses a form reached through a redirect", async () => {
+  const s = liveSetup();
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
+  const r = await run(s, "/redirect", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
+  assert.equal(r.code, 2, r.stderr + r.stdout);
+  assert.match(r.report.stops.join(), /page URL/);
+  assert.equal(r.report.submitted, false);
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+  assert.ok(!existsSync(s.ledger + ".lock"), "lock released");
+});
+
+test("live refuses when the page URL changed before the click", async () => {
+  const s = liveSetup();
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
+  const r = await run(s, "/form-moves", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
+  assert.equal(r.code, 2, r.stderr + r.stdout);
+  assert.match(r.report.stops.join(), /page URL/);
+  assert.equal(r.report.submitted, false);
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+});
+
+// re-review N5: every exit after the lock is taken frees it (die() included)
+test("a gate error after the lock is taken still releases the lock", async () => {
+  const s = liveSetup();
+  const wrap = join(s.home, "apply-wrap");
+  // passes everything through to the real binary except `gate`, which prints garbage
+  writeFileSync(wrap, `#!/bin/sh\nif [ "$1" = gate ]; then echo not-json; exit 1; fi\nexec "${bin}" "$@"\n`, { mode: 0o755 });
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
+  const r = await run(s, "/form", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub, KANITHANJ_APPLY_BIN: wrap });
+  assert.equal(r.code, 1, r.stderr + r.stdout);
+  assert.match(r.stderr, /gate error/);
+  assert.ok(!existsSync(s.ledger + ".lock"), "lock released on die()");
+});
+
+// re-review N7: --inspect treats an unreadable kill-file path as killed
+test("--inspect fails closed when the kill file cannot be checked", async () => {
+  const s = setup();
+  writeFileSync(join(s.home, ".kanithanj"), "not a directory"); // stat .kanithanj/KILL -> ENOTDIR
+  const r = await run(s, "/form", ["--inspect"]);
+  assert.equal(r.code, 2, r.stderr + r.stdout);
+  assert.match(r.report.stops.join(), /kill/);
 });

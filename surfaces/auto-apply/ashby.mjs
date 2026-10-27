@@ -11,7 +11,7 @@
 //       4 inspect: no Ashby form found (selector failure), 5 live: clicked but no confirmation seen
 //       (submitted "unknown", nothing recorded, lock kept, report.record_manually for a person).
 import { spawnSync } from "node:child_process";
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,9 +36,12 @@ function args(argv) {
 }
 let browser = null;
 let lock = null; // { token, keep } while this run holds the submit lock (live only)
+// Idempotent; honours keep (after the click). Also runs on every process exit, die() included.
 const releaseLock = () => {
   if (lock && !lock.keep) spawnSync(bin, ["lock", "release", "--ledger", o.ledger, "--token", lock.token], { encoding: "utf8" });
+  if (lock && !lock.keep) lock = null;
 };
+process.on("exit", releaseLock);
 const emit = async (r, code) => {
   console.log(JSON.stringify(r));
   if (browser) await browser.close().catch(() => {});
@@ -51,7 +54,7 @@ export function linkKey(u) {
   const path = x.pathname.replace(/\/+$/, "").replace(/\/application$/, "").replace(/\/+$/, "");
   return `${x.protocol}//${x.host.toLowerCase()}${path}`;
 }
-const die = (m) => { console.error(m); process.exit(1); };
+const die = (m) => { console.error(m); releaseLock(); process.exit(1); };
 
 const o = args(process.argv.slice(2));
 if (!o.pack || !o.url) die("usage: ashby.mjs --pack <dir> --url <form url> [--cv pdf] [--ledger jsonl] [--manifest json] [--out dir] [--live]");
@@ -93,7 +96,9 @@ if (o.live) {
     lock = { token: l.stdout.trim(), keep: false };
   }
 }
-if (o.inspect && [join(home, ".kanithanj/KILL"), "/workspace/ops/kanithanj/STOP"].some(existsSync)) {
+// fail closed: only "does not exist" counts as not killed; any other error counts as killed
+const killed = (f) => { try { statSync(f); return true; } catch (e) { return e.code !== "ENOENT"; } };
+if (o.inspect && [join(home, ".kanithanj/KILL"), "/workspace/ops/kanithanj/STOP"].some(killed)) {
   console.log(JSON.stringify({ ...report, stops: ["kill switch present"] }));
   process.exit(2);
 }
@@ -123,6 +128,12 @@ const postingCheck = (posting) => {
     return [`form ${posting || "(no posting id)"} is not the pack's posting ${gate.link}${o.live ? ` / approved ${gate.approved_link}` : ""}`];
   return [];
 };
+// The page must still be at the URL we were given (no redirect, no history change) and, for a
+// real page, that URL must be the pack's approved posting.
+const pageUrlCheck = (current, when) => {
+  if (linkKey(current) !== linkKey(url.href)) return [`page URL ${when} is ${current}, not the requested ${url.href}: refuse`];
+  return isLocal ? [] : postingCheck(current).map((m) => `page URL ${when}: ${m}`);
+};
 if (gate && !isLocal) {
   const bad = postingCheck(url.href);
   if (bad.length) await emit({ ...report, stops: bad }, 2);
@@ -144,6 +155,10 @@ browser = await launch();
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
+  if (gate) {
+    const bad = pageUrlCheck(page.url(), "after load");
+    if (bad.length) await emit({ ...report, stops: bad }, 2);
+  }
   try {
     await page.waitForSelector(".ashby-application-form-field-entry", { timeout: Number(o.timeout || 15000) });
   } catch {
@@ -265,6 +280,9 @@ try {
   let gate2 = null;
   try { gate2 = JSON.parse(g2.stdout); } catch {}
   if (g2.status !== 0 || !gate2 || !gate2.ok) await emit({ ...report, stops: gate2 ? gate2.stops : [`gate error: ${g2.stderr.trim()}`] }, 2);
+  const moved = pageUrlCheck(page.url(), "before the click");
+  if (isLocal) moved.push(...postingCheck(await page.getAttribute('meta[name="kk-posting"]', "content").catch(() => null)));
+  if (moved.length) await emit({ ...report, stops: moved }, 2);
   lock && (lock.keep = true); // from the click on, the lock stays unless the row is recorded
   const before = page.url();
   await submit.click();
