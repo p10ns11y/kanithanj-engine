@@ -12,6 +12,11 @@ path = "src/lib.rs"
 name = "kanithanj-apply"
 path = "src/main.rs"
 
+[features]
+# TEST-ONLY: lets tests "type" the sign confirmation via $KANITHANJ_TEST_ONLY_CONFIRM
+# (and only with a non-default --key). Never enable for a binary a person uses.
+test-only-confirm = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

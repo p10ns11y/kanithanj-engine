@@ -33,12 +33,20 @@ fn copy_fixture(to: &Path) -> PathBuf {
     }
     dst
 }
+/// Temp test key (never the default ~/.kanithanj key) + the TEST-ONLY typed confirmation.
+fn test_key(home: &Path) -> PathBuf {
+    home.join("test-approval.key")
+}
+fn signing<'a>(c: &'a mut Command, home: &Path, approvals: usize) -> &'a mut Command {
+    c.env("KANITHANJ_TEST_ONLY_CONFIRM", format!("I approve {approvals}")).arg("--key").arg(test_key(home))
+}
 fn run(c: &mut Command) -> (bool, String, String) {
     let o = c.output().unwrap();
     (o.status.success(), String::from_utf8_lossy(&o.stdout).into(), String::from_utf8_lossy(&o.stderr).into())
 }
 
 #[test]
+#[cfg_attr(not(feature = "test-only-confirm"), ignore = "signing needs --features test-only-confirm")]
 fn preview_sign_verify_then_tamper_fails() {
     let d = tempfile::tempdir().unwrap();
     let pack = copy_fixture(d.path());
@@ -56,27 +64,35 @@ fn preview_sign_verify_then_tamper_fails() {
     let dec = d.path().join("approvals.json");
     std::fs::write(&dec, decisions.to_string()).unwrap();
     let man = d.path().join("manifest.json");
-    let (ok, out, e) = run(bin(d.path()).arg("sign").arg(&dec).arg("--out").arg(&man));
+    let (ok, out, e) = run(signing(bin(d.path()).arg("sign").arg(&dec).arg("--out").arg(&man), d.path(), 1));
     assert!(ok, "{e}");
-    let key = d.path().join(".kanithanj/approval.key");
+    let key = test_key(d.path());
     assert!(key.is_file());
     let key_hex = hex::encode(std::fs::read(&key).unwrap());
     assert!(!out.contains(&key_hex) && !e.contains(&key_hex), "key printed");
-    let (ok, out, e) = run(bin(d.path()).arg("verify-manifest").arg(&man));
+    let (ok, out, e) = run(bin(d.path()).arg("verify-manifest").arg(&man).arg("--key").arg(&key));
     assert!(ok && out.contains("ok"), "{out}{e}");
     // gate: dry-run ok, live refused without env
-    let (ok, out, _) = run(bin(d.path()).args(["gate", "--pack"]).arg(&pack).arg("--manifest").arg(&man));
+    let (ok, out, _) =
+        run(bin(d.path()).args(["gate", "--pack"]).arg(&pack).arg("--manifest").arg(&man).arg("--key").arg(&key));
     assert!(ok && out.contains("\"dry-run\""), "{out}");
-    let (ok, out, _) = run(bin(d.path()).args(["gate", "--live", "--pack"]).arg(&pack).arg("--manifest").arg(&man));
+    let (ok, out, _) = run(bin(d.path())
+        .args(["gate", "--live", "--pack"])
+        .arg(&pack)
+        .arg("--manifest")
+        .arg(&man)
+        .arg("--key")
+        .arg(&key));
     assert!(!ok && out.contains("KANITHANJ_LIVE_SUBMIT"), "{out}");
     // kill switch in default location
+    std::fs::create_dir_all(d.path().join(".kanithanj")).unwrap();
     std::fs::write(d.path().join(".kanithanj/KILL"), "").unwrap();
     let (ok, out, _) = run(bin(d.path()).args(["gate", "--pack"]).arg(&pack));
     assert!(!ok && out.contains("kill"), "{out}");
     std::fs::remove_file(d.path().join(".kanithanj/KILL")).unwrap();
     // change the pack after approval
     std::fs::write(pack.join("answers.json"), "{}").unwrap();
-    let (ok, _, e) = run(bin(d.path()).arg("verify-manifest").arg(&man));
+    let (ok, _, e) = run(bin(d.path()).arg("verify-manifest").arg(&man).arg("--key").arg(&key));
     assert!(!ok && e.contains("changed after approval"), "{e}");
 }
 
@@ -96,7 +112,7 @@ fn sign_with(home: &Path, pack: &Path, verdict_claim: &str, at: &str, reviewed: 
     let sha = kanithanj_autoapply::pack::hash_dir(pack).unwrap();
     let dec = home.join("approvals.json");
     std::fs::write(&dec, decisions(pack, &sha, verdict_claim, at, reviewed).to_string()).unwrap();
-    let (ok, _, e) = run(bin(home).arg("sign").arg(&dec).arg("--out").arg(home.join("m.json")));
+    let (ok, _, e) = run(signing(bin(home).arg("sign").arg(&dec).arg("--out").arg(home.join("m.json")), home, 1));
     (ok, e)
 }
 
@@ -130,6 +146,7 @@ fn sign_refuses_each_non_approvable_audit() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "test-only-confirm"), ignore = "signing needs --features test-only-confirm")]
 fn flag_with_reviewed_tick_signs() {
     let d = tempfile::tempdir().unwrap();
     let pack = copy_fixture(d.path());
@@ -151,6 +168,7 @@ fn bypass_edited_page_claiming_pass_still_refused_at_sign() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "test-only-confirm"), ignore = "signing needs --features test-only-confirm")]
 fn gate_rechecks_audit_after_signing() {
     let d = tempfile::tempdir().unwrap();
     let pack = copy_fixture(d.path());
@@ -159,13 +177,31 @@ fn gate_rechecks_audit_after_signing() {
     let (ok, e) = sign_with(d.path(), &pack, "pass", &at, false);
     assert!(ok, "{e}");
     let m = d.path().join("m.json");
-    let (ok, out, _) = run(bin(d.path()).args(["gate", "--pack"]).arg(&pack).arg("--manifest").arg(&m));
+    let (ok, out, _) = run(bin(d.path())
+        .args(["gate", "--pack"])
+        .arg(&pack)
+        .arg("--manifest")
+        .arg(&m)
+        .arg("--key")
+        .arg(test_key(d.path())));
     assert!(ok, "{out}");
     write_audit(d.path(), "block", &now_at());
-    let (ok, out, _) = run(bin(d.path()).args(["gate", "--pack"]).arg(&pack).arg("--manifest").arg(&m));
+    let (ok, out, _) = run(bin(d.path())
+        .args(["gate", "--pack"])
+        .arg(&pack)
+        .arg("--manifest")
+        .arg(&m)
+        .arg("--key")
+        .arg(test_key(d.path())));
     assert!(!ok && out.contains("block"), "{out}");
     std::fs::remove_file(d.path().join("audits.jsonl")).unwrap();
-    let (ok, out, _) = run(bin(d.path()).args(["gate", "--pack"]).arg(&pack).arg("--manifest").arg(&m));
+    let (ok, out, _) = run(bin(d.path())
+        .args(["gate", "--pack"])
+        .arg(&pack)
+        .arg("--manifest")
+        .arg(&m)
+        .arg("--key")
+        .arg(test_key(d.path())));
     assert!(!ok && out.contains("missing"), "{out}");
 }
 
@@ -224,6 +260,7 @@ fn ensembly_stub(home: &Path) -> PathBuf {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(not(feature = "test-only-confirm"), ignore = "signing needs --features test-only-confirm")]
 fn record_appends_after_submit_even_if_kill_or_audit_changed_but_needs_signed_approval() {
     // review #6: the form is already sent; record must not re-run the live gate
     let d = tempfile::tempdir().unwrap();
@@ -247,6 +284,8 @@ fn record_appends_after_submit_even_if_kill_or_audit_changed_but_needs_signed_ap
             .arg(&ledger)
             .arg("--manifest")
             .arg(m)
+            .arg("--key")
+            .arg(test_key(d.path()))
             .arg("--submit-time")
             .arg(now_at())
             .arg("--ensembly-bin")
@@ -263,4 +302,54 @@ fn record_appends_after_submit_even_if_kill_or_audit_changed_but_needs_signed_ap
     std::fs::write(&bad, m.to_string()).unwrap();
     let (ok, _, e) = rec(&bad);
     assert!(!ok && e.contains("signature"), "{e}");
+}
+
+#[test]
+fn sign_refuses_without_a_tty() {
+    // review #3: stdin is a pipe here, as for any script or agent
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    let at = now_at();
+    write_audit(d.path(), "pass", &at);
+    let sha = kanithanj_autoapply::pack::hash_dir(&pack).unwrap();
+    let dec = d.path().join("approvals.json");
+    std::fs::write(&dec, decisions(&pack, &sha, "pass", &at, false).to_string()).unwrap();
+    let (ok, _, e) = run(bin(d.path())
+        .env_remove("KANITHANJ_TEST_ONLY_CONFIRM")
+        .stdin(std::process::Stdio::piped())
+        .arg("sign")
+        .arg(&dec)
+        .arg("--out")
+        .arg(d.path().join("m.json")));
+    assert!(!ok && e.contains("TTY"), "{e}");
+    assert!(!d.path().join("m.json").exists() && !d.path().join(".kanithanj/approval.key").exists());
+}
+
+#[cfg(feature = "test-only-confirm")]
+#[test]
+fn test_only_confirmation_never_signs_with_the_default_key() {
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    let at = now_at();
+    write_audit(d.path(), "pass", &at);
+    let sha = kanithanj_autoapply::pack::hash_dir(&pack).unwrap();
+    let dec = d.path().join("approvals.json");
+    std::fs::write(&dec, decisions(&pack, &sha, "pass", &at, false).to_string()).unwrap();
+    let (ok, _, e) = run(bin(d.path())
+        .env("KANITHANJ_TEST_ONLY_CONFIRM", "I approve 1")
+        .arg("sign")
+        .arg(&dec)
+        .arg("--out")
+        .arg(d.path().join("m.json")));
+    assert!(!ok && e.contains("never the real key"), "{e}");
+    // wrong phrase with a test key: nothing signed
+    let (ok, _, e) = run(bin(d.path())
+        .env("KANITHANJ_TEST_ONLY_CONFIRM", "yes")
+        .arg("sign")
+        .arg(&dec)
+        .arg("--key")
+        .arg(test_key(d.path()))
+        .arg("--out")
+        .arg(d.path().join("m.json")));
+    assert!(!ok && e.contains("did not match") && !d.path().join("m.json").exists(), "{e}");
 }
