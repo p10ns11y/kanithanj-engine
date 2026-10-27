@@ -36,13 +36,17 @@ pub struct Outcome {
     /// Live only: the posting link of the approved, signed manifest entry. The filler must
     /// open exactly this posting's form.
     pub approved_link: Option<String>,
+    /// Dry-run only: why the live gate would refuse this pack (the filler will not fill a real
+    /// form while this is non-empty).
+    pub live_blockers: Vec<String>,
 }
 
 pub fn check(i: &Input) -> Result<Outcome, String> {
     let p = pack::load(i.pack_dir)?;
     let mut stops = Vec::new();
     let mut notes = Vec::new();
-    let killed = i.kill_files.iter().any(|k| k.exists());
+    // try_exists: a path we cannot check (permissions, I/O error) counts as a kill file
+    let killed = i.kill_files.iter().any(|k| k.try_exists().unwrap_or(true));
     let rows = match i.ledger {
         Some(l) if l.is_file() => ledger::read(l)?,
         Some(l) => {
@@ -60,8 +64,21 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
     if let rails::Verdict::Stop(m) = rails::check(&ledger::sent_history(&rows), &p.company, i.now, killed) {
         stops.push(m);
     }
-    // Company audit: re-checked at every gate; reviewed tick comes from the signed manifest entry.
-    let entry = i.manifest.and_then(|(m, _)| m.entries.iter().find(|e| e.pack_id == p.id));
+    // Company audit: re-checked at every gate; the reviewed tick only counts from an entry that
+    // passed signature, approval, folder and content checks (never from an edited manifest).
+    let verified = i.manifest.map(|(m, key)| manifest::approved_entry(m, key, &p));
+    let entry = verified.as_ref().and_then(|r| r.as_ref().ok().copied());
+    let mut live_blockers = Vec::new();
+    if !i.live_flag {
+        match &verified {
+            None => live_blockers.push("no signed manifest".to_string()),
+            Some(Err(e)) => live_blockers.push(e.clone()),
+            Some(Ok(_)) => {}
+        }
+        if p.domain.is_none() {
+            live_blockers.push("PACK.md has no 'Domain:' line".into());
+        }
+    }
     if p.domain.is_none() {
         let m = "PACK.md has no 'Domain:' line: company audit looked up by name only";
         if i.live_flag {
@@ -125,6 +142,7 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         notes,
         audit_store: String::new(),
         approved_link,
+        live_blockers,
     })
 }
 
@@ -374,5 +392,46 @@ mod tests {
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert_eq!(o.approved_link.as_deref(), Some("https://jobs.ashbyhq.com/acme/0000-1111"), "{:?}", o.stops);
         assert!(check(&input(&f, &[], false, None)).unwrap().approved_link.is_none());
+    }
+
+    #[test]
+    fn dry_run_honours_flags_reviewed_only_from_a_verified_entry() {
+        // review #12: an edited (signature-broken) manifest claiming the tick must not pass
+        let mut f = fx("", "approve");
+        with_audit(&mut f, Some(Verdict::Flag), false);
+        f.m.entries[0].audit_verdict = "flag".into();
+        f.m.entries[0].flags_reviewed = true; // edited after signing: signature now wrong
+        let o = check(&input(&f, &[], false, None)).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("reviewed")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn dry_run_lists_what_live_would_refuse() {
+        // review #12: the filler must not fill a real form the live gate would refuse
+        let f = fx("", "approve");
+        let mut i = input(&f, &[], false, None);
+        i.manifest = None;
+        let o = check(&i).unwrap();
+        assert!(o.ok, "dry-run itself still passes: {:?}", o.stops);
+        assert!(o.live_blockers.iter().any(|s| s.contains("Domain:")), "{:?}", o.live_blockers);
+        assert!(o.live_blockers.iter().any(|s| s.contains("manifest")), "{:?}", o.live_blockers);
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        assert!(check(&input(&f, &[], false, None)).unwrap().live_blockers.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_kill_path_counts_as_killed() {
+        // review #20: exists() said false on permission errors (fail open)
+        use std::os::unix::fs::PermissionsExt;
+        let f = fx("", "approve");
+        let locked = f._d.path().join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let k = [locked.join("KILL")];
+        let o = check(&input(&f, &k, false, None)).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("kill")), "{:?}", o.stops);
     }
 }
