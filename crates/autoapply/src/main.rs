@@ -172,6 +172,7 @@ fn run() -> Result<i32, String> {
                             audited_at: None,
                             reasons: vec![],
                             evidence: vec![],
+                            apply_url: None,
                         },
                         Some(e),
                     ),

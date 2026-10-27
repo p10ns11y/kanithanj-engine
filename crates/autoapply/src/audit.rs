@@ -39,6 +39,58 @@ pub struct Info {
     pub reasons: Vec<String>,
     #[serde(default)]
     pub evidence: Vec<String>,
+    /// Apply URL the auditor checked (from the store row), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply_url: Option<String>,
+}
+
+/// Job-board hosts whose first path segment names the employer's board.
+const ATS_HOSTS: &[&str] = &[
+    "jobs.ashbyhq.com",
+    "jobs.lever.co",
+    "jobs.eu.lever.co",
+    "boards.greenhouse.io",
+    "job-boards.greenhouse.io",
+    "job-boards.eu.greenhouse.io",
+    "apply.workable.com",
+];
+
+fn board(link: &str) -> Option<(String, String)> {
+    let host = canonical_domain(link);
+    if !ATS_HOSTS.contains(&host.as_str()) {
+        return None;
+    }
+    let rest = link.trim().split_once("://").map(|(_, r)| r).unwrap_or(link.trim());
+    let slug = rest.split(['/', '?', '#']).nth(1).unwrap_or("").to_lowercase();
+    Some((host, slug))
+}
+
+fn alnum(s: &str) -> String {
+    s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
+}
+
+/// The pack's `Domain:` must belong to the posting it applies to: on a job board, the board
+/// slug must equal the domain's first label (or the audited apply_url must be on the same
+/// board); on an own site, the host must be the domain or a subdomain of it.
+pub fn org_binding(domain: &str, link: &str, audited_apply_url: Option<&str>) -> Result<(), String> {
+    let d = canonical_domain(domain);
+    let host = canonical_domain(link);
+    match board(link) {
+        Some((h, slug)) => {
+            if audited_apply_url.and_then(board).is_some_and(|b| b == (h.clone(), slug.clone())) {
+                return Ok(());
+            }
+            let label = d.split('.').next().unwrap_or("");
+            if !slug.is_empty() && alnum(label) == alnum(&slug) {
+                return Ok(());
+            }
+            Err(format!(
+                "Domain: {d} does not match the apply link's {h} board {slug:?} (and the audited apply_url does not vouch for it)"
+            ))
+        }
+        None if host == d || host.ends_with(&format!(".{d}")) => Ok(()),
+        None => Err(format!("Domain: {d} does not match the apply link host {host}")),
+    }
 }
 
 pub trait AuditSource {
@@ -86,6 +138,8 @@ pub struct JsonlSource {
 struct Row {
     company: String,
     domain: String,
+    #[serde(default)]
+    apply_url: Option<String>,
     verdict: Verdict,
     #[serde(default)]
     checks: Vec<Check>,
@@ -122,10 +176,24 @@ impl AuditSource for JsonlSource {
             cur.into_iter().find(|r| canonical_domain(&r.domain) == d)
         } else {
             let q = name_key(k);
-            cur.into_iter().filter(|r| name_key(&r.company) == q).max_by_key(ts)
+            let hits: Vec<Row> = cur.into_iter().filter(|r| name_key(&r.company) == q).collect();
+            if hits.len() > 1 {
+                let ds: Vec<String> = hits.iter().map(|r| canonical_domain(&r.domain)).collect();
+                return Err(format!(
+                    "company name {k:?} is ambiguous in the audit store ({}): add a 'Domain:' line to PACK.md",
+                    ds.join(", ")
+                ));
+            }
+            hits.into_iter().max_by_key(ts)
         };
         let Some(r) = hit else {
-            return Ok(Info { verdict: Verdict::Unaudited, audited_at: None, reasons: vec![], evidence: vec![] });
+            return Ok(Info {
+                verdict: Verdict::Unaudited,
+                audited_at: None,
+                reasons: vec![],
+                evidence: vec![],
+                apply_url: None,
+            });
         };
         let at =
             DateTime::parse_from_rfc3339(&r.audited_at).map_err(|e| format!("audited_at {:?}: {e}", r.audited_at))?;
@@ -138,7 +206,7 @@ impl AuditSource for JsonlSource {
         let mut evidence: Vec<String> = r.checks.iter().flat_map(|c| c.sources.clone()).collect();
         let mut seen = std::collections::BTreeSet::new();
         evidence.retain(|u| seen.insert(u.clone()));
-        Ok(Info { verdict, audited_at: Some(r.audited_at), reasons, evidence })
+        Ok(Info { verdict, audited_at: Some(r.audited_at), reasons, evidence, apply_url: r.apply_url })
     }
 }
 
@@ -198,11 +266,18 @@ pub mod tests {
                 audited_at: None,
                 reasons: vec![],
                 evidence: vec![],
+                apply_url: None,
             }))
         }
     }
     pub fn info(v: Verdict) -> Info {
-        Info { verdict: v, audited_at: Some("2026-10-27T01:00:00+01:00".into()), reasons: vec![], evidence: vec![] }
+        Info {
+            verdict: v,
+            audited_at: Some("2026-10-27T01:00:00+01:00".into()),
+            reasons: vec![],
+            evidence: vec![],
+            apply_url: None,
+        }
     }
     fn now() -> DateTime<FixedOffset> {
         DateTime::parse_from_rfc3339("2026-10-27T10:00:00+01:00").unwrap()
@@ -310,5 +385,42 @@ pub mod tests {
         let crash = mk("c", "echo oops; exit 1");
         assert!(crash.status("x", now()).is_err());
         assert!(CliSource { bin: d.path().join("missing"), store: None }.status("x", now()).is_err());
+    }
+
+    #[test]
+    fn name_lookup_refuses_ambiguous_names_across_domains() {
+        // review #7: a newer pass on one domain must not hide a block on another with the same name
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("a.jsonl");
+        std::fs::write(
+            &p,
+            r#"{"company":"Twin Co","domain":"twin-a.example","verdict":"block","checks":[],"audited_at":"2026-10-26T01:00:00+01:00","audited_by":"t"}
+{"company":"Twin Co","domain":"twin-b.example","verdict":"pass","checks":[],"audited_at":"2026-10-27T01:00:00+01:00","audited_by":"t"}
+"#,
+        )
+        .unwrap();
+        let e = jsonl(&p).status("Twin Co", now()).unwrap_err();
+        assert!(e.contains("ambiguous") && e.contains("Domain:"), "{e}");
+        assert_eq!(jsonl(&p).status("twin-a.example", now()).unwrap().verdict, Verdict::Block);
+    }
+
+    #[test]
+    fn org_binding_ties_domain_to_the_apply_link() {
+        let ashby = "https://jobs.ashbyhq.com/northwind/0000";
+        org_binding("northwind.example", ashby, None).unwrap();
+        // slug differs from the domain name: only the audited apply_url can vouch for it
+        let e = org_binding("northwindhq.example", "https://jobs.ashbyhq.com/nw/1", None).unwrap_err();
+        assert!(e.contains("does not match"), "{e}");
+        org_binding(
+            "northwindhq.example",
+            "https://jobs.ashbyhq.com/nw/1",
+            Some("https://jobs.ashbyhq.com/NW/2/application"),
+        )
+        .unwrap();
+        // a pack claiming a passing company's domain for another company's board is refused
+        assert!(org_binding("good.example", "https://jobs.ashbyhq.com/evil/1", None).is_err());
+        // own careers site on the company domain
+        org_binding("acme.example", "https://careers.acme.example/jobs/1", None).unwrap();
+        assert!(org_binding("acme.example", "https://acme.example.evil.test/jobs/1", None).is_err());
     }
 }
