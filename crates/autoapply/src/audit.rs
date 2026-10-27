@@ -245,6 +245,48 @@ impl AuditSource for CliSource {
     }
 }
 
+/// The company audit store every command uses, and where its path came from.
+#[derive(Debug, Clone)]
+pub struct Store {
+    pub path: PathBuf,
+    pub from: &'static str,
+}
+
+/// THE store resolver for preview, sign, gate and (through the gate) the filler:
+/// `--audits`, else `$KANITHANJ_AUDITS`, else `$KANITHANJ_AUDIT_STORE` (both env set and
+/// different = error). No default: a working-copy-relative store silently differs between
+/// machines. A configured path that is not a file is an error (fail closed).
+pub fn resolve_store(flag: Option<PathBuf>, env: &dyn Fn(&str) -> Option<String>) -> Result<Store, String> {
+    let get = |k: &str| env(k).filter(|v| !v.trim().is_empty());
+    let (path, from) = match (flag, get("KANITHANJ_AUDITS"), get("KANITHANJ_AUDIT_STORE")) {
+        (Some(p), _, _) => (p, "--audits"),
+        (None, Some(a), Some(b)) if a != b => {
+            return Err(format!("KANITHANJ_AUDITS ({a}) and KANITHANJ_AUDIT_STORE ({b}) disagree: set one"))
+        }
+        (None, Some(a), _) => (PathBuf::from(a), "$KANITHANJ_AUDITS"),
+        (None, None, Some(b)) => (PathBuf::from(b), "$KANITHANJ_AUDIT_STORE"),
+        (None, None, None) => {
+            return Err(
+                "no company audit store configured: pass --audits <company-audits.jsonl> or set KANITHANJ_AUDITS"
+                    .into(),
+            )
+        }
+    };
+    if !path.is_file() {
+        return Err(format!("company audit store {} (from {from}) is missing", path.display()));
+    }
+    let path = std::fs::canonicalize(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Store { path, from })
+}
+
+/// Stand-in source when the store could not be resolved: every lookup fails (closed).
+pub struct Unavailable(pub String);
+impl AuditSource for Unavailable {
+    fn status(&self, _key: &str, _now: DateTime<FixedOffset>) -> Result<Info, String> {
+        Err(self.0.clone())
+    }
+}
+
 pub fn jsonl(path: &Path) -> JsonlSource {
     JsonlSource { path: path.to_path_buf() }
 }
@@ -422,5 +464,22 @@ pub mod tests {
         // own careers site on the company domain
         org_binding("acme.example", "https://careers.acme.example/jobs/1", None).unwrap();
         assert!(org_binding("acme.example", "https://acme.example.evil.test/jobs/1", None).is_err());
+    }
+
+    #[test]
+    fn resolve_store_order_and_fail_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let a = d.path().join("a.jsonl");
+        std::fs::write(&a, "").unwrap();
+        let a_s = a.display().to_string();
+        let none = |_: &str| None;
+        assert!(resolve_store(None, &none).unwrap_err().contains("no company audit store configured"));
+        assert_eq!(resolve_store(Some(a.clone()), &none).unwrap().from, "--audits");
+        assert!(resolve_store(Some(d.path().join("x.jsonl")), &none).unwrap_err().contains("missing"));
+        let env_a = |k: &str| (k == "KANITHANJ_AUDITS").then(|| a_s.clone());
+        let st = resolve_store(None, &env_a).unwrap();
+        assert_eq!((st.path, st.from), (std::fs::canonicalize(&a).unwrap(), "$KANITHANJ_AUDITS"));
+        let both = |k: &str| Some(if k == "KANITHANJ_AUDITS" { a_s.clone() } else { "/other.jsonl".into() });
+        assert!(resolve_store(None, &both).unwrap_err().contains("disagree"));
     }
 }
