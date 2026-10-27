@@ -115,8 +115,15 @@ enum Cmd {
     },
 }
 
+/// HOME must be set and absolute: kill file and key paths hang off it (never the working dir).
 fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+    match std::env::var_os("HOME").map(PathBuf::from) {
+        Some(h) if h.is_absolute() => h,
+        _ => {
+            eprintln!("HOME is unset or not absolute: refusing to run (kill switch and key paths depend on it)");
+            std::process::exit(1);
+        }
+    }
 }
 fn key_path(k: Option<PathBuf>) -> PathBuf {
     k.unwrap_or_else(|| home().join(".kanithanj/approval.key"))
@@ -179,7 +186,9 @@ fn pack_dirs(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 }
 
 fn run() -> Result<i32, String> {
-    match Cli::parse().cmd {
+    let cli = Cli::parse();
+    let _ = home(); // refuse early when HOME is unset
+    match cli.cmd {
         Cmd::Preview { roots, order, ledger, out, audits, manifest: prior } => {
             let prior = prior.as_deref().map(read_manifest).transpose()?;
             let st = audit_store(audits)?;
@@ -276,7 +285,7 @@ fn run() -> Result<i32, String> {
         Cmd::VerifyManifest { manifest: mp, key } => {
             let m = read_manifest(&mp)?;
             let kp = key_path(key);
-            let k = std::fs::read(&kp).map_err(|e| format!("key {}: {e}", kp.display()))?;
+            let k = manifest::load_key(&kp)?;
             manifest::verify(&m, &k)?;
             println!("ok: signature valid, {} packs unchanged since approval", m.entries.len());
             Ok(0)
@@ -287,7 +296,7 @@ fn run() -> Result<i32, String> {
             let k = match &m {
                 Some(_) => {
                     let kp = key_path(key);
-                    Some(std::fs::read(&kp).map_err(|e| format!("key {}: {e}", kp.display()))?)
+                    Some(manifest::load_key(&kp)?)
                 }
                 None => None,
             };
@@ -337,7 +346,7 @@ fn run() -> Result<i32, String> {
             // then always append (a refusal here would leave a sent application unrecorded).
             let m = read_manifest(&mp)?;
             let kp = key_path(key);
-            let k = std::fs::read(&kp).map_err(|e| format!("key {}: {e}", kp.display()))?;
+            let k = manifest::load_key(&kp)?;
             manifest::approved_for_record(&m, &k, &pd).map_err(|e| format!("record refused: {e}"))?;
             let p = pack::load(&pd)?;
             let out = ledger::append_submitted(

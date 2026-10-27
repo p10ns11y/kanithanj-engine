@@ -54,17 +54,41 @@ fn ct_eq(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Load the key, creating 32 random bytes with mode 0600 if missing. Never logs the key.
-pub fn load_or_create_key(path: &Path) -> Result<Vec<u8>, String> {
-    if path.is_file() {
-        let k = std::fs::read(path).map_err(|e| format!("read key {}: {e}", path.display()))?;
-        if k.len() < 32 {
-            return Err(format!("key {} is shorter than 32 bytes", path.display()));
+/// THE key loader (sign, verify-manifest, gate, record): at least 32 bytes and, on unix, no
+/// group/other permission bits (mode 0600). Never logs the key.
+pub fn load_key(path: &Path) -> Result<Vec<u8>, String> {
+    let md = std::fs::metadata(path).map_err(|e| format!("key {}: {e}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = md.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(format!("key {} has mode {mode:o}: must be 0600 (chmod 600)", path.display()));
         }
-        return Ok(k);
+    }
+    let _ = md;
+    let k = std::fs::read(path).map_err(|e| format!("read key {}: {e}", path.display()))?;
+    if k.len() < 32 {
+        return Err(format!("key {} is shorter than 32 bytes", path.display()));
+    }
+    Ok(k)
+}
+
+/// Load the key (see load_key), creating 32 random bytes with mode 0600 if missing; a new
+/// parent directory (e.g. ~/.kanithanj) is created 0700.
+pub fn load_or_create_key(path: &Path) -> Result<Vec<u8>, String> {
+    if path.exists() {
+        return load_key(path);
     }
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let mut b = std::fs::DirBuilder::new();
+        b.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            b.mode(0o700);
+        }
+        b.create(parent).map_err(|e| e.to_string())?;
     }
     let mut key = vec![0u8; 32];
     use std::io::Read;
@@ -349,5 +373,25 @@ mod tests {
             f(&mut t);
             assert!(verify(&t, &key).unwrap_err().contains("signature"));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_key_enforces_length_and_mode_and_dir_is_0700() {
+        // review #18
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("kk/approval.key");
+        load_or_create_key(&p).unwrap();
+        assert_eq!(std::fs::metadata(d.path().join("kk")).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(load_key(&p).unwrap().len(), 32);
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(load_key(&p).unwrap_err().contains("0600"));
+        assert!(load_or_create_key(&p).unwrap_err().contains("0600"));
+        let short = d.path().join("short.key");
+        std::fs::write(&short, b"x").unwrap();
+        std::fs::set_permissions(&short, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(load_key(&short).unwrap_err().contains("32"));
+        assert!(load_key(&d.path().join("none.key")).is_err());
     }
 }

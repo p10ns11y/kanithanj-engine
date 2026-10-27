@@ -454,3 +454,13 @@ fn add_domain_lines_dry_run_then_write_then_idempotent() {
     let (ok, out, _) = go(&["--write", "--backup", bk.to_str().unwrap()]);
     assert!(ok && out.contains("\"already\""), "{out}");
 }
+
+#[test]
+fn refuses_to_run_without_home() {
+    // review #20: with HOME unset the kill file path became relative to the working directory
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    write_audit(d.path(), "pass", &now_at());
+    let (ok, out, e) = run(bin(d.path()).env_remove("HOME").args(["gate", "--pack"]).arg(&pack));
+    assert!(!ok && e.contains("HOME"), "{out}{e}");
+}
