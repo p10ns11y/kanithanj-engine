@@ -103,16 +103,18 @@
   const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const dec = {}, reviewed = {};
   // Approvable here only as a convenience: `sign` re-checks the audit store and is the real gate.
-  const canApprove = (c) => c.rail_ok && !c.audit_error && (c.audit.verdict === "pass" || (c.audit.verdict === "flag" && reviewed[c.id]));
+  // A pack that changed after an earlier approval is refused here (its approval is void).
+  const changed = (c) => !!(c.approval && c.approval.stale);
+  const canApprove = (c) => c.rail_ok && !c.audit_error && !changed(c) && (c.audit.verdict === "pass" || (c.audit.verdict === "flag" && reviewed[c.id]));
   function sync(id) {
     const c = data.cards.find(x => x.id === id), li = cards().find(x => x.dataset.id === id), ap = li.querySelector(".ap");
     ap.disabled = !canApprove(c);
-    ap.title = ap.disabled ? (!c.rail_ok ? c.rail : c.audit.verdict === "flag" ? "Tick \"I reviewed the flags\" first" : "Company audit: " + c.audit.verdict) : "";
+    ap.title = ap.disabled ? (changed(c) ? "Pack changed since it was approved: approval void" : !c.rail_ok ? c.rail : c.audit.verdict === "flag" ? "Tick \"I reviewed the flags\" first" : "Company audit: " + c.audit.verdict) : "";
   }
   const list = document.getElementById("cards");
   const sm = data.summary;
   document.getElementById("sub").textContent =
-    data.cards.length + " packs · " + sm.approvable + " approvable · " + sm.flag + " need the flag tick · " + sm.block + " blocked · " + (sm.unaudited + sm.stale) + " unaudited or stale · generated " +
+    data.cards.length + " packs · " + sm.approvable + " approvable · " + sm.flag + " need the flag tick · " + sm.block + " blocked · " + (sm.unaudited + sm.stale) + " unaudited or stale · " + sm.changed + " changed since approval · generated " +
     data.generated_at.replace("T", " ").slice(0, 16) + " Stockholm · nothing is sent from this page";
   data.cards.forEach((c, i) => {
     const li = el("li", "card"); li.tabIndex = 0; li.dataset.id = c.id;
@@ -147,6 +149,7 @@
     chips.append(el("span", c.rail_ok ? "chip" : "chip warn", c.rail_ok ? "Rails clear" : c.rail));
     const auCls = { pass: "chip", flag: "chip warn" }[au.verdict] || "chip block";
     chips.append(el("span", auCls, "Audit " + au.verdict));
+    if (c.approval && c.approval.stale) chips.append(el("span", "chip block", "Changed since approval: approval void"));
     if (c.needs && c.needs !== "ready") chips.append(el("span", "chip need", c.needs));
     li.append(chips);
     const act = el("div", "act");
