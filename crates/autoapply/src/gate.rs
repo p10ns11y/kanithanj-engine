@@ -55,9 +55,22 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
     }
     // Company audit: re-checked at every gate; reviewed tick comes from the signed manifest entry.
     let entry = i.manifest.and_then(|(m, _)| m.entries.iter().find(|e| e.pack_id == p.id));
+    if p.domain.is_none() {
+        let m = "PACK.md has no 'Domain:' line: company audit looked up by name only";
+        if i.live_flag {
+            stops.push(format!("live refused: {m}"));
+        } else {
+            notes.push(m.into());
+        }
+    }
     match i.audit.status(&p.audit_key(), i.now) {
         Err(e) => stops.push(format!("company audit store: {e}")),
         Ok(info) => {
+            if let Some(d) = &p.domain {
+                if let Err(e) = crate::audit::org_binding(d, &p.link, info.apply_url.as_deref()) {
+                    stops.push(format!("audit binding: {e}"));
+                }
+            }
             if let Err(e) = crate::audit::allows(&info, entry.is_some_and(|e| e.flags_reviewed)) {
                 stops.push(e);
             } else if i.live_flag {
@@ -204,7 +217,8 @@ mod tests {
 
     #[test]
     fn live_ok_only_when_all_three_hold() {
-        let f = fx("", "approve");
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert_eq!(o.mode, "live");
         assert!(o.ok, "{:?}", o.stops);
@@ -291,5 +305,34 @@ mod tests {
         manifest::sign(&mut f.m, &f.key);
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert!(!o.ok && o.stops.iter().any(|s| s.contains("duplicate pack_id")), "{:?}", o.stops);
+    }
+
+    fn set_domain(f: &mut Fx, domain: &str) {
+        let md = std::fs::read_to_string(f.pack.join("PACK.md")).unwrap();
+        std::fs::write(f.pack.join("PACK.md"), md.replace("Location:", &format!("Domain: {domain}\nLocation:")))
+            .unwrap();
+        let p = pack::load(&f.pack).unwrap();
+        f.m.entries[0].pack_sha256 = p.sha256;
+        manifest::sign(&mut f.m, &f.key);
+        f.audit = Fake([(domain.to_string(), info(Verdict::Pass))].into_iter().collect(), false);
+    }
+
+    #[test]
+    fn live_requires_a_domain_line_bound_to_the_apply_link() {
+        // review #7: no Domain: line -> name lookup only -> not enough for live
+        let f = fx("", "approve");
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("Domain:")), "{:?}", o.stops);
+        // Domain of another (passing) company on this pack's Ashby board -> refused in both modes
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "trusted.example");
+        for live in [false, true] {
+            let o = check(&input(&f, &[], live, Some("1"))).unwrap();
+            assert!(!o.ok && o.stops.iter().any(|s| s.contains("does not match")), "{live} {:?}", o.stops);
+        }
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert!(o.ok, "{:?}", o.stops);
     }
 }
