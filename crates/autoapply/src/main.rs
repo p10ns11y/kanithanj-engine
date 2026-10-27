@@ -112,6 +112,10 @@ enum Cmd {
         submit_time: String,
         #[arg(long, default_value = "ensembly")]
         ensembly_bin: PathBuf,
+        /// Token of the submit lock if a run holds it (the filler passes it); else record takes
+        /// the lock itself for the append
+        #[arg(long)]
+        lock_token: Option<String>,
     },
 }
 
@@ -341,7 +345,7 @@ fn run() -> Result<i32, String> {
             }
             Ok(0)
         }
-        Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin } => {
+        Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin, lock_token } => {
             // The form is already submitted: verify only the signature and the approve decision,
             // then always append (a refusal here would leave a sent application unrecorded).
             let m = read_manifest(&mp)?;
@@ -349,6 +353,24 @@ fn run() -> Result<i32, String> {
             let k = manifest::load_key(&kp)?;
             manifest::approved_for_record(&m, &k, &pd).map_err(|e| format!("record refused: {e}"))?;
             let p = pack::load(&pd)?;
+            // under the ledger lock: the caller's (token) or our own for just this append
+            let own = match lock_token.as_deref() {
+                Some(t) => {
+                    lock::holds(&lp, t).map_err(|e| format!("record refused: {e}"))?;
+                    None
+                }
+                None => Some(lock::acquire(&lp, &now().to_rfc3339()).map_err(|e| format!("record refused: {e}"))?),
+            };
+            let release = |own: &Option<String>| {
+                if let Some(t) = own {
+                    let _ = lock::release(&lp, t);
+                }
+            };
+            let rows = ledger::read(&lp).inspect_err(|_| release(&own))?;
+            if ledger::check_not_duplicate(&rows, &p.link).is_err() {
+                release(&own);
+                return Err(format!("record refused: {} is already recorded in the ledger", ledger::link_key(&p.link)));
+            }
             let out = ledger::append_submitted(
                 &ensembly_bin,
                 &lp,
@@ -360,7 +382,9 @@ fn run() -> Result<i32, String> {
                     submit_time: &submit_time,
                     cv_version: &p.cv_version,
                 },
-            )?;
+            );
+            release(&own);
+            let out = out?;
             print!("{out}");
             Ok(0)
         }

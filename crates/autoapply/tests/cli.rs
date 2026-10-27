@@ -483,3 +483,48 @@ fn lock_cannot_be_doubled_through_a_symlinked_or_hard_linked_ledger() {
     let (ok, _, e) = acq(&hard);
     assert!(!ok && e.contains("hard link"), "{e}");
 }
+
+#[cfg(unix)]
+#[test]
+#[cfg_attr(not(feature = "test-only-confirm"), ignore = "signing needs --features test-only-confirm")]
+fn record_takes_the_lock_and_refuses_a_second_row_for_the_same_posting() {
+    // re-review N6
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    let at = now_at();
+    write_audit(d.path(), "pass", &at);
+    assert!(sign_with(d.path(), &pack, "pass", &at, false).0);
+    let ledger = d.path().join("ledger.jsonl");
+    std::fs::write(&ledger, "").unwrap();
+    // fictional stand-in for `ensembly apps --ledger L append`: appends one submitted row
+    let stub = d.path().join("ens");
+    std::fs::write(&stub, "#!/bin/sh\nL=\"$3\"\nprintf '%s\\n' '{\"company\":\"Northwind Robotics\",\"role\":\"Product Engineer\",\"link\":\"https://jobs.ashbyhq.com/northwind-fictional/00000000-0000-4000-8000-000000000001\",\"status\":\"submitted\",\"submit_time\":\"2026-10-27T10:00:00+01:00\",\"cv_version\":\"v1\"}' >> \"$L\"\necho appended\n").unwrap();
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let rec = |tok: Option<&str>| {
+        let mut c = bin(d.path());
+        c.args(["record", "--pack"])
+            .arg(&pack)
+            .arg("--ledger")
+            .arg(&ledger)
+            .arg("--manifest")
+            .arg(d.path().join("m.json"));
+        c.arg("--key").arg(test_key(d.path())).arg("--submit-time").arg(now_at()).arg("--ensembly-bin").arg(&stub);
+        if let Some(t) = tok {
+            c.args(["--lock-token", t]);
+        }
+        run(&mut c)
+    };
+    // someone else holds the lock: refuse without its token
+    let (_, tok, _) = run(bin(d.path()).args(["lock", "acquire", "--ledger"]).arg(&ledger));
+    let (ok, _, e) = rec(None);
+    assert!(!ok && e.contains("lock"), "{e}");
+    let (ok, out, e) = rec(Some(tok.trim()));
+    assert!(ok && out.contains("appended"), "{out}{e}");
+    assert!(run(bin(d.path()).args(["lock", "release", "--ledger"]).arg(&ledger).args(["--token", tok.trim()])).0);
+    // no lock held: record takes and frees it itself; a second row for the posting is refused
+    let (ok, _, e) = rec(None);
+    assert!(!ok && e.contains("already recorded"), "{e}");
+    assert_eq!(std::fs::read_to_string(&ledger).unwrap().lines().count(), 1);
+    assert!(!d.path().join("ledger.jsonl.lock").exists(), "record released its own lock");
+}
