@@ -2,6 +2,7 @@
 //! ledger idempotency for the apply executor. Nothing here submits a form.
 pub mod audit;
 pub mod confirm;
+pub mod domainline;
 pub mod gate;
 pub mod ledger;
 pub mod lock;
