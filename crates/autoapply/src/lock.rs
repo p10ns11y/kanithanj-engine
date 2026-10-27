@@ -4,10 +4,27 @@
 //! last submission and removes the file (fail closed).
 use std::path::{Path, PathBuf};
 
-pub fn lock_path(ledger: &Path) -> PathBuf {
-    let mut s = ledger.as_os_str().to_owned();
+/// The ledger as one physical file: no symlink, no second hard link, canonical path. Every
+/// alias of a ledger must map to the same lock, so aliases are refused outright.
+pub fn resolve_ledger(ledger: &Path) -> Result<PathBuf, String> {
+    let md = std::fs::symlink_metadata(ledger).map_err(|e| format!("ledger {}: {e}", ledger.display()))?;
+    if md.file_type().is_symlink() {
+        return Err(format!("ledger {} is a symlink: pass the real file", ledger.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if md.nlink() > 1 {
+            return Err(format!("ledger {} has another hard link: refuse (two names, two locks)", ledger.display()));
+        }
+    }
+    std::fs::canonicalize(ledger).map_err(|e| format!("ledger {}: {e}", ledger.display()))
+}
+
+pub fn lock_path(ledger: &Path) -> Result<PathBuf, String> {
+    let mut s = resolve_ledger(ledger)?.into_os_string();
     s.push(".lock");
-    PathBuf::from(s)
+    Ok(PathBuf::from(s))
 }
 
 fn token() -> Result<String, String> {
@@ -20,7 +37,7 @@ fn token() -> Result<String, String> {
 /// Take the lock or fail if anyone holds it. Returns the token.
 pub fn acquire(ledger: &Path, now: &str) -> Result<String, String> {
     use std::io::Write;
-    let p = lock_path(ledger);
+    let p = lock_path(ledger)?;
     let t = token()?;
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&p).map_err(|e| {
         if e.kind() == std::io::ErrorKind::AlreadyExists {
@@ -40,7 +57,7 @@ pub fn acquire(ledger: &Path, now: &str) -> Result<String, String> {
 
 /// Ok when `token` is the current holder's.
 pub fn holds(ledger: &Path, token: &str) -> Result<(), String> {
-    let p = lock_path(ledger);
+    let p = lock_path(ledger)?;
     let held = std::fs::read_to_string(&p).map_err(|_| format!("no submit lock held ({} absent)", p.display()))?;
     match held.lines().next() {
         Some(t) if !token.is_empty() && t == token => Ok(()),
@@ -50,7 +67,7 @@ pub fn holds(ledger: &Path, token: &str) -> Result<(), String> {
 
 pub fn release(ledger: &Path, token: &str) -> Result<(), String> {
     holds(ledger, token)?;
-    std::fs::remove_file(lock_path(ledger)).map_err(|e| e.to_string())
+    std::fs::remove_file(lock_path(ledger)?).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -61,6 +78,7 @@ mod tests {
     fn exclusive_token_bound_release() {
         let d = tempfile::tempdir().unwrap();
         let l = d.path().join("ledger.jsonl");
+        std::fs::write(&l, "").unwrap();
         let t = acquire(&l, "t0").unwrap();
         assert!(acquire(&l, "t1").unwrap_err().contains("locked"));
         holds(&l, &t).unwrap();
