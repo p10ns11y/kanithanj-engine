@@ -85,7 +85,7 @@ impl Confirm for TestOnlyEnv {
         Ok(())
     }
     fn ask(&mut self, prompt: &str) -> Result<String, String> {
-        eprint!("{prompt}[TEST-ONLY confirmation from KANITHANJ_TEST_ONLY_CONFIRM]\n");
+        eprintln!("{prompt}[TEST-ONLY confirmation from KANITHANJ_TEST_ONLY_CONFIRM]");
         Ok(self.0.clone())
     }
 }
