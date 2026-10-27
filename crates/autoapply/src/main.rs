@@ -1,7 +1,7 @@
 //! kanithanj-apply: local batch preview, signed approvals, and the executor gate.
 //! Never submits anything itself; the live path is refused unless gate checks all pass.
 use clap::{Parser, Subcommand};
-use kanithanj_autoapply::{audit, confirm, gate, ledger, manifest, pack, preview};
+use kanithanj_autoapply::{audit, confirm, gate, ledger, lock, manifest, pack, preview};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -68,6 +68,18 @@ enum Cmd {
         /// Company audits JSONL (else $KANITHANJ_AUDITS / $KANITHANJ_AUDIT_STORE; none = refuse)
         #[arg(long)]
         audits: Option<PathBuf>,
+        /// Live: token from `lock acquire` on the same ledger
+        #[arg(long)]
+        lock_token: Option<String>,
+    },
+    /// Submit lock on a ledger (one live run at a time): `acquire` prints a token, `release` frees it
+    Lock {
+        #[arg(value_parser = ["acquire", "release"])]
+        action: String,
+        #[arg(long)]
+        ledger: PathBuf,
+        #[arg(long)]
+        token: Option<String>,
     },
     /// After a live submit only: verify signature + approve decision, then append a submitted row via `ensembly apps append`
     Record {
@@ -176,6 +188,7 @@ fn run() -> Result<i32, String> {
                     live_flag: false,
                     live_env: None,
                     audit: src.as_ref(),
+                    lock_token: None,
                 })?;
                 let (audit, audit_error) = match src.status(&p.audit_key(), t) {
                     Ok(i) => (i, None),
@@ -249,7 +262,7 @@ fn run() -> Result<i32, String> {
             println!("ok: signature valid, {} packs unchanged since approval", m.entries.len());
             Ok(0)
         }
-        Cmd::Gate { pack, ledger, manifest: mp, key, kill, live, audits } => {
+        Cmd::Gate { pack, ledger, manifest: mp, key, kill, live, audits, lock_token } => {
             let (src, store_label) = audit_source(audits);
             let m = mp.as_deref().map(read_manifest).transpose()?;
             let k = match &m {
@@ -270,11 +283,21 @@ fn run() -> Result<i32, String> {
                 live_flag: live,
                 live_env: env.as_deref(),
                 audit: src.as_ref(),
+                lock_token: lock_token.as_deref(),
             })?;
             let mut o = o;
             o.audit_store = store_label;
             println!("{}", serde_json::to_string(&o).map_err(|e| e.to_string())?);
             Ok(if o.ok { 0 } else { 2 })
+        }
+        Cmd::Lock { action, ledger, token } => {
+            if action == "acquire" {
+                println!("{}", lock::acquire(&ledger, &now().to_rfc3339())?);
+            } else {
+                lock::release(&ledger, token.as_deref().unwrap_or(""))?;
+                eprintln!("released {}", lock::lock_path(&ledger).display());
+            }
+            Ok(0)
         }
         Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin } => {
             // The form is already submitted: verify only the signature and the approve decision,

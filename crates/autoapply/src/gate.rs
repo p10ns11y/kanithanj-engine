@@ -18,6 +18,8 @@ pub struct Input<'a> {
     pub live_env: Option<&'a str>,
     /// Company audit store; Err from it = stop (fail closed).
     pub audit: &'a dyn crate::audit::AuditSource,
+    /// Live: token of the submit lock on the ledger (see lock.rs).
+    pub lock_token: Option<&'a str>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -31,6 +33,9 @@ pub struct Outcome {
     pub notes: Vec<String>,
     /// Company audit store path the caller resolved (set by the binary).
     pub audit_store: String,
+    /// Live only: the posting link of the approved, signed manifest entry. The filler must
+    /// open exactly this posting's form.
+    pub approved_link: Option<String>,
 }
 
 pub fn check(i: &Input) -> Result<Outcome, String> {
@@ -85,20 +90,25 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         }
     }
     let live = i.live_flag;
+    let mut approved_link = None;
     if live {
         if i.live_env != Some("1") {
             stops.push(format!("live refused: {LIVE_ENV}=1 is not set"));
         }
-        if !i.ledger.is_some_and(Path::is_file) {
-            stops.push("live refused: ledger file must exist".into());
-        }
-        match i.manifest {
-            None => stops.push("live refused: no signed manifest".into()),
-            Some((m, key)) => {
-                if let Err(e) = manifest::approved_entry(m, key, &p) {
+        match i.ledger {
+            Some(l) if l.is_file() => {
+                if let Err(e) = crate::lock::holds(l, i.lock_token.unwrap_or("")) {
                     stops.push(format!("live refused: {e}"));
                 }
             }
+            _ => stops.push("live refused: ledger file must exist".into()),
+        }
+        match i.manifest {
+            None => stops.push("live refused: no signed manifest".into()),
+            Some((m, key)) => match manifest::approved_entry(m, key, &p) {
+                Ok(e) => approved_link = Some(crate::ledger::link_key(&e.link)),
+                Err(e) => stops.push(format!("live refused: {e}")),
+            },
         }
     } else if let Some((m, key)) = i.manifest {
         if let Err(e) = manifest::approved_entry(m, key, &p) {
@@ -114,6 +124,7 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         stops,
         notes,
         audit_store: String::new(),
+        approved_link,
     })
 }
 
@@ -131,6 +142,7 @@ mod tests {
         m: manifest::Manifest,
         key: Vec<u8>,
         audit: Fake,
+        token: String,
     }
     fn fx(ledger_text: &str, decision: &str) -> Fx {
         let d = tempfile::tempdir().unwrap();
@@ -158,7 +170,8 @@ mod tests {
         };
         manifest::sign(&mut m, &key);
         let audit = Fake([("Acme".to_string(), info(Verdict::Pass))].into_iter().collect(), false);
-        Fx { kill: d.path().join("KILL"), _d: d, pack, ledger, m, key, audit }
+        let token = crate::lock::acquire(&ledger, "test").unwrap();
+        Fx { kill: d.path().join("KILL"), _d: d, pack, ledger, m, key, audit, token }
     }
     fn input<'a>(f: &'a Fx, kills: &'a [PathBuf], live: bool, env: Option<&'a str>) -> Input<'a> {
         Input {
@@ -170,6 +183,7 @@ mod tests {
             live_flag: live,
             live_env: env,
             audit: &f.audit,
+            lock_token: Some(&f.token),
         }
     }
 
@@ -337,5 +351,28 @@ mod tests {
         set_domain(&mut f, "acme.example");
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert!(o.ok, "{:?}", o.stops);
+    }
+
+    #[test]
+    fn live_needs_the_submit_lock_token() {
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        let mut i = input(&f, &[], true, Some("1"));
+        i.lock_token = None;
+        let o = check(&i).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("submit lock")), "{:?}", o.stops);
+        i.lock_token = Some("not-the-token");
+        assert!(!check(&i).unwrap().ok);
+    }
+
+    #[test]
+    fn live_outcome_carries_the_approved_link() {
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        f.m.entries[0].link = "https://jobs.ashbyhq.com/acme/0000-1111".into();
+        manifest::sign(&mut f.m, &f.key);
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert_eq!(o.approved_link.as_deref(), Some("https://jobs.ashbyhq.com/acme/0000-1111"), "{:?}", o.stops);
+        assert!(check(&input(&f, &[], false, None)).unwrap().approved_link.is_none());
     }
 }

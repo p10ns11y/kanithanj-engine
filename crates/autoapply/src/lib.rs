@@ -4,6 +4,7 @@ pub mod audit;
 pub mod confirm;
 pub mod gate;
 pub mod ledger;
+pub mod lock;
 pub mod manifest;
 pub mod pack;
 pub mod preview;

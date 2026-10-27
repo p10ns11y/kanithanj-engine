@@ -353,3 +353,35 @@ fn test_only_confirmation_never_signs_with_the_default_key() {
         .arg(d.path().join("m.json")));
     assert!(!ok && e.contains("did not match") && !d.path().join("m.json").exists(), "{e}");
 }
+
+#[test]
+fn submit_lock_is_exclusive_and_live_gate_needs_it() {
+    // review #5: one live run at a time per ledger, from gate through click to record
+    let d = tempfile::tempdir().unwrap();
+    let ledger = d.path().join("ledger.jsonl");
+    std::fs::write(&ledger, "").unwrap();
+    let lock = |c: &mut Command| run(c.args(["lock", "acquire", "--ledger"]).arg(&ledger));
+    let (ok, token, e) = lock(&mut bin(d.path()));
+    assert!(ok && token.trim().len() == 32, "{token}{e}");
+    let (ok, _, e) = lock(&mut bin(d.path()));
+    assert!(!ok && e.contains("locked"), "second run must not get the lock: {e}");
+    let pack = copy_fixture(d.path());
+    write_audit(d.path(), "pass", &now_at());
+    let gate = |tok: &str| {
+        run(bin(d.path())
+            .env("KANITHANJ_LIVE_SUBMIT", "1")
+            .args(["gate", "--live", "--pack"])
+            .arg(&pack)
+            .arg("--ledger")
+            .arg(&ledger)
+            .args(["--lock-token", tok]))
+    };
+    let (_, out, _) = gate("0".repeat(32).as_str());
+    assert!(out.contains("submit lock"), "{out}");
+    let (_, out, _) = gate(token.trim());
+    assert!(!out.contains("submit lock"), "{out}");
+    let rel = |tok: &str| run(bin(d.path()).args(["lock", "release", "--ledger"]).arg(&ledger).args(["--token", tok]));
+    assert!(!rel("x").0, "wrong token must not release");
+    assert!(rel(token.trim()).0);
+    assert!(lock(&mut bin(d.path())).0, "free again after release");
+}
