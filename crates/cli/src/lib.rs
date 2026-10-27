@@ -74,6 +74,23 @@ enum CvCmd {
         #[arg(long, default_value = "SI")]
         w: String,
     },
+    /// KSP-136: list every CV copy under the roots (path, mtime, sha256, source/release mapping,
+    /// phone field, optional number check). --strict fails while any copy drifts (KSP-139 slice).
+    StaleReport {
+        /// The canonical CV record (source of truth)
+        #[arg(long)]
+        source: PathBuf,
+        /// Release dir holding v<N>/manifest.json
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long = "root", required = true)]
+        roots: Vec<PathBuf>,
+        /// File holding the digits to look for (read, never printed)
+        #[arg(long)]
+        digits_file: Option<PathBuf>,
+        #[arg(long)]
+        strict: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -855,6 +872,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Cv { cv } => match cv {
             CvCmd::Build { data, template, output, w } => return cv::cmd_build(data, template, output, w),
             CvCmd::Release { data, out, template, w } => return cv::cmd_release(data, out, template, w),
+            CvCmd::StaleReport { source, out, roots, digits_file, strict } => {
+                return cv_stale::cmd_stale_report(source, out, roots, digits_file.as_deref(), *strict)
+            }
             CvCmd::Verify { pdf, data, template, report, w } => {
                 cv::cmd_verify(pdf, data, template, report, w)?;
                 return Ok(format!("verify: {}\n", report.display()));
