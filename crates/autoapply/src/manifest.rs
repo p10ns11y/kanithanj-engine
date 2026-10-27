@@ -87,12 +87,22 @@ pub fn sign(m: &mut Manifest, key: &[u8]) {
     m.signature = Some(hmac_hex(key, &signing_bytes(m)));
 }
 
+/// Each pack_id may appear once: two `--pack-root`s with the same folder name are ambiguous.
+pub fn check_unique_ids(m: &Manifest) -> Result<(), String> {
+    let mut ids = std::collections::BTreeSet::new();
+    match m.entries.iter().find(|e| !ids.insert(e.pack_id.as_str())) {
+        Some(e) => Err(format!("manifest has a duplicate pack_id {:?}: refuse (ambiguous approval)", e.pack_id)),
+        None => Ok(()),
+    }
+}
+
 /// Check signature, then that every entry's pack still hashes to the approved sha256.
 pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
     let sig = m.signature.as_deref().ok_or("manifest is unsigned: run `kanithanj-apply sign` first")?;
     if !ct_eq(sig, &hmac_hex(key, &signing_bytes(m))) {
         return Err("signature mismatch: manifest edited or signed with another key".into());
     }
+    check_unique_ids(m)?;
     for e in &m.entries {
         let now = crate::pack::hash_dir(Path::new(&e.pack_dir))?;
         if now != e.pack_sha256 {
@@ -107,12 +117,25 @@ pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Live gate helper: the pack must be an approved, signed, unchanged entry.
-pub fn approved_entry<'a>(m: &'a Manifest, key: &[u8], pack_id: &str) -> Result<&'a Entry, String> {
+/// Live gate helper: the pack must be an approved, signed, unchanged entry, and the pack being
+/// gated must be the very folder (canonical path) and content (sha256) that was approved.
+pub fn approved_entry<'a>(m: &'a Manifest, key: &[u8], p: &crate::pack::Pack) -> Result<&'a Entry, String> {
     verify(m, key)?;
-    let e = m.entries.iter().find(|e| e.pack_id == pack_id).ok_or(format!("pack {pack_id} not in manifest"))?;
+    let pack_id = &p.id;
+    let e = m.entries.iter().find(|e| &e.pack_id == pack_id).ok_or(format!("pack {pack_id} not in manifest"))?;
     if e.decision != "approve" {
         return Err(format!("pack {pack_id} decision is {:?} (skip): not approved", e.decision));
+    }
+    let canon = |d: &Path| std::fs::canonicalize(d).map_err(|err| format!("{}: {err}", d.display()));
+    if canon(&p.dir)? != canon(Path::new(&e.pack_dir))? {
+        return Err(format!(
+            "pack {pack_id}: approval is for a different pack folder ({}), not {}",
+            e.pack_dir,
+            p.dir.display()
+        ));
+    }
+    if p.sha256 != e.pack_sha256 {
+        return Err(format!("pack {pack_id}: content differs from the approved sha256: re-approve"));
     }
     Ok(e)
 }
@@ -220,9 +243,11 @@ mod tests {
         let key = b"k".repeat(32);
         let mut m = manifest(d.path());
         sign(&mut m, &key);
-        assert_eq!(approved_entry(&m, &key, "acme").unwrap().pack_id, "acme");
-        assert!(approved_entry(&m, &key, "beta").unwrap_err().contains("skip"));
-        assert!(approved_entry(&m, &key, "nope").unwrap_err().contains("not in manifest"));
+        let load = |id: &str| pack::load(&d.path().join(id)).unwrap();
+        assert_eq!(approved_entry(&m, &key, &load("acme")).unwrap().pack_id, "acme");
+        assert!(approved_entry(&m, &key, &load("beta")).unwrap_err().contains("skip"));
+        let nope = pack::load(&pack::tests::fixture_pack(d.path(), "nope", "Nope")).unwrap();
+        assert!(approved_entry(&m, &key, &nope).unwrap_err().contains("not in manifest"));
     }
 
     #[cfg(unix)]
