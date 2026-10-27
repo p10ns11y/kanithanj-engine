@@ -80,13 +80,13 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         match i.manifest {
             None => stops.push("live refused: no signed manifest".into()),
             Some((m, key)) => {
-                if let Err(e) = manifest::approved_entry(m, key, &p.id) {
+                if let Err(e) = manifest::approved_entry(m, key, &p) {
                     stops.push(format!("live refused: {e}"));
                 }
             }
         }
     } else if let Some((m, key)) = i.manifest {
-        if let Err(e) = manifest::approved_entry(m, key, &p.id) {
+        if let Err(e) = manifest::approved_entry(m, key, &p) {
             notes.push(format!("not approved for live: {e}"));
         }
     }
@@ -262,5 +262,34 @@ mod tests {
         f.audit = Fake([("Acme".to_string(), i)].into_iter().collect(), false);
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert!(!o.ok && o.stops.iter().any(|s| s.contains("changed")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn live_refused_for_same_basename_in_another_dir() {
+        // review #1: /a/acme approved must not let /b/acme through (same id, same or other content)
+        let f = fx("", "approve");
+        let other_root = f._d.path().join("b");
+        let same = pack::tests::fixture_pack(&other_root, "acme", "Acme");
+        let mut i = input(&f, &[], true, Some("1"));
+        i.pack_dir = &same;
+        let o = check(&i).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("different pack folder")), "{:?}", o.stops);
+        std::fs::write(
+            same.join("PACK.md"),
+            "# Acme - Other Role\nApply: https://jobs.ashbyhq.com/other/9/application\n",
+        )
+        .unwrap();
+        let o = check(&i).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("different pack folder")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn live_refused_when_manifest_has_duplicate_pack_ids() {
+        let mut f = fx("", "approve");
+        let dup = f.m.entries[0].clone();
+        f.m.entries.push(dup);
+        manifest::sign(&mut f.m, &f.key);
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("duplicate pack_id")), "{:?}", o.stops);
     }
 }

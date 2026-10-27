@@ -198,6 +198,7 @@ fn run() -> Result<i32, String> {
         Cmd::Sign { decisions, key, out, audits } => {
             let src = audit_source(audits);
             let mut m = read_manifest(&decisions)?;
+            manifest::check_unique_ids(&m)?;
             for e in &m.entries {
                 if !matches!(e.decision.as_str(), "approve" | "skip") {
                     return Err(format!("pack {}: decision must be approve or skip", e.pack_id));
