@@ -4,7 +4,7 @@
 // (approved signed manifest entry + rails + ledger). Field values are never printed.
 //
 //   node ashby.mjs --pack <dir> --url <ashby form url> [--cv <pdf>] [--ledger <jsonl>]
-//                  [--manifest <json>] [--audits <company-audits.jsonl>] [--out <dir>] [--live | --inspect] [--timeout ms]
+//                  [--manifest <json>] [--key <approval.key>] [--audits <company-audits.jsonl>] [--out <dir>] [--live | --inspect] [--timeout ms]
 // --inspect: load, enumerate fields, compare with the answers file, screenshot the UNFILLED form,
 //            exit without touching any input (no typing, no upload, no clicks).
 // Exit: 0 filled (dry-run) / submitted (live) / inspected, 1 error, 2 gate stop, 3 form mismatch,
@@ -67,6 +67,7 @@ if (o.inspect && [join(home, ".kanithanj/KILL"), "/workspace/ops/kanithanj/STOP"
 const gargs = ["gate", "--pack", pack];
 if (o.ledger) gargs.push("--ledger", o.ledger);
 if (o.manifest) gargs.push("--manifest", o.manifest);
+if (o.key) gargs.push("--key", o.key);
 // company audit store (else the gate uses $KANITHANJ_AUDITS or `ensembly apps audit status`); fail closed
 if (o.audits) gargs.push("--audits", o.audits);
 if (o.live) gargs.push("--live");
@@ -206,8 +207,9 @@ try {
   await page.screenshot({ path: report.confirmation, fullPage: true });
   const t = new Date(), off = -t.getTimezoneOffset(), z = (n) => String(Math.abs(n)).padStart(2, "0");
   const stamp = `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}T${z(t.getHours())}:${z(t.getMinutes())}:${z(t.getSeconds())}${off >= 0 ? "+" : "-"}${z(Math.trunc(off / 60))}:${z(off % 60)}`;
-  const rec = spawnSync(bin, ["record", "--pack", pack, "--ledger", o.ledger, "--manifest", o.manifest, "--submit-time", stamp,
-    "--ensembly-bin", process.env.ENSEMBLY_BIN || "ensembly"], { encoding: "utf8" });
+  // record verifies signature + approve only, then always appends (no second live gate)
+  const rec = spawnSync(bin, ["record", "--pack", pack, "--ledger", o.ledger, "--manifest", o.manifest, ...(o.key ? ["--key", o.key] : []),
+    "--submit-time", stamp, "--ensembly-bin", process.env.ENSEMBLY_BIN || "ensembly"], { encoding: "utf8" });
   report.ledger = rec.status === 0 ? "appended" : `append FAILED (mark unknown, verify by email): ${rec.stderr.trim()}`;
   await emit(report, rec.status === 0 ? 0 : 1);
 } finally {
