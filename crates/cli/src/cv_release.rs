@@ -86,6 +86,28 @@ fn write_latest(out: &Path, version: u64) -> Result<(), String> {
     io(std::fs::rename(&tmp, out.join("LATEST")), out)
 }
 
+/// No CV carries a phone number: a `phone` key (any case, any depth, any value, empty too) is refused.
+pub fn refuse_phone(v: &Value) -> Result<(), String> {
+    fn find(v: &Value, path: &str) -> Option<String> {
+        match v {
+            Value::Object(m) => m.iter().find_map(|(k, x)| {
+                let here = format!("{path}.{k}");
+                if k.eq_ignore_ascii_case("phone") {
+                    Some(here)
+                } else {
+                    find(x, &here)
+                }
+            }),
+            Value::Array(a) => a.iter().enumerate().find_map(|(i, x)| find(x, &format!("{path}[{i}]"))),
+            _ => None,
+        }
+    }
+    match find(v, "$") {
+        Some(at) => Err(format!("CV data has a phone field at {at}: remove it (no CV carries a phone number)")),
+        None => Ok(()),
+    }
+}
+
 /// Build closure: (staged data path, pdf output path) -> Ok when the PDF passed verify.
 pub fn release<B>(
     data: &Path,
@@ -101,6 +123,7 @@ where
 {
     let bytes = io(std::fs::read(data), data)?;
     let cv = parse_cv(&bytes)?;
+    refuse_phone(&cv)?;
     let digest = input_digest(&bytes, template_files, template, w, epoch);
     io(std::fs::create_dir_all(out), out)?;
     // crash leftovers are only ever ours: `.staging-*` dirs and the `.LATEST.tmp` pointer
@@ -159,9 +182,43 @@ mod tests {
     const PHONE: &str = "+1 555 0199";
 
     fn fixture() -> Value {
-        json!({"schema": 1, "person": {"name": "Alex Example", "email": "alex@example.com", "phone": PHONE,
+        json!({"schema": 1, "person": {"name": "Alex Example", "email": "alex@example.com",
                "links": [{"label": "site", "url": "https://example.com", "kind": "site"}]},
-               "experience": [{"id": "exp.a", "title": "Engineer", "org": "Example Co", "contact": {"phone": PHONE}}]})
+               "experience": [{"id": "exp.a", "title": "Engineer", "org": "Example Co", "contact": {}}]})
+    }
+
+    /// Fictional record that still carries phone fields (top level and nested).
+    fn with_phone() -> Value {
+        let mut v = fixture();
+        v["person"]["phone"] = json!(PHONE);
+        v["experience"][0]["contact"]["phone"] = json!(PHONE);
+        v
+    }
+
+    #[test]
+    fn no_cv_may_carry_a_phone_field_even_an_empty_one() {
+        assert!(refuse_phone(&with_phone()).unwrap_err().contains("phone"));
+        for empty in [json!(""), json!(null)] {
+            let mut v = fixture();
+            v["person"]["phone"] = empty;
+            assert!(refuse_phone(&v).is_err(), "an empty phone field is still a phone field");
+        }
+        let mut nested = fixture();
+        nested["experience"][0]["contact"]["Phone"] = json!(PHONE);
+        assert!(refuse_phone(&nested).is_err(), "any depth, any case");
+        refuse_phone(&fixture()).unwrap(); // the same record without the field passes
+    }
+
+    #[test]
+    fn release_refuses_a_record_with_a_phone_field_before_building() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = write_data(tmp.path(), &with_phone());
+        let out = tmp.path().join("out");
+        let calls = Cell::new(0);
+        let e = release(&data, &out, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap_err();
+        assert!(e.contains("phone") && !e.contains(PHONE), "{e}");
+        assert_eq!(calls.get(), 0, "nothing built");
+        assert!(!out.exists(), "no output dir");
     }
 
     fn tfiles() -> Vec<(String, Vec<u8>)> {
@@ -218,7 +275,7 @@ mod tests {
 
     #[test]
     fn projection_strips_every_phone_and_keeps_the_rest() {
-        let p = public_projection(&fixture());
+        let p = public_projection(&with_phone());
         let s = serde_json::to_string(&p).unwrap();
         assert!(!s.contains("phone"), "{s}");
         assert!(!s.contains("555"), "{s}");
