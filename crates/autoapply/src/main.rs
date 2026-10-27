@@ -29,7 +29,7 @@ enum Cmd {
         ledger: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
-        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
+        /// Company audits JSONL (else $KANITHANJ_AUDITS / $KANITHANJ_AUDIT_STORE; none = refuse)
         #[arg(long)]
         audits: Option<PathBuf>,
     },
@@ -40,7 +40,7 @@ enum Cmd {
         key: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
-        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
+        /// Company audits JSONL (else $KANITHANJ_AUDITS / $KANITHANJ_AUDIT_STORE; none = refuse)
         #[arg(long)]
         audits: Option<PathBuf>,
     },
@@ -65,11 +65,11 @@ enum Cmd {
         kill: Vec<PathBuf>,
         #[arg(long)]
         live: bool,
-        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
+        /// Company audits JSONL (else $KANITHANJ_AUDITS / $KANITHANJ_AUDIT_STORE; none = refuse)
         #[arg(long)]
         audits: Option<PathBuf>,
     },
-    /// After a live submit only: re-gate (live) and append a submitted row via `ensembly apps append`
+    /// After a live submit only: verify signature + approve decision, then append a submitted row via `ensembly apps append`
     Record {
         #[arg(long)]
         pack: PathBuf,
@@ -83,9 +83,6 @@ enum Cmd {
         submit_time: String,
         #[arg(long, default_value = "ensembly")]
         ensembly_bin: PathBuf,
-        /// Company audits JSONL (else $KANITHANJ_AUDITS, else `ensembly apps audit status`)
-        #[arg(long)]
-        audits: Option<PathBuf>,
     },
 }
 
@@ -261,26 +258,13 @@ fn run() -> Result<i32, String> {
             println!("{}", serde_json::to_string(&o).map_err(|e| e.to_string())?);
             Ok(if o.ok { 0 } else { 2 })
         }
-        Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin, audits } => {
-            let (src, _) = audit_source(audits);
+        Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin } => {
+            // The form is already submitted: verify only the signature and the approve decision,
+            // then always append (a refusal here would leave a sent application unrecorded).
             let m = read_manifest(&mp)?;
             let kp = key_path(key);
             let k = std::fs::read(&kp).map_err(|e| format!("key {}: {e}", kp.display()))?;
-            let env = std::env::var(gate::LIVE_ENV).ok();
-            let kills = kill_files(vec![]);
-            let o = gate::check(&gate::Input {
-                pack_dir: &pd,
-                ledger: Some(&lp),
-                manifest: Some((&m, &k)),
-                kill_files: &kills,
-                now: now(),
-                live_flag: true,
-                live_env: env.as_deref(),
-                audit: src.as_ref(),
-            })?;
-            if !o.ok {
-                return Err(format!("record refused: {}", o.stops.join("; ")));
-            }
+            manifest::approved_for_record(&m, &k, &pd).map_err(|e| format!("record refused: {e}"))?;
             let p = pack::load(&pd)?;
             let out = ledger::append_submitted(
                 &ensembly_bin,

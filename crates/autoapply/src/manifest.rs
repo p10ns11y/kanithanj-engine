@@ -96,13 +96,35 @@ pub fn check_unique_ids(m: &Manifest) -> Result<(), String> {
     }
 }
 
-/// Check signature, then that every entry's pack still hashes to the approved sha256.
-pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
+/// Signature and unique pack ids only (no pack hashing).
+pub fn verify_signature(m: &Manifest, key: &[u8]) -> Result<(), String> {
     let sig = m.signature.as_deref().ok_or("manifest is unsigned: run `kanithanj-apply sign` first")?;
     if !ct_eq(sig, &hmac_hex(key, &signing_bytes(m))) {
         return Err("signature mismatch: manifest edited or signed with another key".into());
     }
-    check_unique_ids(m)?;
+    check_unique_ids(m)
+}
+
+/// After a live submit: the signed manifest approves this pack folder. Nothing else is
+/// re-checked (kill, rails, audit, pack hash): the form is already sent and must be recorded.
+pub fn approved_for_record<'a>(m: &'a Manifest, key: &[u8], pack_dir: &Path) -> Result<&'a Entry, String> {
+    verify_signature(m, key)?;
+    let canon = |d: &Path| std::fs::canonicalize(d).map_err(|err| format!("{}: {err}", d.display()));
+    let me = canon(pack_dir)?;
+    let e = m
+        .entries
+        .iter()
+        .find(|e| canon(Path::new(&e.pack_dir)).is_ok_and(|d| d == me))
+        .ok_or(format!("pack {} is not in the signed manifest", pack_dir.display()))?;
+    if e.decision != "approve" {
+        return Err(format!("pack {} decision is {:?}: not approved", e.pack_id, e.decision));
+    }
+    Ok(e)
+}
+
+/// Check signature, then that every entry's pack still hashes to the approved sha256.
+pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
+    verify_signature(m, key)?;
     for e in &m.entries {
         let now = crate::pack::hash_dir(Path::new(&e.pack_dir))?;
         if now != e.pack_sha256 {

@@ -210,3 +210,57 @@ fn gate_and_preview_name_the_audit_store_and_refuse_unconfigured_or_missing() {
     assert!(ok && out.contains(&store.display().to_string()), "{out}{e}");
     assert!(std::fs::read_to_string(&html).unwrap().contains(&store.display().to_string()), "footer names the store");
 }
+
+#[cfg(unix)]
+fn ensembly_stub(home: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let p = home.join("ensembly-stub");
+    // records its argv (one line) so the test can see that an append happened
+    std::fs::write(&p, format!("#!/bin/sh\necho \"$*\" >> {}\necho appended\n", home.join("appends.log").display()))
+        .unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+#[cfg(unix)]
+#[test]
+fn record_appends_after_submit_even_if_kill_or_audit_changed_but_needs_signed_approval() {
+    // review #6: the form is already sent; record must not re-run the live gate
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    let at = now_at();
+    write_audit(d.path(), "pass", &at);
+    let (ok, e) = sign_with(d.path(), &pack, "pass", &at, false);
+    assert!(ok, "{e}");
+    let ledger = d.path().join("ledger.jsonl");
+    std::fs::write(&ledger, "").unwrap();
+    std::fs::create_dir_all(d.path().join(".kanithanj")).unwrap();
+    std::fs::write(d.path().join(".kanithanj/KILL"), "").unwrap();
+    write_audit(d.path(), "block", &now_at());
+    let stub = ensembly_stub(d.path());
+    let rec = |m: &Path| {
+        run(bin(d.path())
+            .env_remove("KANITHANJ_AUDITS")
+            .args(["record", "--pack"])
+            .arg(&pack)
+            .arg("--ledger")
+            .arg(&ledger)
+            .arg("--manifest")
+            .arg(m)
+            .arg("--submit-time")
+            .arg(now_at())
+            .arg("--ensembly-bin")
+            .arg(&stub))
+    };
+    let (ok, out, e) = rec(&d.path().join("m.json"));
+    assert!(ok && out.contains("appended"), "{out}{e}");
+    assert_eq!(std::fs::read_to_string(d.path().join("appends.log")).unwrap().lines().count(), 1);
+    // an edited (unsigned) manifest is still refused
+    let mut m: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(d.path().join("m.json")).unwrap()).unwrap();
+    m["entries"][0]["role"] = "Edited".into();
+    let bad = d.path().join("bad.json");
+    std::fs::write(&bad, m.to_string()).unwrap();
+    let (ok, _, e) = rec(&bad);
+    assert!(!ok && e.contains("signature"), "{e}");
+}
