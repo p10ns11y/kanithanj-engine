@@ -79,3 +79,42 @@ fn cv_build_and_release_refuse_a_phone_field() {
     }
     assert!(!tmp.path().join("cv.pdf").exists() && !tmp.path().join("out").exists());
 }
+
+/// KSP-136/139: `cv stale-report` lists copies; `--strict` fails while any data copy differs from
+/// the source of truth or any CV PDF maps to no release (fictional data).
+#[test]
+fn cv_stale_report_lists_copies_and_strict_fails_on_drift() {
+    let bin = env!("CARGO_BIN_EXE_kanithanj");
+    let t = tempfile::tempdir().unwrap();
+    let r = t.path();
+    let src = r.join("sot/cv.json");
+    std::fs::create_dir_all(r.join("sot")).unwrap();
+    std::fs::create_dir_all(r.join("copies/a")).unwrap();
+    std::fs::write(&src, br#"{"schema":1,"person":{"name":"Alex Example"}}"#).unwrap();
+    std::fs::copy(&src, r.join("copies/a/cvdata.json")).unwrap();
+    let digits = r.join("digits");
+    std::fs::write(&digits, "15550100").unwrap();
+    let go = |strict: bool| {
+        let mut c = Command::new(bin);
+        c.args(["cv", "stale-report", "--source"]).arg(&src).arg("--out").arg(r.join("out"));
+        c.arg("--root").arg(r.join("copies")).arg("--digits-file").arg(&digits);
+        if strict {
+            c.arg("--strict");
+        }
+        let o = c.output().unwrap();
+        (
+            o.status.success(),
+            String::from_utf8_lossy(&o.stdout).into_owned(),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    };
+    let (ok, out, e) = go(true);
+    assert!(ok, "{out}{e}");
+    assert!(out.contains("copies/a/cvdata.json\t") && out.contains("\tsource\tno\tno"), "{out}");
+    std::fs::write(r.join("copies/a/cvdata.toon"), "contact:\n  phone: +1 555 0100\n").unwrap();
+    let (ok, out, e) = go(true);
+    assert!(!ok && e.contains("1 copy"), "{out}{e}");
+    assert!(out.contains("cvdata.toon\t") && out.contains("\tdiffers\tyes\tyes"), "{out}");
+    assert!(!e.contains("555"), "never print the value");
+    assert!(go(false).0, "without --strict the report is informational");
+}

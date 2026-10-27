@@ -145,6 +145,52 @@ pub fn render_tsv(copies: &[CvCopy]) -> String {
     s
 }
 
+fn pdftotext(p: &Path) -> Option<String> {
+    let o = std::process::Command::new("pdftotext").arg("-q").arg(p).arg("-").output().ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
+/// `kanithanj cv stale-report`: TSV on stdout; with `strict`, Err while any copy is neither the
+/// source nor a release.
+pub fn cmd_stale_report(
+    source: &Path,
+    out: &Path,
+    roots: &[PathBuf],
+    digits_file: Option<&Path>,
+    strict: bool,
+) -> Result<String, String> {
+    let src = std::fs::read(source).map_err(|e| format!("{}: {e}", source.display()))?;
+    let source_sha = crate::cv_release::sha256_hex(&src);
+    let digits = match digits_file {
+        Some(f) => {
+            let d: String = std::fs::read_to_string(f)
+                .map_err(|e| format!("{}: {e}", f.display()))?
+                .chars()
+                .filter(char::is_ascii_digit)
+                .collect();
+            if d.len() < 6 {
+                return Err("digits file holds too few digits".into());
+            }
+            Some(d)
+        }
+        None => None,
+    };
+    let rel = release_shas(out);
+    let copies = find_copies(roots)
+        .iter()
+        .filter(|p| std::fs::canonicalize(p).ok() != std::fs::canonicalize(source).ok())
+        .map(|p| classify(p, &source_sha, &rel, &pdftotext, digits.as_deref()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let tsv = render_tsv(&copies);
+    let drift = copies.iter().filter(|c| c.maps_to != "source" && !c.maps_to.starts_with("release")).count();
+    if strict && drift > 0 {
+        print!("{tsv}");
+        let noun = if drift == 1 { "copy" } else { "copies" };
+        return Err(format!("{drift} {noun} differ from the source of truth or map to no release"));
+    }
+    Ok(tsv)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
