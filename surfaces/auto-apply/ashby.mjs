@@ -8,9 +8,10 @@
 // --inspect: load, enumerate fields, compare with the answers file, screenshot the UNFILLED form,
 //            exit without touching any input (no typing, no upload, no clicks).
 // Exit: 0 filled (dry-run) / submitted (live) / inspected, 1 error, 2 gate stop, 3 form mismatch,
-//       4 inspect: no Ashby form found (selector failure).
+//       4 inspect: no Ashby form found (selector failure), 5 live: clicked but no confirmation seen
+//       (submitted "unknown", nothing recorded, lock kept, report.record_manually for a person).
 import { spawnSync } from "node:child_process";
-import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,8 @@ const die = (m) => { console.error(m); process.exit(1); };
 
 const o = args(process.argv.slice(2));
 if (!o.pack || !o.url) die("usage: ashby.mjs --pack <dir> --url <form url> [--cv pdf] [--ledger jsonl] [--manifest json] [--out dir] [--live]");
+if (!process.env.HOME || !process.env.HOME.startsWith("/")) die("HOME is unset or not absolute: refusing to run");
+if (o["test-pause-before-click"] && !o.testFixture) die("--test-pause-before-click is for tests (--test-fixture) only");
 const url = new URL(o.url);
 const isLocal = url.protocol === "file:" || LOCAL_HOSTS.has(url.hostname);
 if (!isLocal && url.hostname !== ASHBY) die(`host ${url.hostname} not allowed (Ashby only)`);
@@ -123,6 +126,9 @@ const postingCheck = (posting) => {
 if (gate && !isLocal) {
   const bad = postingCheck(url.href);
   if (bad.length) await emit({ ...report, stops: bad }, 2);
+  // a dry-run must not fill a real form for a pack the live gate would refuse
+  if (!o.live && gate.live_blockers && gate.live_blockers.length)
+    await emit({ ...report, stops: gate.live_blockers.map((b) => `live gate would refuse: ${b}`) }, 2);
 }
 
 // 2. Approved answers (local file in the pack; never printed).
@@ -249,17 +255,41 @@ try {
 
   // 6. LIVE path (never run in development). Gate already required env + approval + rails.
   if (process.env.KANITHANJ_LIVE_SUBMIT !== "1") await emit({ ...report, stops: ["live refused: env"] }, 2);
-  lock && (lock.keep = true); // from the click on, a failed record keeps the lock: check by hand
+  if (o["test-pause-before-click"]) { // TESTS ONLY (needs --test-fixture): a window to change the world
+    writeFileSync(join(out, "paused-before-click"), "");
+    const until = Date.now() + Number(o["test-pause-before-click"]);
+    while (Date.now() < until && !existsSync(join(home, ".kanithanj/KILL"))) await new Promise((ok) => setTimeout(ok, 100));
+  }
+  // Re-run the live gate under the lock immediately before the click (kill, rails, ledger, audit, approval).
+  const g2 = spawnSync(bin, gargs, { encoding: "utf8" });
+  let gate2 = null;
+  try { gate2 = JSON.parse(g2.stdout); } catch {}
+  if (g2.status !== 0 || !gate2 || !gate2.ok) await emit({ ...report, stops: gate2 ? gate2.stops : [`gate error: ${g2.stderr.trim()}`] }, 2);
+  lock && (lock.keep = true); // from the click on, the lock stays unless the row is recorded
+  const before = page.url();
   await submit.click();
-  await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
-  report.submitted = true;
+  // Ashby confirmation: success container, a thank-you text, or a success/confirmation URL.
+  const confirmed = await page.waitForFunction((u0) =>
+    !!document.querySelector(".ashby-application-form-success-container") ||
+    /thank you for applying|application (was |has been )?(submitted|received)/i.test(document.body.innerText) ||
+    (location.href !== u0 && /success|confirm|thank/i.test(location.href)), before, { timeout: Number(o["confirm-timeout"] || 20000) })
+    .then(() => true, () => false);
   report.confirmation = join(out, `${report.pack}-confirmation.png`);
   await page.screenshot({ path: report.confirmation, fullPage: true });
   const t = new Date(), off = -t.getTimezoneOffset(), z = (n) => String(Math.abs(n)).padStart(2, "0");
   const stamp = `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}T${z(t.getHours())}:${z(t.getMinutes())}:${z(t.getSeconds())}${off >= 0 ? "+" : "-"}${z(Math.trunc(off / 60))}:${z(off % 60)}`;
+  const recArgs = ["record", "--pack", pack, "--ledger", o.ledger, "--manifest", o.manifest, ...(o.key ? ["--key", o.key] : []),
+    "--submit-time", stamp, "--ensembly-bin", process.env.ENSEMBLY_BIN || "ensembly"];
+  if (!confirmed) {
+    // Clicked but no confirmation seen: do NOT record as submitted; a person checks (email, Ashby) and records by hand.
+    report.submitted = "unknown";
+    report.record_manually = `${bin} ${recArgs.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`;
+    report.stops = [`no Ashby confirmation within ${Number(o["confirm-timeout"] || 20000)} ms: check the submission; if it went through, run record_manually, then remove ${o.ledger}.lock`];
+    await emit(report, 5);
+  }
+  report.submitted = true;
   // record verifies signature + approve only, then always appends (no second live gate)
-  const rec = spawnSync(bin, ["record", "--pack", pack, "--ledger", o.ledger, "--manifest", o.manifest, ...(o.key ? ["--key", o.key] : []),
-    "--submit-time", stamp, "--ensembly-bin", process.env.ENSEMBLY_BIN || "ensembly"], { encoding: "utf8" });
+  const rec = spawnSync(bin, recArgs, { encoding: "utf8" });
   report.ledger = rec.status === 0 ? "appended" : `append FAILED (mark unknown, verify by email; submit lock ${o.ledger}.lock kept): ${rec.stderr.trim()}`;
   if (rec.status === 0 && lock) lock.keep = false;
   await emit(report, rec.status === 0 ? 0 : 1);
