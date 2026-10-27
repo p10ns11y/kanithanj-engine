@@ -1,7 +1,7 @@
 //! kanithanj-apply: local batch preview, signed approvals, and the executor gate.
 //! Never submits anything itself; the live path is refused unless gate checks all pass.
 use clap::{Parser, Subcommand};
-use kanithanj_autoapply::{audit, gate, ledger, manifest, pack, preview};
+use kanithanj_autoapply::{audit, confirm, gate, ledger, manifest, pack, preview};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -113,6 +113,20 @@ fn audit_source(flag: Option<PathBuf>) -> (Box<dyn audit::AuditSource>, String) 
     }
 }
 
+/// Who confirms a `sign`: a person at /dev/tty. Only a `test-only-confirm` build with a
+/// non-default --key may take the typed line from $KANITHANJ_TEST_ONLY_CONFIRM.
+fn confirm_source(non_default_key: bool) -> Result<Box<dyn confirm::Confirm>, String> {
+    #[cfg(feature = "test-only-confirm")]
+    if let Ok(t) = std::env::var("KANITHANJ_TEST_ONLY_CONFIRM") {
+        if !non_default_key {
+            return Err("KANITHANJ_TEST_ONLY_CONFIRM needs --key <a test key> (never the real key)".into());
+        }
+        return Ok(Box::new(confirm::TestOnlyEnv(t)));
+    }
+    let _ = non_default_key;
+    Ok(Box::new(confirm::Tty))
+}
+
 fn now() -> chrono::DateTime<chrono::FixedOffset> {
     chrono::Local::now().fixed_offset()
 }
@@ -215,8 +229,12 @@ fn run() -> Result<i32, String> {
             }
             // the page is not trusted: re-check every approved company audit against the store now
             manifest::check_audits(&m, &src, now())?;
-            let k = manifest::load_or_create_key(&key_path(key))?;
-            manifest::sign(&mut m, &k);
+            let explicit_key = key.is_some();
+            let kp = key_path(key);
+            let mut confirm = confirm_source(explicit_key && kp != key_path(None))?;
+            confirm.present()?; // before touching or creating the key
+            let k = manifest::load_or_create_key(&kp)?;
+            confirm::sign_confirmed(&mut m, &k, confirm.as_mut())?;
             let json = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
             std::fs::write(&out, json + "\n").map_err(|e| format!("{}: {e}", out.display()))?;
             let n = m.entries.iter().filter(|e| e.decision == "approve").count();

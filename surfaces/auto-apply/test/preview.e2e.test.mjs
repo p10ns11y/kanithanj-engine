@@ -7,14 +7,15 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launch } from "../lib/browser.mjs";
+import { testBin } from "./testbin.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
-const bin = join(repo, "target/debug/kanithanj-apply");
+let bin;
 const at = new Date(Date.now() - 3600e3).toISOString().slice(0, 19) + "+00:00";
 
 test("approve disabled for block/unaudited/stale, flag needs the tick, sign re-checks", async () => {
-  spawnSync("cargo", ["build", "-q", "-p", "kanithanj-autoapply"], { cwd: repo, stdio: "inherit" });
+  bin = testBin();
   const home = mkdtempSync(join(tmpdir(), "kk-prev-"));
   const src = join(repo, "crates/autoapply/fixtures/packs/northwind-product-engineer");
   const cos = { pass: "Northwind Robotics", flag: "Contoso Labs", block: "Fabrikam Works", none: "Tailspin Toys", stale: "Litware Inc" };
@@ -55,7 +56,10 @@ test("approve disabled for block/unaudited/stale, flag needs the tick, sign re-c
   assert.deepEqual([byId.flag.audit_verdict, byId.flag.flags_reviewed], ["flag", true]);
   assert.ok(byId.flag.audited_at);
 
-  const sign = (f) => spawnSync(bin, ["sign", f, "--out", join(home, "m.json")], { env, encoding: "utf8" });
+  // TEST-ONLY typed confirmation and a temp key (the real sign reads /dev/tty)
+  const n = (f) => JSON.parse(readFileSync(f, "utf8")).entries.filter((e) => e.decision === "approve").length;
+  const sign = (f) => spawnSync(bin, ["sign", f, "--key", join(home, "test.key"), "--out", join(home, "m.json")],
+    { env: { ...env, KANITHANJ_TEST_ONLY_CONFIRM: `I approve ${n(f)}` }, encoding: "utf8" });
   assert.equal(sign(dec).status, 0, sign(dec).stderr);
   // bypass: edit the downloaded file to approve the blocked pack as if it passed
   const blk = JSON.parse(readFileSync(dec, "utf8"));

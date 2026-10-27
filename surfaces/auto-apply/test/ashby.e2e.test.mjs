@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
-const bin = join(repo, "target/debug/kanithanj-apply");
+import { testBin } from "./testbin.mjs";
+let bin;
 const form = readFileSync(join(here, "../fixtures/ashby-form.html"), "utf8");
 const variants = {
   "/form": form,
@@ -22,7 +23,7 @@ const variants = {
 let server, base;
 
 before(async () => {
-  spawnSync("cargo", ["build", "-q", "-p", "kanithanj-autoapply"], { cwd: repo, stdio: "inherit" });
+  bin = testBin();
   server = createServer((req, res) => {
     const body = variants[req.url];
     res.writeHead(body ? 200 : 404, { "content-type": "text/html" });
