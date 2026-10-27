@@ -123,9 +123,10 @@ pub fn short_rail(stop: &str) -> String {
 
 const TEMPLATE: &str = include_str!("../assets/preview.html");
 
-pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str) -> String {
+pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str, audit_store: &str) -> String {
     let data = serde_json::json!({
         "generated_at": generated_at,
+        "audit_store": audit_store,
         "cards": cards.iter().map(|c| {
             let mut v = serde_json::to_value(c).expect("card serializes");
             v["dir"] = serde_json::Value::String(c.pack.dir.display().to_string());
@@ -248,7 +249,7 @@ mod tests {
                 audit_error: None,
             })
             .collect();
-        let html = render(&cards, &[], "2026-10-27T08:15:00+01:00");
+        let html = render(&cards, &[], "2026-10-27T08:15:00+01:00", "/audits/company-audits.jsonl");
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("Acme Labs") && html.contains("Download approved manifest"));
         assert!(html.contains("\"verdict\":\"block\""), "audit verdict in page data");

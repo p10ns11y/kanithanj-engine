@@ -71,10 +71,13 @@ if (o.manifest) gargs.push("--manifest", o.manifest);
 if (o.audits) gargs.push("--audits", o.audits);
 if (o.live) gargs.push("--live");
 const g = o.inspect ? { status: 0 } : spawnSync(bin, gargs, { encoding: "utf8" });
-if (g.status !== 0) {
-  let gate = null;
+let gate = null;
+if (!o.inspect) {
   try { gate = JSON.parse(g.stdout); } catch {}
   if (!gate) die(`gate error: ${g.stderr.trim()}`);
+  report.audit_store = gate.audit_store; // which company audit store the gate used
+}
+if (g.status !== 0) {
   if (gate.stops.some((x) => /company audit/.test(x))) console.error("refusing to start: company audit is not pass / reviewed flag");
   await emit({ ...report, stops: gate.stops }, 2);
 }

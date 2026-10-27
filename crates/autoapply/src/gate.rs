@@ -29,6 +29,8 @@ pub struct Outcome {
     pub link: String,
     pub stops: Vec<String>,
     pub notes: Vec<String>,
+    /// Company audit store path the caller resolved (set by the binary).
+    pub audit_store: String,
 }
 
 pub fn check(i: &Input) -> Result<Outcome, String> {
@@ -111,6 +113,7 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         link: p.link,
         stops,
         notes,
+        audit_store: String::new(),
     })
 }
 

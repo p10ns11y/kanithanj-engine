@@ -84,6 +84,7 @@ fn preview_sign_verify_then_tamper_fails() {
 fn sign_refuses_pack_changed_since_preview() {
     let d = tempfile::tempdir().unwrap();
     let pack = copy_fixture(d.path());
+    write_audit(d.path(), "pass", &now_at());
     let dec = d.path().join("approvals.json");
     std::fs::write(&dec, serde_json::json!({"version":1,"created_at":"x","signature":null,"entries":[{"pack_id":"northwind-product-engineer",
         "pack_dir":pack.display().to_string(),"company":"N","role":"R","link":"https://x.test","decision":"approve","pack_sha256":"0".repeat(64)}]}).to_string()).unwrap();
@@ -125,7 +126,7 @@ fn sign_refuses_each_non_approvable_audit() {
     let d = tempfile::tempdir().unwrap();
     let pack = copy_fixture(d.path());
     let (ok, e) = sign_with(d.path(), &pack, "pass", &at, false);
-    assert!(!ok && e.contains("unreadable"), "{e}");
+    assert!(!ok && e.contains("missing"), "{e}");
 }
 
 #[test]
@@ -165,5 +166,47 @@ fn gate_rechecks_audit_after_signing() {
     assert!(!ok && out.contains("block"), "{out}");
     std::fs::remove_file(d.path().join("audits.jsonl")).unwrap();
     let (ok, out, _) = run(bin(d.path()).args(["gate", "--pack"]).arg(&pack).arg("--manifest").arg(&m));
-    assert!(!ok && out.contains("unreadable"), "{out}");
+    assert!(!ok && out.contains("missing"), "{out}");
+}
+
+#[test]
+fn gate_and_preview_name_the_audit_store_and_refuse_unconfigured_or_missing() {
+    // review follow-up #8: one resolver; no silent fallback to a working-copy-relative store
+    let d = tempfile::tempdir().unwrap();
+    let pack = copy_fixture(d.path());
+    write_audit(d.path(), "pass", &now_at());
+    let store = d.path().join("audits.jsonl");
+    let (ok, out, _) = run(bin(d.path()).args(["gate", "--pack"]).arg(&pack));
+    assert!(ok, "{out}");
+    let g: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(g["audit_store"], store.display().to_string(), "{out}");
+    // nothing configured: refuse, even if an `ensembly` binary would answer
+    let stub = d.path().join("ensembly-stub");
+    std::fs::write(&stub, "#!/bin/sh\necho '{\"verdict\":\"pass\",\"audited_at\":\"2026-10-27T01:00:00+01:00\"}'\n")
+        .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let (ok, out, e) = run(bin(d.path())
+        .env_remove("KANITHANJ_AUDITS")
+        .env("KANITHANJ_ENSEMBLY_BIN", &stub)
+        .args(["gate", "--pack"])
+        .arg(&pack));
+    assert!(!ok && (out + &e).contains("no company audit store configured"), "unconfigured store must fail closed");
+    // configured but missing: preview refuses instead of showing every card as unaudited
+    let html = d.path().join("p.html");
+    let (ok, _, e) = run(bin(d.path())
+        .args(["preview", "--pack-root"])
+        .arg(d.path().join("packs"))
+        .arg("--audits")
+        .arg(d.path().join("nope.jsonl"))
+        .arg("--out")
+        .arg(&html));
+    assert!(!ok && e.contains("missing"), "{e}");
+    let (ok, out, e) =
+        run(bin(d.path()).args(["preview", "--pack-root"]).arg(d.path().join("packs")).arg("--out").arg(&html));
+    assert!(ok && out.contains(&store.display().to_string()), "{out}{e}");
+    assert!(std::fs::read_to_string(&html).unwrap().contains(&store.display().to_string()), "footer names the store");
 }

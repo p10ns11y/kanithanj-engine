@@ -68,6 +68,7 @@ test("dry-run (default) fills every field, screenshots, never submits", async ()
   assert.equal(r.report.filled.length, 8);
   assert.ok(existsSync(r.report.screenshot), "screenshot");
   assert.ok(!r.stdout.includes("alex.sample@example.test"), "values must not be logged");
+  assert.equal(r.report.audit_store, s.audits, "report names the audit store the gate used");
 });
 
 test("new required question stops and names it", async () => {
@@ -188,5 +189,5 @@ test("filler refuses to start unless the company audit is pass (or reviewed flag
   spawnSync("rm", [gone.audits]);
   const r = await run(gone, "/form");
   assert.equal(r.code, 2);
-  assert.match(r.report.stops.join(), /audit store.*unreadable/);
+  assert.match(r.report.stops.join(), /audit store.*missing/);
 });

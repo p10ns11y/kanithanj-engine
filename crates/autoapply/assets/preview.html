@@ -89,6 +89,7 @@
     <p class="keys"><kbd>j</kbd> <kbd>k</kbd> move &nbsp;·&nbsp; <kbd>a</kbd> approve &nbsp;·&nbsp; <kbd>s</kbd> skip &nbsp;·&nbsp; <kbd>d</kbd> download</p>
   </header>
   <ol class="cards" id="cards" aria-label="Apply packs"></ol>
+  <p class="missing" id="store"></p>
   <section class="missing" id="missing" hidden><h2>In the submit order, no pack folder</h2><ul></ul></section>
 </main>
 <div class="bar" role="region" aria-label="Summary"><div>
@@ -161,6 +162,7 @@
     ap.onclick = () => set(c.id, "approve"); sk.onclick = () => set(c.id, "skip");
     act.append(ap, sk); li.append(act); list.append(li);
   });
+  document.getElementById("store").textContent = "Company audit store: " + data.audit_store;
   if (data.missing.length) {
     const m = document.getElementById("missing"); m.hidden = false;
     data.missing.forEach(x => m.querySelector("ul").append(el("li", null, x)));

@@ -104,15 +104,15 @@ fn read_manifest(p: &Path) -> Result<manifest::Manifest, String> {
     let t = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
     serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display()))
 }
-/// Audit store: --audits JSONL, else $KANITHANJ_AUDITS, else the Ensembly CLI
-/// ($KANITHANJ_ENSEMBLY_BIN or `ensembly` on PATH). Any failure later = fail closed.
-fn audit_source(flag: Option<PathBuf>) -> Box<dyn audit::AuditSource> {
-    match flag.or_else(|| std::env::var_os("KANITHANJ_AUDITS").map(PathBuf::from)) {
-        Some(p) => Box::new(audit::jsonl(&p)),
-        None => Box::new(audit::CliSource {
-            bin: std::env::var_os("KANITHANJ_ENSEMBLY_BIN").map(PathBuf::from).unwrap_or_else(|| "ensembly".into()),
-            store: std::env::var_os("KANITHANJ_AUDIT_STORE").map(PathBuf::from),
-        }),
+/// The one audit-store resolution used by every subcommand (see audit::resolve_store).
+fn audit_store(flag: Option<PathBuf>) -> Result<audit::Store, String> {
+    audit::resolve_store(flag, &|k| std::env::var(k).ok())
+}
+/// Gate flavour: an unresolvable store becomes a gate stop (JSON out, exit 2), not a crash.
+fn audit_source(flag: Option<PathBuf>) -> (Box<dyn audit::AuditSource>, String) {
+    match audit_store(flag) {
+        Ok(st) => (Box::new(audit::jsonl(&st.path)), st.path.display().to_string()),
+        Err(e) => (Box::new(audit::Unavailable(e)), "none".into()),
     }
 }
 
@@ -141,7 +141,9 @@ fn pack_dirs(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 fn run() -> Result<i32, String> {
     match Cli::parse().cmd {
         Cmd::Preview { roots, order, ledger, out, audits } => {
-            let src = audit_source(audits);
+            let st = audit_store(audits)?;
+            let src: Box<dyn audit::AuditSource> = Box::new(audit::jsonl(&st.path));
+            let store_label = st.path.display().to_string();
             let packs = pack_dirs(&roots)?.iter().map(|d| pack::load(d)).collect::<Result<Vec<_>, _>>()?;
             let order = match order {
                 Some(o) => {
@@ -188,16 +190,21 @@ fn run() -> Result<i32, String> {
                 cards.push(preview::Card { pack: p, rail, rail_ok, audit, audit_error });
             }
             let sm = preview::summary(&cards);
-            std::fs::write(&out, preview::render(&cards, &missing, &t.format("%Y-%m-%dT%H:%M:%S%:z").to_string()))
-                .map_err(|e| format!("{}: {e}", out.display()))?;
+            std::fs::write(
+                &out,
+                preview::render(&cards, &missing, &t.format("%Y-%m-%dT%H:%M:%S%:z").to_string(), &store_label),
+            )
+            .map_err(|e| format!("{}: {e}", out.display()))?;
             println!(
-                "preview: {} packs ({} approvable, {} flag, {} block, {} unaudited, {} stale, {} stopped by rails/ledger), {} order lines without a pack -> {}",
-                sm.total, sm.approvable, sm.flag, sm.block, sm.unaudited, sm.stale, sm.rail_stopped, missing.len(), out.display()
+                "preview: {} packs ({} approvable, {} flag, {} block, {} unaudited, {} stale, {} stopped by rails/ledger), {} order lines without a pack -> {} (audit store: {})",
+                sm.total, sm.approvable, sm.flag, sm.block, sm.unaudited, sm.stale, sm.rail_stopped, missing.len(), out.display(), store_label
             );
             Ok(0)
         }
         Cmd::Sign { decisions, key, out, audits } => {
-            let src = audit_source(audits);
+            let st = audit_store(audits)?;
+            eprintln!("audit store: {}", st.path.display());
+            let src = audit::jsonl(&st.path);
             let mut m = read_manifest(&decisions)?;
             manifest::check_unique_ids(&m)?;
             for e in &m.entries {
@@ -210,7 +217,7 @@ fn run() -> Result<i32, String> {
                 }
             }
             // the page is not trusted: re-check every approved company audit against the store now
-            manifest::check_audits(&m, src.as_ref(), now())?;
+            manifest::check_audits(&m, &src, now())?;
             let k = manifest::load_or_create_key(&key_path(key))?;
             manifest::sign(&mut m, &k);
             let json = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
@@ -228,7 +235,7 @@ fn run() -> Result<i32, String> {
             Ok(0)
         }
         Cmd::Gate { pack, ledger, manifest: mp, key, kill, live, audits } => {
-            let src = audit_source(audits);
+            let (src, store_label) = audit_source(audits);
             let m = mp.as_deref().map(read_manifest).transpose()?;
             let k = match &m {
                 Some(_) => {
@@ -249,11 +256,13 @@ fn run() -> Result<i32, String> {
                 live_env: env.as_deref(),
                 audit: src.as_ref(),
             })?;
+            let mut o = o;
+            o.audit_store = store_label;
             println!("{}", serde_json::to_string(&o).map_err(|e| e.to_string())?);
             Ok(if o.ok { 0 } else { 2 })
         }
         Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin, audits } => {
-            let src = audit_source(audits);
+            let (src, _) = audit_source(audits);
             let m = read_manifest(&mp)?;
             let kp = key_path(key);
             let k = std::fs::read(&kp).map_err(|e| format!("key {}: {e}", kp.display()))?;
