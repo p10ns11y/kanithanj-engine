@@ -337,7 +337,7 @@ fn run() -> Result<i32, String> {
                 println!("{}", lock::acquire(&ledger, &now().to_rfc3339())?);
             } else {
                 lock::release(&ledger, token.as_deref().unwrap_or(""))?;
-                eprintln!("released {}", lock::lock_path(&ledger).display());
+                eprintln!("released {}", lock::lock_path(&ledger)?.display());
             }
             Ok(0)
         }

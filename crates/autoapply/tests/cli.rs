@@ -464,3 +464,22 @@ fn refuses_to_run_without_home() {
     let (ok, out, e) = run(bin(d.path()).env_remove("HOME").args(["gate", "--pack"]).arg(&pack));
     assert!(!ok && e.contains("HOME"), "{out}{e}");
 }
+
+#[cfg(unix)]
+#[test]
+fn lock_cannot_be_doubled_through_a_symlinked_or_hard_linked_ledger() {
+    // re-review N2: <ledger>.lock was built from the unresolved path
+    let d = tempfile::tempdir().unwrap();
+    let ledger = d.path().join("ledger.jsonl");
+    std::fs::write(&ledger, "").unwrap();
+    let acq = |l: &Path| run(bin(d.path()).args(["lock", "acquire", "--ledger"]).arg(l));
+    assert!(acq(&ledger).0);
+    let alias = d.path().join("alias.jsonl");
+    std::os::unix::fs::symlink(&ledger, &alias).unwrap();
+    let (ok, _, e) = acq(&alias);
+    assert!(!ok && e.contains("symlink"), "{e}");
+    let hard = d.path().join("hard.jsonl");
+    std::fs::hard_link(&ledger, &hard).unwrap();
+    let (ok, _, e) = acq(&hard);
+    assert!(!ok && e.contains("hard link"), "{e}");
+}
