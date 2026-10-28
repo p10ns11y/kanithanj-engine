@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- LOCAL FIXTURE imitating an Ashby application form (jobs.ashbyhq.com). Fictional company. Not a real posting. -->
+<html lang="en"><head><meta charset="utf-8"><title>Product Engineer @ Northwind Robotics</title>
+<style>
+ body{font:15px/1.5 system-ui,sans-serif;background:#fff;color:#1a1a1a;margin:0}
+ .ashby-job-posting-header{padding:32px 48px;border-bottom:1px solid #eee}
+ form{max-width:640px;margin:32px auto;padding:0 24px}
+ .ashby-application-form-field-entry{margin:0 0 22px}
+ .ashby-application-form-question-title{display:block;font-weight:600;margin-bottom:6px}
+ .req{color:#c00;margin-left:2px}
+ input[type=text],input[type=email],input[type=url],input[type=tel],textarea,select{width:100%;padding:9px 11px;border:1px solid #ccc;border-radius:6px;font:inherit}
+ textarea{min-height:110px}
+ .ashby-application-form-submit-button{background:#4f46e5;color:#fff;border:0;border-radius:6px;padding:12px 22px;font:inherit}
+</style></head>
+<body>
+<div class="ashby-job-posting-header"><h1>Product Engineer</h1><p>Northwind Robotics (fictional) · Stockholm</p></div>
+<form id="application" class="ashby-application-form-container" onsubmit="event.preventDefault(); window.__submitted = (window.__submitted||0)+1; document.body.dataset.submitted='yes';">
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="_systemfield_name">Name<span class="req">*</span></label><input id="_systemfield_name" name="_systemfield_name" type="text" required></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="_systemfield_email">Email<span class="req">*</span></label><input id="_systemfield_email" name="_systemfield_email" type="email" required></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="_systemfield_phone">Phone</label><input id="_systemfield_phone" name="_systemfield_phone" type="tel"></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="_systemfield_resume">Resume<span class="req">*</span></label><input id="_systemfield_resume" name="_systemfield_resume" type="file" required></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="q_linkedin">LinkedIn</label><input id="q_linkedin" type="url"></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="q_website">Website</label><input id="q_website" type="url"></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="q_location">Location<span class="req">*</span></label><input id="q_location" type="text" required></div>
+ <fieldset class="ashby-application-form-field-entry" style="border:0;padding:0"><legend class="ashby-application-form-question-title">Do you have work authorization in Sweden?<span class="req">*</span></legend>
+  <label><input type="radio" name="q_auth" value="Yes" required> Yes</label> <label><input type="radio" name="q_auth" value="No"> No</label></fieldset>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="q_why">Why Northwind?<span class="req">*</span></label><textarea id="q_why" required></textarea></div>
+ <!--EXTRA-->
+ <button type="submit" class="ashby-application-form-submit-button">Submit Application</button>
+</form>
+</body></html>

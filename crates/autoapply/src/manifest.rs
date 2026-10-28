@@ -1,0 +1,306 @@
+//! Signed approval manifest. The preview page records decisions; `sign` re-hashes each pack
+//! and HMAC-SHA256-signs with a local key (~/.kanithanj/approval.key, 0600, never printed).
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    pub pack_id: String,
+    pub pack_dir: String,
+    pub company: String,
+    pub role: String,
+    pub link: String,
+    /// "approve" | "skip"
+    pub decision: String,
+    pub pack_sha256: String,
+    /// Company audit verdict and time as shown on the preview; signed, so any change breaks the signature.
+    #[serde(default = "unaudited")]
+    pub audit_verdict: String,
+    #[serde(default)]
+    pub audited_at: Option<String>,
+    /// Explicit "I reviewed the flags" tick (required for a flag verdict).
+    #[serde(default)]
+    pub flags_reviewed: bool,
+}
+
+fn unaudited() -> String {
+    "unaudited".into()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Manifest {
+    pub version: u32,
+    pub created_at: String,
+    pub entries: Vec<Entry>,
+    #[serde(default)]
+    pub signature: Option<String>,
+}
+
+/// Canonical bytes that get signed: the manifest with `signature` = None, compact JSON.
+pub fn signing_bytes(m: &Manifest) -> Vec<u8> {
+    let mut c = m.clone();
+    c.signature = None;
+    serde_json::to_vec(&c).expect("manifest serializes")
+}
+
+pub fn hmac_hex(key: &[u8], msg: &[u8]) -> String {
+    use hmac::{Hmac, Mac};
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key).expect("hmac takes any key length");
+    mac.update(msg);
+    hex::encode(mac.finalize().into_bytes())
+}
+
+fn ct_eq(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Load the key, creating 32 random bytes with mode 0600 if missing. Never logs the key.
+pub fn load_or_create_key(path: &Path) -> Result<Vec<u8>, String> {
+    if path.is_file() {
+        let k = std::fs::read(path).map_err(|e| format!("read key {}: {e}", path.display()))?;
+        if k.len() < 32 {
+            return Err(format!("key {} is shorter than 32 bytes", path.display()));
+        }
+        return Ok(k);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut key = vec![0u8; 32];
+    use std::io::Read;
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut key))
+        .map_err(|e| format!("urandom: {e}"))?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    use std::io::Write;
+    opts.open(path).and_then(|mut f| f.write_all(&key)).map_err(|e| format!("write key {}: {e}", path.display()))?;
+    Ok(key)
+}
+
+pub fn sign(m: &mut Manifest, key: &[u8]) {
+    m.signature = Some(hmac_hex(key, &signing_bytes(m)));
+}
+
+/// Check signature, then that every entry's pack still hashes to the approved sha256.
+pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
+    let sig = m.signature.as_deref().ok_or("manifest is unsigned: run `kanithanj-apply sign` first")?;
+    if !ct_eq(sig, &hmac_hex(key, &signing_bytes(m))) {
+        return Err("signature mismatch: manifest edited or signed with another key".into());
+    }
+    for e in &m.entries {
+        let now = crate::pack::hash_dir(Path::new(&e.pack_dir))?;
+        if now != e.pack_sha256 {
+            return Err(format!(
+                "pack {} changed after approval (sha256 {} != approved {})",
+                e.pack_id,
+                &now[..12],
+                &e.pack_sha256[..12.min(e.pack_sha256.len())]
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Live gate helper: the pack must be an approved, signed, unchanged entry.
+pub fn approved_entry<'a>(m: &'a Manifest, key: &[u8], pack_id: &str) -> Result<&'a Entry, String> {
+    verify(m, key)?;
+    let e = m.entries.iter().find(|e| e.pack_id == pack_id).ok_or(format!("pack {pack_id} not in manifest"))?;
+    if e.decision != "approve" {
+        return Err(format!("pack {pack_id} decision is {:?} (skip): not approved", e.decision));
+    }
+    Ok(e)
+}
+
+/// Re-check every approved entry against the audit store now: verdict must allow approval
+/// (pass, or flag + reviewed tick) and still equal what the preview showed. Fail closed.
+pub fn check_audits(
+    m: &Manifest,
+    src: &dyn crate::audit::AuditSource,
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Result<(), String> {
+    for e in m.entries.iter().filter(|e| e.decision == "approve") {
+        check_entry_audit(e, src, now)?;
+    }
+    Ok(())
+}
+
+/// One entry: store must allow it now, and must still say what was approved.
+pub fn check_entry_audit(
+    e: &Entry,
+    src: &dyn crate::audit::AuditSource,
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Result<(), String> {
+    let p = crate::pack::load(Path::new(&e.pack_dir))?;
+    let info = src.status(&p.audit_key(), now).map_err(|err| format!("pack {}: {err}", e.pack_id))?;
+    crate::audit::allows(&info, e.flags_reviewed).map_err(|err| format!("pack {}: {err}", e.pack_id))?;
+    if info.verdict.as_str() != e.audit_verdict || info.audited_at != e.audited_at {
+        return Err(format!(
+            "pack {}: company audit changed since the preview ({} -> {}): regenerate and re-approve",
+            e.pack_id,
+            e.audit_verdict,
+            info.verdict.as_str()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pack;
+
+    #[test]
+    fn hmac_matches_rfc4231_case_2() {
+        assert_eq!(
+            hmac_hex(b"Jefe", b"what do ya want for nothing?"),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+    }
+
+    fn manifest(root: &Path) -> Manifest {
+        let a = pack::load(&pack::tests::fixture_pack(root, "acme", "Acme")).unwrap();
+        let b = pack::load(&pack::tests::fixture_pack(root, "beta", "Beta")).unwrap();
+        let e = |p: &pack::Pack, d: &str| Entry {
+            pack_id: p.id.clone(),
+            pack_dir: p.dir.display().to_string(),
+            company: p.company.clone(),
+            role: p.role.clone(),
+            link: p.link.clone(),
+            decision: d.into(),
+            pack_sha256: p.sha256.clone(),
+            audit_verdict: "pass".into(),
+            audited_at: Some("2026-10-27T01:00:00+01:00".into()),
+            flags_reviewed: false,
+        };
+        Manifest {
+            version: 1,
+            created_at: "2026-10-27T08:15:00+01:00".into(),
+            entries: vec![e(&a, "approve"), e(&b, "skip")],
+            signature: None,
+        }
+    }
+
+    #[test]
+    fn sign_then_verify_ok_and_tamper_fails() {
+        let d = tempfile::tempdir().unwrap();
+        let key = b"k".repeat(32);
+        let mut m = manifest(d.path());
+        sign(&mut m, &key);
+        assert_eq!(m.signature.as_ref().unwrap().len(), 64);
+        verify(&m, &key).unwrap();
+        assert!(verify(&m, b"other-key").unwrap_err().contains("signature"));
+        let mut t = m.clone();
+        t.entries[1].decision = "approve".into();
+        assert!(verify(&t, &key).unwrap_err().contains("signature"));
+        let mut u = m.clone();
+        u.signature = None;
+        assert!(verify(&u, &key).unwrap_err().contains("unsigned"));
+    }
+
+    #[test]
+    fn pack_changed_after_approval_fails_verify() {
+        let d = tempfile::tempdir().unwrap();
+        let key = b"k".repeat(32);
+        let mut m = manifest(d.path());
+        sign(&mut m, &key);
+        std::fs::write(d.path().join("acme/PACK.md"), "# Acme - edited\n").unwrap();
+        let e = verify(&m, &key).unwrap_err();
+        assert!(e.contains("acme") && e.contains("changed"), "{e}");
+    }
+
+    #[test]
+    fn approved_entry_refuses_skipped_and_unknown() {
+        let d = tempfile::tempdir().unwrap();
+        let key = b"k".repeat(32);
+        let mut m = manifest(d.path());
+        sign(&mut m, &key);
+        assert_eq!(approved_entry(&m, &key, "acme").unwrap().pack_id, "acme");
+        assert!(approved_entry(&m, &key, "beta").unwrap_err().contains("skip"));
+        assert!(approved_entry(&m, &key, "nope").unwrap_err().contains("not in manifest"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn key_created_0600_and_stable() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("sub/approval.key");
+        let k1 = load_or_create_key(&p).unwrap();
+        assert_eq!(k1.len(), 32);
+        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(k1, load_or_create_key(&p).unwrap());
+    }
+
+    use crate::audit::{
+        tests::{info, Fake},
+        Verdict,
+    };
+    fn now() -> chrono::DateTime<chrono::FixedOffset> {
+        chrono::DateTime::parse_from_rfc3339("2026-10-27T10:00:00+01:00").unwrap()
+    }
+    fn fake(v: Verdict) -> Fake {
+        Fake([("Acme".to_string(), info(v))].into_iter().collect(), false)
+    }
+
+    #[test]
+    fn check_audits_per_verdict() {
+        let d = tempfile::tempdir().unwrap();
+        let m = manifest(d.path());
+        check_audits(&m, &fake(Verdict::Pass), now()).unwrap();
+        for v in [Verdict::Block, Verdict::Unaudited, Verdict::Stale] {
+            let e = check_audits(&m, &fake(v), now()).unwrap_err();
+            assert!(e.contains("acme") && e.contains(v.as_str()), "{e}");
+        }
+        // skipped entries (beta) are never looked up: Fake has no Beta -> unaudited, still ok
+    }
+
+    #[test]
+    fn flag_needs_reviewed_tick_and_matching_preview_verdict() {
+        let d = tempfile::tempdir().unwrap();
+        let mut m = manifest(d.path());
+        m.entries[0].audit_verdict = "flag".into();
+        assert!(check_audits(&m, &fake(Verdict::Flag), now()).unwrap_err().contains("reviewed"));
+        m.entries[0].flags_reviewed = true;
+        check_audits(&m, &fake(Verdict::Flag), now()).unwrap();
+        // preview said flag, store now says pass: changed since preview -> refuse (re-preview)
+        assert!(check_audits(&m, &fake(Verdict::Pass), now()).unwrap_err().contains("changed"));
+    }
+
+    #[test]
+    fn page_claiming_pass_cannot_override_store() {
+        // bypass: HTML edited so the entry claims pass while the store says block
+        let d = tempfile::tempdir().unwrap();
+        let m = manifest(d.path());
+        assert!(check_audits(&m, &fake(Verdict::Block), now()).unwrap_err().contains("block"));
+    }
+
+    #[test]
+    fn store_unreadable_fails_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let m = manifest(d.path());
+        assert!(check_audits(&m, &Fake(Default::default(), true), now()).is_err());
+    }
+
+    #[test]
+    fn audit_fields_are_signed() {
+        let d = tempfile::tempdir().unwrap();
+        let key = b"k".repeat(32);
+        let mut m = manifest(d.path());
+        sign(&mut m, &key);
+        for f in [
+            |m: &mut Manifest| m.entries[0].audit_verdict = "block".into(),
+            |m: &mut Manifest| m.entries[0].audited_at = Some("2026-01-01T00:00:00+01:00".into()),
+            |m: &mut Manifest| m.entries[0].flags_reviewed = true,
+        ] {
+            let mut t = m.clone();
+            f(&mut t);
+            assert!(verify(&t, &key).unwrap_err().contains("signature"));
+        }
+    }
+}

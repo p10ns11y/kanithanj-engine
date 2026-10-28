@@ -1,0 +1,190 @@
+//! Read-side of the Ensembly application ledger (JSONL, later row per link wins) and the
+//! append hook that shells out to `ensembly apps append`. Ensembly stays the SoT.
+use crate::rails::Sent;
+use serde::Deserialize;
+use std::path::Path;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Row {
+    pub company: String,
+    pub role: String,
+    pub link: String,
+    #[serde(default)]
+    pub apply_url: Option<String>,
+    pub status: String,
+    #[serde(default)]
+    pub submit_time: Option<String>,
+    pub cv_version: String,
+}
+
+/// Canonical key: drop query/fragment, trailing slash and an Ashby-style `/application` suffix.
+pub fn link_key(link: &str) -> String {
+    let mut s = link.trim();
+    if let Some(i) = s.find(['?', '#']) {
+        s = &s[..i];
+    }
+    let mut s = s.trim_end_matches('/');
+    if let Some(stripped) = s.strip_suffix("/application") {
+        s = stripped.trim_end_matches('/');
+    }
+    s.to_string()
+}
+
+pub fn parse(text: &str) -> Result<Vec<Row>, String> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        out.push(serde_json::from_str(line).map_err(|e| format!("ledger line {}: {e}", i + 1))?);
+    }
+    Ok(out)
+}
+
+pub fn read(path: &Path) -> Result<Vec<Row>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("read ledger {}: {e}", path.display()))?;
+    parse(&text)
+}
+
+/// Latest row per canonical link.
+pub fn current(rows: &[Row]) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::new();
+    for r in rows {
+        let k = link_key(&r.link);
+        match out.iter_mut().find(|o| link_key(&o.link) == k) {
+            Some(o) => *o = r.clone(),
+            None => out.push(r.clone()),
+        }
+    }
+    out
+}
+
+/// Refuse when the posting already has any non-`prepared` row (submitted, interview, rejected, ...).
+pub fn check_not_duplicate(rows: &[Row], link: &str) -> Result<(), String> {
+    let k = link_key(link);
+    match rows.iter().rev().find(|r| link_key(&r.link) == k && r.status != "prepared") {
+        Some(r) => Err(format!("duplicate: {} already has status {} in the ledger", k, r.status)),
+        None => Ok(()),
+    }
+}
+
+/// Submission history for the rails (rows that carry a submit_time).
+pub fn sent_history(rows: &[Row]) -> Vec<Sent> {
+    current(rows)
+        .into_iter()
+        .filter_map(|r| {
+            let at = chrono::DateTime::parse_from_rfc3339(r.submit_time.as_deref()?).ok()?;
+            Some(Sent { company: r.company, at })
+        })
+        .collect()
+}
+
+pub struct AppendRow<'a> {
+    pub company: &'a str,
+    pub role: &'a str,
+    pub link: &'a str,
+    pub apply_url: Option<&'a str>,
+    pub submit_time: &'a str,
+    pub cv_version: &'a str,
+}
+
+/// Append a `submitted` row via `<ensembly_bin> apps --ledger <ledger> append ...`.
+pub fn append_submitted(ensembly_bin: &Path, ledger: &Path, r: &AppendRow) -> Result<String, String> {
+    let link = link_key(r.link);
+    let mut cmd = std::process::Command::new(ensembly_bin);
+    cmd.arg("apps").arg("--ledger").arg(ledger).arg("append");
+    cmd.args(["--company", r.company, "--role", r.role, "--link", &link, "--status", "submitted"]);
+    cmd.args(["--submit-time", r.submit_time, "--cv-version", r.cv_version]);
+    if let Some(u) = r.apply_url {
+        cmd.args(["--apply-url", u]);
+    }
+    let out = cmd.output().map_err(|e| format!("run {}: {e}", ensembly_bin.display()))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    if !out.status.success() {
+        return Err(format!("ensembly append failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(stdout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const L: &str = r#"{"company":"Acme","role":"Eng","link":"https://jobs.example.test/acme/1","status":"prepared","submit_time":null,"cv_version":"v1"}
+{"company":"Acme","role":"Eng","link":"https://jobs.example.test/acme/1","status":"submitted","submit_time":"2026-10-26T19:00:00+01:00","cv_version":"v1"}
+{"company":"Beta","role":"PE","link":"https://jobs.example.test/beta/2","status":"prepared","submit_time":null,"cv_version":"v1"}
+{"company":"Gamma","role":"FDE","link":"https://jobs.example.test/gamma/3","status":"rejected","submit_time":"2026-10-20T10:00:00+02:00","cv_version":"legacy-unknown"}
+"#;
+
+    #[test]
+    fn link_key_strips_application_suffix_slash_and_query() {
+        assert_eq!(link_key("https://jobs.ashbyhq.com/x/abc/application"), "https://jobs.ashbyhq.com/x/abc");
+        assert_eq!(link_key("https://jobs.ashbyhq.com/x/abc/application/?utm=1#top"), "https://jobs.ashbyhq.com/x/abc");
+        assert_eq!(link_key("https://jobs.ashbyhq.com/x/abc/"), "https://jobs.ashbyhq.com/x/abc");
+    }
+
+    #[test]
+    fn later_row_supersedes() {
+        let rows = parse(L).unwrap();
+        assert_eq!(rows.len(), 4);
+        let cur = current(&rows);
+        assert_eq!(cur.len(), 3);
+        assert_eq!(cur.iter().find(|r| r.company == "Acme").unwrap().status, "submitted");
+    }
+
+    #[test]
+    fn duplicate_refused_even_via_apply_url_but_prepared_allowed() {
+        let rows = parse(L).unwrap();
+        let e = check_not_duplicate(&rows, "https://jobs.example.test/acme/1/application").unwrap_err();
+        assert!(e.contains("submitted"), "{e}");
+        assert!(check_not_duplicate(&rows, "https://jobs.example.test/gamma/3").unwrap_err().contains("rejected"));
+        assert!(check_not_duplicate(&rows, "https://jobs.example.test/beta/2").is_ok());
+        assert!(check_not_duplicate(&rows, "https://jobs.example.test/new/9").is_ok());
+    }
+
+    #[test]
+    fn bad_line_is_an_error_with_line_number() {
+        let e = parse("{\"company\":1}\n").unwrap_err();
+        assert!(e.contains("line 1"), "{e}");
+    }
+
+    #[test]
+    fn history_only_rows_with_submit_time() {
+        let h = sent_history(&parse(L).unwrap());
+        assert_eq!(h.len(), 2);
+        assert!(h.iter().any(|s| s.company == "Gamma"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn append_shells_out_with_exact_args_to_stub() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let stub = d.path().join("ensembly");
+        let log = d.path().join("args.txt");
+        std::fs::write(&stub, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\necho appended\n", log.display()))
+            .unwrap();
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let ledger = d.path().join("ledger.jsonl");
+        let out = append_submitted(
+            &stub,
+            &ledger,
+            &AppendRow {
+                company: "Acme",
+                role: "Eng",
+                link: "https://jobs.example.test/acme/1/application",
+                apply_url: Some("https://jobs.example.test/acme/1/application"),
+                submit_time: "2026-10-27T10:00:00+01:00",
+                cv_version: "v1",
+            },
+        )
+        .unwrap();
+        assert!(out.contains("appended"));
+        let args = std::fs::read_to_string(&log).unwrap();
+        let want = format!(
+            "apps\n--ledger\n{}\nappend\n--company\nAcme\n--role\nEng\n--link\nhttps://jobs.example.test/acme/1\n--status\nsubmitted\n--submit-time\n2026-10-27T10:00:00+01:00\n--cv-version\nv1\n--apply-url\nhttps://jobs.example.test/acme/1/application\n",
+            ledger.display()
+        );
+        assert_eq!(args, want);
+    }
+}

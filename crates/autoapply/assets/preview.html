@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Batch preview · Kanithanj</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #fffdf9; --ink: #23211d; --soft: #6d675d; --faint: #a39d92;
+    --line: #e6e1d6; --ok: #3f7d5c; --ok-bg: #e8f1ea; --skip: #8a8478; --warn: #a2603a; --warn-bg: #f6ebe2;
+    --focus: #4b6aa8;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 24px 160px; }
+  header h1 { font: 500 30px/1.2 ui-serif, Georgia, "Times New Roman", serif; letter-spacing: -0.01em; margin: 0 0 8px; }
+  header p { color: var(--soft); margin: 0; }
+  header .keys { margin-top: 18px; font-size: 13px; color: var(--faint); }
+  kbd { font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 5px; padding: 1px 6px; background: var(--card); color: var(--soft); }
+  ol.cards { list-style: none; margin: 40px 0 0; padding: 0; display: grid; gap: 22px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px 30px 24px;
+    position: relative; transition: border-color .15s, opacity .15s, box-shadow .15s; outline: none; }
+  .card:focus-visible, .card.cur { box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); border-color: var(--focus); }
+  .card[data-d="approve"] { border-color: var(--ok); }
+  .card[data-d="skip"] { opacity: .55; }
+  .n { position: absolute; top: 28px; right: 30px; font: 13px ui-monospace, Menlo, monospace; color: var(--faint); }
+  .co { font: 500 22px/1.25 ui-serif, Georgia, serif; margin: 0; padding-right: 48px; }
+  .role { margin: 4px 0 0; color: var(--soft); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--soft); }
+  .meta a { color: var(--focus); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--focus) 30%, transparent); }
+  .meta code { font: 12px ui-monospace, Menlo, monospace; color: var(--faint); margin-left: 6px; }
+  .why { margin: 18px 0 0; font-style: italic; color: var(--ink); }
+  details { margin: 14px 0 0; }
+  summary { cursor: pointer; color: var(--soft); font-size: 14px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "›"; display: inline-block; width: 1em; transition: transform .15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  .ex { margin: 10px 0 0; padding: 14px 18px; border-left: 2px solid var(--line); color: var(--soft); font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+  .chip { font-size: 13px; padding: 3px 11px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); }
+  .chip.need { background: #efece5; color: var(--soft); }
+  .chip.block { background: #f4e1df; color: #9a3b31; }
+  .audit { margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; background: #f8f5ee; font-size: 14px; color: var(--soft); }
+  .audit b { color: var(--ink); font-weight: 600; }
+  .audit ul { margin: 6px 0 0; padding-left: 18px; }
+  .audit .src { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+  .audit .src a { color: var(--focus); text-decoration: none; }
+  .tick { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; min-height: 44px; cursor: pointer; font-size: 15px; }
+  .tick input { width: 22px; height: 22px; accent-color: var(--ok); }
+  .act { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 22px 0 0; }
+  button { font: inherit; min-height: 52px; border-radius: 12px; cursor: pointer; border: 1px solid var(--line);
+    background: transparent; color: var(--ink); transition: background .15s, color .15s, border-color .15s; }
+  button:focus-visible { outline: 3px solid color-mix(in srgb, var(--focus) 40%, transparent); outline-offset: 2px; }
+  button.ap[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+  button.sk[aria-pressed="true"] { background: #ebe7de; border-color: var(--skip); color: var(--ink); }
+  button:disabled { cursor: not-allowed; color: var(--faint); }
+  .missing { margin: 48px 0 0; color: var(--soft); font-size: 14px; }
+  .missing h2 { font: 500 16px ui-serif, Georgia, serif; color: var(--ink); margin: 0 0 6px; }
+  .missing ul { margin: 0; padding-left: 18px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px); border-top: 1px solid var(--line); }
+  .bar div { max-width: 760px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+  .count { flex: 1; font-size: 14px; color: var(--soft); }
+  .count b { color: var(--ink); font-weight: 600; }
+  .dl { background: var(--ink); color: var(--bg); border-color: var(--ink); padding: 0 22px; }
+  .dl:disabled { background: transparent; color: var(--faint); border-color: var(--line); }
+  @media (max-width: 560px) {
+    main { padding: 32px 16px 170px; }
+    header h1 { font-size: 25px; }
+    header .keys { display: none; }
+    .card { padding: 22px 20px 20px; border-radius: 14px; }
+    .n { top: 22px; right: 20px; }
+    .bar div { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 16px; }
+    .count { text-align: center; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Batch preview</h1>
+    <p id="sub"></p>
+    <p class="keys"><kbd>j</kbd> <kbd>k</kbd> move &nbsp;·&nbsp; <kbd>a</kbd> approve &nbsp;·&nbsp; <kbd>s</kbd> skip &nbsp;·&nbsp; <kbd>d</kbd> download</p>
+  </header>
+  <ol class="cards" id="cards" aria-label="Apply packs"></ol>
+  <section class="missing" id="missing" hidden><h2>In the submit order, no pack folder</h2><ul></ul></section>
+</main>
+<div class="bar" role="region" aria-label="Summary"><div>
+  <span class="count" id="count" aria-live="polite"></span>
+  <button class="dl" id="dl" type="button" disabled>Download approved manifest</button>
+</div></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById("data").textContent);
+  const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const dec = {}, reviewed = {};
+  // Approvable here only as a convenience: `sign` re-checks the audit store and is the real gate.
+  const canApprove = (c) => c.rail_ok && !c.audit_error && (c.audit.verdict === "pass" || (c.audit.verdict === "flag" && reviewed[c.id]));
+  function sync(id) {
+    const c = data.cards.find(x => x.id === id), li = cards().find(x => x.dataset.id === id), ap = li.querySelector(".ap");
+    ap.disabled = !canApprove(c);
+    ap.title = ap.disabled ? (!c.rail_ok ? c.rail : c.audit.verdict === "flag" ? "Tick \"I reviewed the flags\" first" : "Company audit: " + c.audit.verdict) : "";
+  }
+  const list = document.getElementById("cards");
+  const sm = data.summary;
+  document.getElementById("sub").textContent =
+    data.cards.length + " packs · " + sm.approvable + " approvable · " + sm.flag + " need the flag tick · " + sm.block + " blocked · " + (sm.unaudited + sm.stale) + " unaudited or stale · generated " +
+    data.generated_at.replace("T", " ").slice(0, 16) + " Stockholm · nothing is sent from this page";
+  data.cards.forEach((c, i) => {
+    const li = el("li", "card"); li.tabIndex = 0; li.dataset.id = c.id;
+    li.setAttribute("aria-label", c.company + ", " + c.role);
+    li.append(el("span", "n", String(i + 1).padStart(2, "0")), el("h2", "co", c.company), el("p", "role", c.role));
+    const meta = el("ul", "meta");
+    if (c.location) meta.append(el("li", null, c.location));
+    const a = el("a", null, "Posting"); a.href = c.link; a.rel = "noreferrer noopener"; a.target = "_blank";
+    const la = el("li"); la.append(a); meta.append(la);
+    const [cvName, cvSha] = c.cv_version.split("@");
+    const cv = el("li", "cv"); cv.title = c.cv_version;
+    cv.append(el("span", null, cvName.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ")), cvSha ? el("code", null, cvSha.slice(0, 7)) : "");
+    meta.append(cv);
+    li.append(meta);
+    if (c.relevance) li.append(el("p", "why", c.relevance));
+    const au = c.audit || { verdict: "unaudited", reasons: [], evidence: [] };
+    const box = el("div", "audit");
+    const when = au.audited_at ? " · audited " + au.audited_at.replace("T", " ").slice(0, 16) : "";
+    const head = el("p"); head.style.margin = "0";
+    head.append("Company audit ", el("b", null, au.verdict), when);
+    box.append(head);
+    if (c.audit_error) box.append(el("p", null, "Audit store unavailable, so this pack can't be approved."));
+    if (au.reasons && au.reasons.length) { const ul = el("ul"); au.reasons.slice(0, 4).forEach(r => ul.append(el("li", null, r))); box.append(ul); }
+    if (au.evidence && au.evidence.length) {
+      const src = el("div", "src");
+      au.evidence.slice(0, 4).forEach((u, k) => { const a = el("a", null, "Source " + (k + 1)); a.href = u; a.rel = "noreferrer noopener"; a.target = "_blank"; a.title = u; src.append(a); });
+      box.append(src);
+    }
+    li.append(box);
+    if (c.excerpt) { const d = el("details"); d.append(el("summary", null, "Cover note and answers"), el("p", "ex", c.excerpt)); li.append(d); }
+    const chips = el("div", "chips");
+    chips.append(el("span", c.rail_ok ? "chip" : "chip warn", c.rail_ok ? "Rails clear" : c.rail));
+    const auCls = { pass: "chip", flag: "chip warn" }[au.verdict] || "chip block";
+    chips.append(el("span", auCls, "Audit " + au.verdict));
+    if (c.needs && c.needs !== "ready") chips.append(el("span", "chip need", c.needs));
+    li.append(chips);
+    const act = el("div", "act");
+    const ap = el("button", "ap", "Approve"); ap.type = "button"; ap.setAttribute("aria-pressed", "false");
+    const sk = el("button", "sk", "Skip"); sk.type = "button"; sk.setAttribute("aria-pressed", "false");
+    let tick = null;
+    if (au.verdict === "flag" && c.rail_ok) {
+      const lab = el("label", "tick"); tick = el("input"); tick.type = "checkbox";
+      tick.onchange = () => { reviewed[c.id] = tick.checked; if (!tick.checked && dec[c.id] === "approve") set(c.id, "approve"); sync(c.id); };
+      lab.append(tick, "I reviewed the flags"); li.append(lab);
+    }
+    reviewed[c.id] = false;
+    ap.onclick = () => set(c.id, "approve"); sk.onclick = () => set(c.id, "skip");
+    act.append(ap, sk); li.append(act); list.append(li);
+  });
+  if (data.missing.length) {
+    const m = document.getElementById("missing"); m.hidden = false;
+    data.missing.forEach(x => m.querySelector("ul").append(el("li", null, x)));
+  }
+  const cards = () => [...list.children];
+  function set(id, d) {
+    const c = data.cards.find(x => x.id === id);
+    if (d === "approve" && !canApprove(c) && dec[id] !== "approve") return;
+    dec[id] = dec[id] === d ? undefined : d;
+    const li = cards().find(x => x.dataset.id === id);
+    li.dataset.d = dec[id] || "";
+    li.querySelector(".ap").setAttribute("aria-pressed", String(dec[id] === "approve"));
+    li.querySelector(".sk").setAttribute("aria-pressed", String(dec[id] === "skip"));
+    render();
+  }
+  function render() {
+    const v = Object.values(dec); const ap = v.filter(x => x === "approve").length, sk = v.filter(x => x === "skip").length;
+    const count = document.getElementById("count"); count.textContent = "";
+    count.append(el("b", null, String(ap)), " approved · ", el("b", null, String(sk)), " skipped · " + (data.cards.length - ap - sk) + " undecided");
+    document.getElementById("dl").disabled = ap + sk === 0;
+  }
+  function stamp() {
+    const d = new Date(), o = -d.getTimezoneOffset(), p = n => String(Math.abs(n)).padStart(2, "0");
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) +
+      (o >= 0 ? "+" : "-") + p(Math.trunc(o / 60)) + ":" + p(o % 60);
+  }
+  function download() {
+    const entries = data.cards.filter(c => dec[c.id]).map(c => ({ pack_id: c.id, pack_dir: c.dir, company: c.company, role: c.role,
+      link: c.link, decision: dec[c.id], pack_sha256: c.sha256,
+      audit_verdict: c.audit.verdict, audited_at: c.audit.audited_at || null, flags_reviewed: !!reviewed[c.id] }));
+    if (!entries.length) return;
+    const m = { version: 1, created_at: stamp(), entries, signature: null };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(m, null, 2) + "\n"], { type: "application/json" }));
+    a.download = "approvals-" + m.created_at.slice(0, 10) + ".json"; a.click();
+  }
+  document.getElementById("dl").onclick = download;
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const cs = cards(); let i = cs.indexOf(document.activeElement.closest ? document.activeElement.closest(".card") : null);
+    const go = j => { const t = cs[Math.max(0, Math.min(cs.length - 1, j))]; t.focus(); t.scrollIntoView({ block: "center", behavior: "smooth" }); };
+    if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
+    else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); go(i < 0 ? 0 : i - 1); }
+    else if ((e.key === "a" || e.key === "s") && i >= 0) { set(cs[i].dataset.id, e.key === "a" ? "approve" : "skip"); if (e.key === "s" || canApprove(data.cards[i])) go(i + 1); }
+    else if (e.key === "d") download();
+  });
+  data.cards.forEach(c => sync(c.id));
+  render();
+})();
+</script>
+</body>
+</html>
