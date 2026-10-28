@@ -82,6 +82,7 @@ jobs:
       - run: pip install -r contract/check/requirements.txt
       - run: cargo build -p kanithanj-cli --release
       - run: KANITHANJ_BIN=./target/release/kanithanj bash cv/scripts/ci-check.sh
+      - run: cargo test -p kanithanj-cli --release --test cv -- --include-ignored
   tauri-desktop:
     # KSP-62: compile the Tauri shell on Linux. No bundling, no signing, no auto-update.
     runs-on: ubuntu-latest

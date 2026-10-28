@@ -18,6 +18,8 @@ kanithanj-s1 = { path = "../s1" }
 serde_json.workspace = true
 clap.workspace = true
 chrono.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

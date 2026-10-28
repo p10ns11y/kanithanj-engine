@@ -541,6 +541,7 @@ dependencies = [
  "kanithanj-core",
  "kanithanj-s1",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 

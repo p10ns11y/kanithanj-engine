@@ -14,5 +14,8 @@
 #let page-height = 297mm
 #let accent = rgb("#2a5f8f")
 #let muted = rgb("#555555")
-#let body-font = ("IBM Plex Sans", "DejaVu Sans")
-#let tabular = ("IBM Plex Sans", "DejaVu Sans Mono")
+#let body-font = "IBM Plex Sans"
+#let tabular = "IBM Plex Sans"
+// Static Plex TTFs name these weights as their own families; using them keeps weights exact with no fallback.
+#let medium-font = "IBM Plex Sans Medm"
+#let semibold-font = "IBM Plex Sans SmBld"

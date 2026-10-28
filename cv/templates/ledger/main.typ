@@ -75,7 +75,7 @@
   let head = grid(
     columns: (1fr, auto),
     gutter: space.sm,
-    [#text(size: scale.md, weight: "semibold")[#role.title] — #role.org#if "location" in role [ (#role.location)]],
+    [#text(size: scale.md, font: semibold-font)[#role.title] — #role.org#if "location" in role [ (#role.location)]],
     dates,
   )
   let bullets = role.bullets.map(b => [
@@ -90,7 +90,7 @@
   let head = grid(
     columns: (1fr, auto),
     gutter: space.sm,
-    [#text(size: scale.md, weight: "semibold")[#ind.title] — #ind.org],
+    [#text(size: scale.md, font: semibold-font)[#ind.title] — #ind.org],
     dates,
   )
   let groups = ind.groups.map(g => {
@@ -100,7 +100,7 @@
       [- #with-strong(it.text, it.at("strong", default: ()))#tail]
     })
     [
-      #text(weight: "medium", size: scale.sm)[#g.title]
+      #text(font: medium-font, size: scale.sm)[#g.title]
       #items.join()
     ]
   })
@@ -119,7 +119,7 @@
 
 #align(center)[
   #cv-probe("name", id: data.person.name)
-  #text(size: scale.xl, weight: "semibold")[#data.person.name]
+  #text(size: scale.xl, font: semibold-font)[#data.person.name]
   #v(space.xs)
   #text(size: scale.md, fill: muted)[#data.person.headline]
   #v(space.sm)
@@ -135,7 +135,7 @@
 #section-title("Skills")
 #cv-probe("section-first", id: "Skills")
 #for g in data.skills [
-  #text(weight: "medium")[#g.group:] #g.items.join(", ")
+  #text(font: medium-font)[#g.group:] #g.items.join(", ")
   #v(space.xs)
 ]
 
@@ -156,7 +156,7 @@
   #grid(
     columns: (1fr, auto),
     gutter: space.sm,
-    [#text(weight: "medium")[#ed.degree], #ed.institution],
+    [#text(font: medium-font)[#ed.degree], #ed.institution],
     align(right)[#text(font: tabular, size: scale.sm, fill: muted)[#range(ed.from, ed.to)]],
   )
 ]

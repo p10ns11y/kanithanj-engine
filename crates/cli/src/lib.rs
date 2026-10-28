@@ -23,6 +23,7 @@ pub mod a2a;
 pub mod acp;
 pub mod agui;
 pub mod cv;
+pub mod cv_release;
 pub mod mcp;
 
 #[derive(Parser)]
@@ -57,6 +58,18 @@ enum CvCmd {
         template: String,
         #[arg(long, default_value = "verify.json")]
         report: PathBuf,
+        #[arg(long, default_value = "SI")]
+        w: String,
+    },
+    /// Build + verify into a versioned dir `<out>/v<N>/` (cv.pdf, public.json without phone, manifest.json).
+    /// Same inputs reuse the existing version; SOURCE_DATE_EPOCH (default 0) pins the PDF date.
+    Release {
+        #[arg(long)]
+        data: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value = "ledger")]
+        template: String,
         #[arg(long, default_value = "SI")]
         w: String,
     },
@@ -840,6 +853,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
             CvCmd::Build { data, template, output, w } => return cv::cmd_build(data, template, output, w),
+            CvCmd::Release { data, out, template, w } => return cv::cmd_release(data, out, template, w),
             CvCmd::Verify { pdf, data, template, report, w } => {
                 cv::cmd_verify(pdf, data, template, report, w)?;
                 return Ok(format!("verify: {}\n", report.display()));

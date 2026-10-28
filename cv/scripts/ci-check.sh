@@ -47,9 +47,17 @@ expect_build_fail_no_pdf() {
 echo "== cv gate unit tests"
 python3 -m unittest discover -s cv/verify -p 'test_*.py' -v
 
-echo "== cv synthetic"
-K cv build --data cv/fixtures/cv.synthetic.json --template ledger --output "$WORK/synthetic.pdf"
-test -s "$WORK/synthetic.pdf"
+echo "== cv release fixture (pinned fonts: page-2 fill 35%)"
+K cv build --data cv/fixtures/cv.release.json --template ledger --output "$WORK/release.pdf"
+test -s "$WORK/release.pdf"
+echo "== cv fonts: Medium + SemiBold subsets embedded (weights render as designed)"
+fonts="$(pdffonts "$WORK/release.pdf")"
+for f in IBMPlexSans-Medm IBMPlexSans-SmBld IBMPlexSans; do
+  grep -q "+${f}[[:space:]]" <<<"$fonts" || { echo "missing embedded font $f" >&2; echo "$fonts" >&2; exit 1; }
+done
+
+echo "== cv synthetic must fail G5 (pinned fonts: page-2 fill 24% < 30%)"
+expect_build_fail_no_pdf cv/fixtures/cv.synthetic.json "$WORK/synthetic.pdf"
 
 echo "== cv long-url"
 K cv build --data cv/fixtures/cv.break-long-url.json --template ledger --output "$WORK/long-url.pdf"
@@ -67,7 +75,7 @@ assert_gate_fail "$WORK/verify-g1.json" G1
 
 echo "== cv G2 must fail"
 expect_build_fail_no_pdf cv/fixtures/cv.break-g2.json "$WORK/g2.pdf"
-typst compile cv/templates/ledger/main.typ "$WORK/g2.pdf" --root cv \
+typst compile cv/templates/ledger/main.typ "$WORK/g2.pdf" --root cv --font-path cv/fonts --ignore-system-fonts \
   --input data=fixtures/cv.break-g2.json --input w=SI
 python3 cv/verify/verify.py --data cv/fixtures/cv.break-g2.json --pdf "$WORK/g2.pdf" \
   --report "$WORK/verify-g2.json" || true
@@ -75,7 +83,7 @@ assert_gate_fail "$WORK/verify-g2.json" G2
 
 echo "== cv G6 must fail"
 expect_build_fail_no_pdf cv/fixtures/cv.break-g6.json "$WORK/g6.pdf"
-typst compile cv/templates/ledger/main.typ "$WORK/g6.pdf" --root cv \
+typst compile cv/templates/ledger/main.typ "$WORK/g6.pdf" --root cv --font-path cv/fonts --ignore-system-fonts \
   --input data=fixtures/cv.break-g6.json --input w=SI
 python3 cv/verify/verify.py --data cv/fixtures/cv.break-g6.json --pdf "$WORK/g6.pdf" \
   --report "$WORK/verify-g6.json" || true
@@ -83,10 +91,13 @@ assert_gate_fail "$WORK/verify-g6.json" G6
 
 echo "== cv overlong must fail G5"
 expect_build_fail_no_pdf cv/fixtures/cv.break-overlong.json "$WORK/overlong.pdf"
-typst compile cv/templates/ledger/main.typ "$WORK/overlong.pdf" --root cv \
+typst compile cv/templates/ledger/main.typ "$WORK/overlong.pdf" --root cv --font-path cv/fonts --ignore-system-fonts \
   --input data=fixtures/cv.break-overlong.json --input w=SI
 python3 cv/verify/verify.py --data cv/fixtures/cv.break-overlong.json --pdf "$WORK/overlong.pdf" \
   --report "$WORK/verify-over.json" || true
 assert_gate_fail "$WORK/verify-over.json" G5
+
+echo "== cv release (make cv) idempotency + redaction"
+bash cv/scripts/release-check.sh
 
 echo "cv ci-check ok"
