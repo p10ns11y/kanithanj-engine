@@ -288,3 +288,87 @@ pub fn sweep_config(cfg_path: &Path, fetched_at: &str) -> Result<Swept, String> 
     }
     Ok(sweep(&docs, fetched_at, &cfg.work_permit_by_country))
 }
+
+/// Keys that mark a row as the full sweep schema. A row with any of them must be a complete, valid Posting.
+const FULL_KEYS: [&str; 4] = ["posting_id", "source", "fetched_at", "content_hash"];
+
+/// Load a postings file: either full sweep-schema rows (validated strictly, as before) or plain job-board rows
+/// (`url`, `title`, `company`|`firm`, optional `location`, `description`|`text`, `posted`|`published_at`|`date_posted`).
+/// Board rows are normalised: posting_id = `p-` + first 12 hex of sha256(normalised url) (same as `sweep`),
+/// content_hash = sha256 of the row's canonical JSON, source = `board_file`, fetched_at = `fetched_at` (the time the
+/// file was read), open = true (listed in the file; not re-checked), work_permit = "unknown", published_at_source =
+/// "read" only when the row gives a date. Returns (postings, format) where format is "full", "board" or "mixed".
+pub fn load_postings(v: &Value, fetched_at: &str) -> Result<(Vec<Posting>, &'static str), String> {
+    let rows = v.as_array().ok_or("postings: expected a JSON array")?;
+    let (mut full, mut board) = (0usize, 0usize);
+    let mut out = Vec::with_capacity(rows.len());
+    for (i, r) in rows.iter().enumerate() {
+        let o = r.as_object().ok_or(format!("postings[{i}]: expected an object"))?;
+        if FULL_KEYS.iter().any(|k| o.contains_key(*k)) {
+            let p: Posting = serde_json::from_value(r.clone()).map_err(|e| format!("postings[{i}]: {e}"))?;
+            out.push(p);
+            full += 1;
+        } else {
+            out.push(board_row(r, fetched_at).map_err(|e| format!("postings[{i}]: {e}"))?);
+            board += 1;
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for p in &out {
+        if !seen.insert(p.posting_id.clone()) {
+            return Err(format!("postings: duplicate posting_id {}", p.posting_id));
+        }
+    }
+    let fmt = match (full, board) {
+        (_, 0) => "full",
+        (0, _) => "board",
+        _ => "mixed",
+    };
+    Ok((out, fmt))
+}
+
+fn board_row(r: &Value, fetched_at: &str) -> Result<Posting, String> {
+    let txt = |k: &str| r[k].as_str().map(str::trim).filter(|x| !x.is_empty()).map(String::from);
+    let url = txt("url").ok_or("board row: url missing")?;
+    let pu = url::Url::parse(&url).map_err(|e| format!("board row: bad url: {e}"))?;
+    if !matches!(pu.scheme(), "http" | "https") {
+        return Err("board row: url must be http(s)".into());
+    }
+    let title = txt("title").ok_or("board row: title missing")?;
+    let firm = txt("company").or_else(|| txt("firm")).ok_or("board row: company/firm missing")?;
+    let published_at = match txt("posted").or_else(|| txt("published_at")).or_else(|| txt("date_posted")) {
+        Some(d) => Some(board_date(&d)?),
+        None => None,
+    };
+    let location = txt("location");
+    let remote = location.as_deref().filter(|l| l.to_lowercase().contains("remote")).map(|_| true);
+    let pid = format!("p-{}", &sha256_hex(&normalise_url(&url))[..12]);
+    Ok(Posting {
+        posting_id: pid,
+        url,
+        firm,
+        title,
+        source: "board_file".into(),
+        fetched_at: fetched_at.into(),
+        content_hash: sha256_hex(&r.to_string()),
+        open: true,
+        published_at_source: published_at.as_ref().map(|_| "read".into()),
+        published_at,
+        country: country(location.as_deref()),
+        location,
+        remote,
+        work_permit: Some("unknown".into()),
+        description: txt("description").or_else(|| txt("text")),
+        remote_from_se: None,
+    })
+}
+
+/// RFC 3339 passes through; a bare `YYYY-MM-DD` becomes that day 00:00 UTC.
+fn board_date(d: &str) -> Result<String, String> {
+    if parse_ts(d).is_ok() {
+        return Ok(d.into());
+    }
+    chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")
+        .map(|x| format!("{x}T00:00:00+00:00"))
+        .map_err(|_| format!("board row: posted date not RFC 3339 or YYYY-MM-DD: {d}"))
+}

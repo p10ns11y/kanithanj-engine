@@ -9,8 +9,9 @@ use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::select::ingest::ingest;
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::session::Session;
-use kanithanj_core::sweep::{sweep_config, Posting};
+use kanithanj_core::sweep::{load_postings, sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
+use kanithanj_core::why::why_reasons;
 use kanithanj_s1::provider::{get, FieldType};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -468,19 +469,20 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize, general: Opti
 
 fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
     let history = t.history;
-    let raw = match t.postings {
+    let posts: Vec<Posting> = match t.postings {
         Some(p) => {
-            let v = read_json(p)?;
-            let n = v.as_array().map_or(0, Vec::len);
             c.emit(c.ev("find", "running").model("det:file@1").data(json!({"source": "file"})))?;
-            c.emit(c.ev("find", "done").model("det:file@1").data(json!({"accepted": n, "dropped": []})))?;
-            v
+            let (posts, fmt) = load_postings(&read_json(p)?, &c.now)?;
+            let d = json!({"accepted": posts.len(), "dropped": [], "format": fmt});
+            c.emit(c.ev("find", "done").model("det:file@1").data(d))?;
+            posts
         }
-        None => c.load("postings.json")?.unwrap_or(json!([])),
+        None => load_postings(&c.load("postings.json")?.unwrap_or(json!([])), &c.now)?.0,
     };
-    let posts: Vec<Posting> = serde_json::from_value(raw).map_err(|e| e.to_string())?;
     c.emit(c.ev("pick", "running").model("det:rules@1").data(json!({"candidates_in": posts.len()})))?;
-    let prof: Profile = serde_json::from_value(read_json(profile)?).map_err(|e| e.to_string())?;
+    let prof_v = read_json(profile)?;
+    let prof: Profile = serde_json::from_value(prof_v.clone()).map_err(|e| e.to_string())?;
+    c.save("profile.json", &prof_v)?;
     let hist: Vec<HistoryRow> = match history {
         Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
         None => vec![],
@@ -527,8 +529,29 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
     c.action(json!({"action": "approve", "target": "pick", "id": id, "step": "pick", "run_id": c.run_id}))?;
     c.emit(c.ev("pick", "done").system("human").data(json!({"id": id})))?;
     c.save("picked.json", &json!({"id": id}))?;
-    let d = json!({"phase": "stub", "reasons": [], "note": "S1/S2 why lands in N3"});
-    c.emit(c.ev("why", "done").model("det:why-stub@1").data(d))?;
+    let p = survivors(c)?.into_iter().find(|p| p.posting_id == id).ok_or("picked posting missing")?;
+    let prof: Profile = match c.load("profile.json")? {
+        Some(v) => serde_json::from_value(v).map_err(|e| e.to_string())?,
+        None => Profile::default(),
+    };
+    let ranked = c.load("ranked.json")?.unwrap_or(json!([]));
+    let rk = ranked.as_array().map_or(&[][..], Vec::as_slice);
+    let rank = rk.iter().position(|r| r["posting_id"] == id).map(|i| (i, rk.len(), &rk[i]));
+    let traces = c.load("traces.json")?.unwrap_or(json!([]));
+    let trace = traces.as_array().into_iter().flatten().find(|t| t["posting_id"] == id);
+    let reasons = why_reasons(&p, &prof, &c.now, rank, trace)?;
+    let unknown = reasons.iter().filter(|r| r["known"] == false).count();
+    let d = json!({"id": id, "reasons": reasons, "unknown": unknown, "basis": "det:why@1: posting row, hard-rule profile, rank/select trace; no invented claims"});
+    c.emit(c.ev("why", "done").model("det:why@1").data(d))?;
+    let _ = writeln!(c.out, "why {id}:");
+    for r in &reasons {
+        let v = match &r["value"] {
+            Value::String(s) => s.clone(),
+            v => v.to_string(),
+        };
+        let _ =
+            writeln!(c.out, "  - {}: {v}  [{}]", r["claim"].as_str().unwrap_or(""), r["basis"].as_str().unwrap_or(""));
+    }
     Ok(())
 }
 
