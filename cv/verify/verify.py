@@ -198,7 +198,6 @@ def expected_sequence(data: dict, w: str) -> list[str]:
     seq = [
         data["person"]["name"],
         data["person"]["email"],
-        data["person"]["phone"],
         "Summary",
         data["summary"]["default"].replace("{{w}}", w).split(".")[0][:40],
         "Skills",

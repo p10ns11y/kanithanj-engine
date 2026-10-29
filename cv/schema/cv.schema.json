@@ -19,14 +19,13 @@
     "person": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "headline", "location", "email", "phone", "links"],
+      "required": ["name", "headline", "location", "email", "links"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "headline": { "type": "string" },
         "location": { "type": "string" },
         "citizenship": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "phone": { "type": "string", "minLength": 1 },
         "links": {
           "type": "array",
           "items": { "$ref": "#/$defs/link" }

@@ -8,8 +8,9 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 OUT="$WORK/out"
 KBIN="${KANITHANJ_BIN:-cargo run -q -p kanithanj-cli --}"
-PHONE="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['person']['phone'])" "$DATA")"
-test -n "$PHONE"
+# no CV carries a phone field (KSP-139); the release refuses one
+python3 -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit('phone' in json.dumps(d).lower().replace('smartphone',''))" "$DATA" \
+  || { echo "CV data has a phone field" >&2; exit 1; }
 mk() { make -s cv KANITHANJ="$KBIN" CV_DATA="$DATA" CV_OUT="$OUT" >>"$WORK/log" 2>&1; }
 
 echo "== make cv verifies once (cv release = build + verify)"
@@ -45,9 +46,15 @@ for f in ("cv.pdf", "public.json"):
     assert m["files"][f] == hashlib.sha256((d / f).read_bytes()).hexdigest(), f
 PY
 
-echo "== redaction: phone only inside cv.pdf, never in public.json/manifest/verify/logs"
-pdftotext "$OUT/v1/cv.pdf" - | grep -qF "$PHONE"   # the PDF is the one place it belongs
+echo "== no phone anywhere: not in cv.pdf text or metadata, public.json, manifest or logs"
+if pdftotext "$OUT/v1/cv.pdf" - | grep -qiE 'phone|tel:|\+[0-9]{2}[ 0-9]{7,}'; then echo "phone-like text in cv.pdf" >&2; exit 1; fi
+if pdfinfo "$OUT/v1/cv.pdf" | grep -qiE 'phone|\+[0-9]{2}[ 0-9]{7,}'; then echo "phone-like metadata in cv.pdf" >&2; exit 1; fi
 for f in "$OUT"/v1/*.json "$WORK/log"; do
-  if grep -qF "$PHONE" "$f" || grep -qi '"phone"' "$f"; then echo "phone leaked into $(basename "$f")" >&2; exit 1; fi
+  if grep -qi '"phone"' "$f"; then echo "phone field in $(basename "$f")" >&2; exit 1; fi
 done
+
+echo "== a record with a phone field is refused"
+python3 -c "import json,sys;d=json.load(open(sys.argv[1]));d['person']['phone']='';json.dump(d,open(sys.argv[2],'w'))" "$DATA" "$WORK/with-phone.json"
+if make -s cv KANITHANJ="$KBIN" CV_DATA="$WORK/with-phone.json" CV_OUT="$WORK/out3" >>"$WORK/log" 2>&1; then echo "phone field was accepted" >&2; exit 1; fi
+test ! -e "$WORK/out3/v1"
 echo "cv release-check ok"
