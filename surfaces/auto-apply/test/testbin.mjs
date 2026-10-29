@@ -2,7 +2,7 @@
 // `test-only-confirm`) in its own target dir, so <target>/debug/kanithanj-apply stays a normal build.
 // <target> is CARGO_TARGET_DIR when set, else the checkout's target/ (lib/targetdir.mjs).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, symlinkSync, rmSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, copyFileSync, chmodSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { targetDir, applyBin, liveBin } from "../lib/targetdir.mjs";
@@ -24,14 +24,21 @@ export function normalBin() {
   return applyBin(process.env, repo);
 }
 
-// --live runs only <checkout>/target/debug/kanithanj-apply. With a shared CARGO_TARGET_DIR the
-// tests link that path to the shared build (a link only: no build output lands in the checkout).
+// --live runs only <checkout>/target/debug/kanithanj-apply, a real file it checks (no symlink,
+// inside <checkout>/target, not group/world-writable). The live e2e tests copy the shared build
+// there (0755) and cleanupLiveBin removes it again, so no link or target/ folder stays behind.
+let createdTarget = false;
 export function liveBinReady() {
   const built = normalBin();
   const fixed = liveBin(repo);
-  if (realpathSync(built) === (existsSync(fixed) ? realpathSync(fixed) : null)) return fixed;
+  createdTarget = !existsSync(join(repo, "target"));
   mkdirSync(dirname(fixed), { recursive: true });
   rmSync(fixed, { force: true });
-  symlinkSync(built, fixed);
+  copyFileSync(built, fixed);
+  chmodSync(fixed, 0o755);
   return fixed;
+}
+export function cleanupLiveBin() {
+  rmSync(liveBin(repo), { force: true });
+  if (createdTarget) rmSync(join(repo, "target"), { recursive: true, force: true });
 }

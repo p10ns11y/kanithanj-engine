@@ -14,7 +14,9 @@ a file, is refused. The path used is printed by preview (and in the page footer)
 the gate and filler JSON (`audit_store`).
 
 `ashby.mjs --live` only runs `<checkout>/target/debug/kanithanj-apply` and refuses to start while
-`CARGO_TARGET_DIR` or `KANITHANJ_APPLY_BIN` is set; dry-run and the tests honour both.
+`CARGO_TARGET_DIR` or `KANITHANJ_APPLY_BIN` is set, or when that binary is a symlink, resolves outside
+`<checkout>/target`, or is group- or world-writable; dry-run and the tests honour both variables. A relative
+`CARGO_TARGET_DIR` resolves from the repo root (the folder the tests run cargo from).
 
 ```sh
 cargo build -p kanithanj-autoapply             # builds ${CARGO_TARGET_DIR:-target}/debug/kanithanj-apply

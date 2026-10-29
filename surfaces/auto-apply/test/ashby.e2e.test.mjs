@@ -2,7 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFileSync, existsSync, mkdtempSync, cpSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, cpSync, writeFileSync, mkdirSync, renameSync, rmSync, symlinkSync, chmodSync, lstatSync } from "node:fs";
 import { spawnSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
-import { testBin, liveBinReady } from "./testbin.mjs";
+import { testBin, liveBinReady, cleanupLiveBin } from "./testbin.mjs";
 let bin;
 const form = readFileSync(join(here, "../fixtures/ashby-form.html"), "utf8");
 const variants = {
@@ -40,7 +40,7 @@ before(async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(() => { server.close(); cleanupLiveBin(); });
 
 function writeAudit(f, verdict, at = new Date(Date.now() - 3600e3).toISOString().slice(0, 19) + "+00:00") {
   writeFileSync(f, JSON.stringify({ company: "Northwind Robotics", domain: "northwind.example", verdict,
@@ -397,4 +397,45 @@ test("live refuses CARGO_TARGET_DIR and never runs a binary from it", async () =
   assert.ok(!existsSync(ran), "stub from CARGO_TARGET_DIR ran");
   assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
   assert.ok(!existsSync(s.ledger + ".lock"), "no lock taken");
+});
+
+// review #23 R5: the fixed live binary must be a real, non-writable-by-others file inside <checkout>/target
+const fixedBin = join(repo, "target/debug/kanithanj-apply");
+async function withFixedBin(swap, fn) {
+  const keep = fixedBin + ".keep";
+  renameSync(fixedBin, keep);
+  try { swap(); return await fn(); } finally { rmSync(fixedBin, { force: true }); renameSync(keep, fixedBin); }
+}
+const liveArgs = (s) => ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
+
+test("live refuses a symlinked binary and never runs what it points to", async () => {
+  const s = liveSetup();
+  const ran = join(s.home, "stub-ran"), stub = join(s.home, "stub");
+  writeFileSync(stub, `#!/bin/sh\ntouch "${ran}"\necho '{"ok":true,"stops":[]}'\n`, { mode: 0o755 });
+  const r = await withFixedBin(() => symlinkSync(stub, fixedBin), () => run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub }));
+  assert.notEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr + r.stdout, /symlink/);
+  assert.ok(!existsSync(ran), "stub behind the link ran");
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+  assert.ok(!existsSync(s.ledger + ".lock"), "no lock taken");
+});
+
+test("live refuses a group- or world-writable binary", async () => {
+  const s = liveSetup();
+  const r = await withFixedBin(() => { cpSync(fixedBin + ".keep", fixedBin); chmodSync(fixedBin, 0o775); },
+    () => run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub }));
+  assert.notEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr + r.stdout, /writable/);
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+  assert.ok(!existsSync(s.ledger + ".lock"), "no lock taken");
+});
+
+test("live runs a real 0755 binary inside <checkout>/target", async () => {
+  const st = lstatSync(fixedBin);
+  assert.ok(st.isFile() && !st.isSymbolicLink(), "fixed binary is a real file");
+  assert.equal(st.mode & 0o777, 0o755);
+  const s = liveSetup();
+  const r = await run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.equal(r.report.submitted, true);
 });

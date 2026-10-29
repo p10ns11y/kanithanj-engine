@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { launch } from "./lib/browser.mjs";
 import { plan } from "./lib/map.mjs";
 import { loadCv } from "./lib/cvfile.mjs";
-import { applyBin, liveBin } from "./lib/targetdir.mjs";
+import { applyBin, liveBin, liveBinProblem } from "./lib/targetdir.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ASHBY = "jobs.ashbyhq.com";
@@ -74,6 +74,7 @@ mkdirSync(out, { recursive: true });
 if (o.live && process.env.KANITHANJ_APPLY_BIN) die("live refused: KANITHANJ_APPLY_BIN override is not allowed with --live; unset it to use target/debug/kanithanj-apply");
 // --live also ignores no build-folder setting: CARGO_TARGET_DIR would be a second way to swap the binary.
 if (o.live && process.env.CARGO_TARGET_DIR) die("live refused: CARGO_TARGET_DIR is set; --live only runs <checkout>/target/debug/kanithanj-apply, so unset it");
+if (o.live) { const bad = liveBinProblem(join(here, "../..")); if (bad) die(`live refused: ${bad}`); }
 var bin = o.live ? liveBin(join(here, "../..")) : process.env.KANITHANJ_APPLY_BIN || applyBin(process.env, join(here, "../.."));
 if (o.live && o.inspect) die("--live and --inspect are exclusive");
 const mode = o.inspect ? "inspect" : o.live ? "live" : "dry-run";

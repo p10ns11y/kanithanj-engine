@@ -14,7 +14,7 @@ test("targetDir uses CARGO_TARGET_DIR when set, checkout target/ only when unset
   assert.equal(applyBin({ CARGO_TARGET_DIR: "/x/shared" }, "/r"), "/x/shared/debug/kanithanj-apply");
 });
 
-test("a relative CARGO_TARGET_DIR resolves from the repo root, as cargo does", () => {
+test("a relative CARGO_TARGET_DIR resolves from the repo root (the folder the tests run cargo from)", () => {
   assert.equal(targetDir({ CARGO_TARGET_DIR: "rel/t" }, "/r"), "/r/rel/t");
   assert.equal(applyBin({ CARGO_TARGET_DIR: "../shared" }, "/w/r"), "/w/shared/debug/kanithanj-apply");
 });
