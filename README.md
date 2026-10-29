@@ -1,6 +1,6 @@
 # kanithanj
 
-The private job-search engine: a Rust workspace that ingests public postings, ranks and selects them, and drives the apply loop from a local CLI.
-It is linked to collab-finder, the kanithanj.ai public app, through a shared data contract (`contract/`); no code is copied between them.
+The private job-search engine: a Rust workspace that ingests public postings, ranks and selects them, and prepares application packs from a local CLI.
+It is linked to [collab-finder](https://github.com/p10ns11y/collab-finder), the public job-seeker app. A shared data contract between the two is planned and not defined yet; today the only contract here is [`contract/`](contract/README.md) (`kanithanj.cli/v1`). No code is copied between them.
 
-Scaffold. See ROADMAP.md.
+Status and plan: see [ROADMAP.md](ROADMAP.md).
