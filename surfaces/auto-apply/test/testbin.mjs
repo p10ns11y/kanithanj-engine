@@ -12,3 +12,11 @@ export function testBin() {
   if (r.status !== 0) throw new Error("cargo build (test-only-confirm) failed");
   return join(dir, "debug/kanithanj-apply");
 }
+
+// The normal build at target/debug/kanithanj-apply: what ashby.mjs uses in --live, where the
+// KANITHANJ_APPLY_BIN override is refused.
+export function normalBin() {
+  const r = spawnSync("cargo", ["build", "-q", "-p", "kanithanj-autoapply"], { cwd: repo, stdio: "inherit", env: { ...process.env, CARGO_TARGET_DIR: join(repo, "target") } });
+  if (r.status !== 0) throw new Error("cargo build (kanithanj-apply) failed");
+  return join(repo, "target/debug/kanithanj-apply");
+}

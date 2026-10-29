@@ -68,7 +68,10 @@ if (isLocal && !o.testFixture) die("local or file: pages need --test-fixture (te
 const pack = resolve(o.pack);
 const out = resolve(o.out || join(here, "out"));
 mkdirSync(out, { recursive: true });
-var bin = process.env.KANITHANJ_APPLY_BIN || join(here, "../../target/debug/kanithanj-apply");
+// --live trusts the gate binary's JSON (approval, rails, company audit), so it never takes the
+// override; dry-run and inspect may (tests, local builds).
+if (o.live && process.env.KANITHANJ_APPLY_BIN) die("live refused: KANITHANJ_APPLY_BIN override is not allowed with --live; unset it to use target/debug/kanithanj-apply");
+var bin = (!o.live && process.env.KANITHANJ_APPLY_BIN) || join(here, "../../target/debug/kanithanj-apply");
 if (o.live && o.inspect) die("--live and --inspect are exclusive");
 const mode = o.inspect ? "inspect" : o.live ? "live" : "dry-run";
 const report = { mode, pack: pack.split("/").pop(), url: url.origin + url.pathname, submitted: false, filled: [], stops: [], screenshot: null };

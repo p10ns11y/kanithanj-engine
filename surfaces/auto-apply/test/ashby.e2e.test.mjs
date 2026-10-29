@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
-import { testBin } from "./testbin.mjs";
+import { testBin, normalBin } from "./testbin.mjs";
 let bin;
 const form = readFileSync(join(here, "../fixtures/ashby-form.html"), "utf8");
 const variants = {
@@ -30,6 +30,7 @@ let server, base;
 
 before(async () => {
   bin = testBin();
+  normalBin();
   server = createServer((req, res) => {
     if (req.url === "/redirect") { res.writeHead(302, { location: "/form" }); return res.end(); }
     const body = variants[req.url];
@@ -54,9 +55,15 @@ function setup() {
   return { home, pack, out: join(home, "out"), audits };
 }
 // async spawn: the fixture server lives in this process, so the event loop must keep running
+// --live never takes the KANITHANJ_APPLY_BIN override: it runs target/debug/kanithanj-apply.
+function runEnv(home, extra, env) {
+  const e = { ...process.env, HOME: home, KANITHANJ_APPLY_BIN: bin, KANITHANJ_LIVE_SUBMIT: "", ...env };
+  if (extra.includes("--live") && !("KANITHANJ_APPLY_BIN" in env)) delete e.KANITHANJ_APPLY_BIN;
+  return e;
+}
 async function run({ home, pack, out, audits }, path, extra = [], env = {}) {
   const c = spawn("node", [join(here, "../ashby.mjs"), "--pack", pack, "--url", base + path, "--out", out, "--audits", audits, "--test-fixture", ...extra], {
-    env: { ...process.env, HOME: home, KANITHANJ_APPLY_BIN: bin, KANITHANJ_LIVE_SUBMIT: "", ...env },
+    env: runEnv(home, extra, env),
   });
   const r = { stdout: "", stderr: "" };
   c.stdout.on("data", (d) => (r.stdout += d));
@@ -345,11 +352,10 @@ test("live refuses when the page URL changed before the click", async () => {
 // re-review N5: every exit after the lock is taken frees it (die() included)
 test("a gate error after the lock is taken still releases the lock", async () => {
   const s = liveSetup();
-  const wrap = join(s.home, "apply-wrap");
-  // passes everything through to the real binary except `gate`, which prints garbage
-  writeFileSync(wrap, `#!/bin/sh\nif [ "$1" = gate ]; then echo not-json; exit 1; fi\nexec "${bin}" "$@"\n`, { mode: 0o755 });
+  // real binary: an unreadable manifest makes `gate` exit 1 with no JSON, after the lock is taken
+  writeFileSync(s.man, "not-json");
   const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
-  const r = await run(s, "/form", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub, KANITHANJ_APPLY_BIN: wrap });
+  const r = await run(s, "/form", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
   assert.equal(r.code, 1, r.stderr + r.stdout);
   assert.match(r.stderr, /gate error/);
   assert.ok(!existsSync(s.ledger + ".lock"), "lock released on die()");
@@ -362,4 +368,16 @@ test("--inspect fails closed when the kill file cannot be checked", async () => 
   const r = await run(s, "/form", ["--inspect"]);
   assert.equal(r.code, 2, r.stderr + r.stdout);
   assert.match(r.report.stops.join(), /kill/);
+});
+
+// review #20 R1: a stub binary could skip signed approval, rails and company audit
+test("live refuses the KANITHANJ_APPLY_BIN override before any gate call", async () => {
+  const s = liveSetup();
+  const stub = join(s.home, "apply-stub");
+  writeFileSync(stub, `#!/bin/sh\necho '{"ok":true,"stops":[]}'\n`, { mode: 0o755 });
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
+  const r = await run(s, "/form", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub, KANITHANJ_APPLY_BIN: stub });
+  assert.notEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr + r.stdout, /KANITHANJ_APPLY_BIN/);
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
 });
