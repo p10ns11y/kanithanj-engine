@@ -8,11 +8,26 @@ from verify import gate_g9_text
 
 
 class G9Tests(unittest.TestCase):
-    def test_fails_on_swedish_mobile(self) -> None:
-        self.assertEqual(gate_g9_text("Stockholm · me@x.se · 070-123 45 67")["status"], "FAIL")
+    # fictional numbers only: the unassigned +99 / (099) ranges used elsewhere in the repo
+    def test_fails_on_national_number(self) -> None:
+        self.assertEqual(gate_g9_text("Sampletown · a@example.test · 099-123 45 67")["status"], "FAIL")
 
     def test_fails_on_international_number(self) -> None:
-        self.assertEqual(gate_g9_text("+46 70 123 45 67")["status"], "FAIL")
+        self.assertEqual(gate_g9_text("+99 70 123 45 67")["status"], "FAIL")
+
+    def test_fails_on_compact_and_dotted_numbers(self) -> None:
+        for t in ("+99701234567", "0991234567", "099.123.45.67"):
+            self.assertEqual(gate_g9_text(f"call {t}")["status"], "FAIL", t)
+
+    def test_passes_on_counts(self) -> None:
+        self.assertEqual(gate_g9_text("served 12 345 678 users")["status"], "PASS")
+
+    def test_main_runs_g9(self) -> None:
+        import inspect
+        import verify
+        src = inspect.getsource(verify.main)
+        self.assertIn("gate_g9(pdf)", src)
+        self.assertIn('"G9"', src)
 
     def test_fails_on_template_leftover(self) -> None:
         self.assertEqual(gate_g9_text("Built {{w}} flows")["status"], "FAIL")

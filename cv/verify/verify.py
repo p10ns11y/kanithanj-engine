@@ -221,7 +221,9 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
-PHONE_RE = re.compile(r"(?<![\w/.-])(?:\+\d{1,3}[\s-]?)?(?:\(?0?\d{1,4}\)?[\s-]?)\d{2,4}[\s-]\d{2,4}(?:[\s-]\d{2,4})?(?![\w/.-])")
+# A phone starts with + or a trunk 0 (optionally in brackets), then digits and separators.
+# Grouped counts ("12 345 678 users") start with neither, so they pass.
+PHONE_RE = re.compile(r"(?<![\w/.+-])(?:\+|\(?0)[\d\s().-]{5,}\d(?![\w/])")
 LEFTOVER_RE = re.compile(r"\{\{|\}\}|\bTODO\b|\blorem\b|\bFIXME\b", re.I)
 YEAR_RANGE_RE = re.compile(r"\b(19|20)\d{2}\s*[\u2013-]\s*(19|20)\d{2}\b")
 
@@ -232,7 +234,8 @@ def gate_g9_text(text: str) -> dict:
     scrub = YEAR_RANGE_RE.sub(" ", text)
     for m in PHONE_RE.finditer(scrub):
         digits = re.sub(r"\D", "", m.group(0))
-        if len(digits) >= 8:
+        # + numbers: 8+ digits; trunk-0 numbers: 9+ (keeps dd.mm.yyyy dates out)
+        if len(digits) >= (8 if m.group(0).startswith("+") else 9) and len(digits) <= 15:
             bad.append(f"phone-like {m.group(0).strip()!r}")
     for m in LEFTOVER_RE.finditer(text):
         bad.append(f"leftover {m.group(0)!r}")
