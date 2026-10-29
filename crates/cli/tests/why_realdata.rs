@@ -1,5 +1,5 @@
 //! KSP-51: `why` with rule_ids from rules (no trace needed) and `today` on the real queue via --data-dir.
-//! Real-data cases read KANITHANJ_DATA_DIR (outside git) and skip without it.
+//! Real-data cases read KANITHANJ_DATA_DIR (outside git) and are #[ignore]d: run with KANITHANJ_DATA_DIR=<dir> cargo test -- --ignored.
 use kanithanj_cli::run;
 use std::path::{Path, PathBuf};
 
@@ -12,13 +12,13 @@ fn k(home: &Path, now: &str, args: &[&str]) -> Result<String, String> {
 }
 fn real() -> Option<String> {
     let d = std::env::var("KANITHANJ_DATA_DIR").ok().filter(|d| !d.is_empty());
-    if d.is_none() {
-        eprintln!("skipped: KANITHANJ_DATA_DIR not set");
-    }
+    // these tests are #[ignore]d; run on purpose without the dir they fail instead of passing empty
+    assert!(d.is_some(), "KANITHANJ_DATA_DIR not set");
     d
 }
+/// Copy of the 17 Oct top-5 fixture with the missed posting renamed to a made-up firm.
 fn fx(n: &str) -> String {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/top5-2026-10-17").join(n);
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/why-fictional").join(n);
     p.to_str().unwrap().into()
 }
 
@@ -27,13 +27,14 @@ fn why_explains_the_17_oct_fifth_miss_by_rule_id_without_a_trace() {
     let d = tempfile::tempdir().unwrap();
     let (p, ps, s) = (fx("profile.json"), fx("postings.json"), fx("scores.json"));
     let base = ["--profile", &p, "--postings", &ps, "--scores", &s];
-    let mut a = vec!["why", "--run", "run-w17", "--id", "lovable"];
+    let mut a = vec!["why", "--run", "run-w17", "--id", "lz-example"];
     a.extend_from_slice(&base);
     let w = k(d.path(), "2026-10-17T19:47:00+00:00", &a).unwrap();
     assert!(w.contains("[rank.score] unknown") && w.contains("[rank.cutoff] drop"), "{w}");
 }
 
 #[test]
+#[ignore = "needs KANITHANJ_DATA_DIR"]
 fn today_and_why_on_the_real_queue() {
     let Some(dd) = real() else { return };
     let d = tempfile::tempdir().unwrap();
@@ -45,6 +46,7 @@ fn today_and_why_on_the_real_queue() {
 }
 
 #[test]
+#[ignore = "needs KANITHANJ_DATA_DIR"]
 fn why_on_real_data_needs_no_run_and_hides_firms_with_an_active_apply() {
     let Some(dd) = real() else { return };
     let rd = |n: &str| -> serde_json::Value {

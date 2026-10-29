@@ -1,5 +1,6 @@
 //! KSP-51: rules-only why with stable rule_ids, checked against the REAL queue in KANITHANJ_DATA_DIR
-//! (a local dir outside git). Without it these tests print "skipped" and pass; no real data is in the repo.
+//! (a local dir outside git). The real-data tests are #[ignore]d: run them with
+//! `KANITHANJ_DATA_DIR=<dir> cargo test -p kanithanj-core --test why_rules -- --ignored`. No real data is in the repo.
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::sweep::Posting;
 use kanithanj_core::why::{data_dir, decide, explain, Verdict, RULE_IDS};
@@ -10,10 +11,8 @@ const NOW: &str = "2026-10-27T07:00:00+00:00";
 fn real() -> Option<(Vec<Posting>, Profile, Vec<HistoryRow>, serde_json::Value)> {
     let d = match data_dir(None) {
         Ok(Some(d)) => d,
-        _ => {
-            eprintln!("skipped: KANITHANJ_DATA_DIR not set");
-            return None;
-        }
+        // these tests are #[ignore]d; run on purpose without the dir they fail instead of passing empty
+        other => panic!("KANITHANJ_DATA_DIR not set or refused: {other:?}"),
     };
     let rd = |n: &str| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(d.join(n)).unwrap()).unwrap();
     Some((
@@ -49,6 +48,7 @@ fn why_path_has_no_network_or_model_code() {
 }
 
 #[test]
+#[ignore = "needs KANITHANJ_DATA_DIR"]
 fn every_reason_has_a_rule_id_and_first_drop_matches_hard_rules_on_real_queue() {
     let Some((posts, prof, hist, _)) = real() else { return };
     let out = apply_hard_rules(&posts, &prof, &hist, NOW).unwrap();
@@ -64,6 +64,7 @@ fn every_reason_has_a_rule_id_and_first_drop_matches_hard_rules_on_real_queue() 
 }
 
 #[test]
+#[ignore = "needs KANITHANJ_DATA_DIR"]
 fn every_active_ledger_firm_is_hidden_on_real_queue() {
     let Some((posts, prof, hist, _)) = real() else { return };
     // Firms in the job index are slugs ("acme-labs"); the ledger uses names ("Acme Labs"). firm_key joins them.
@@ -78,6 +79,7 @@ fn every_active_ledger_firm_is_hidden_on_real_queue() {
 }
 
 #[test]
+#[ignore = "needs KANITHANJ_DATA_DIR"]
 fn why_works_for_any_real_posting_without_a_trace() {
     let Some((posts, prof, hist, scores)) = real() else { return };
     for p in posts.iter().step_by(997) {
