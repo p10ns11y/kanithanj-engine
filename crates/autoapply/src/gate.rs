@@ -47,17 +47,7 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
     let mut notes = Vec::new();
     // try_exists: a path we cannot check (permissions, I/O error) counts as a kill file
     let killed = i.kill_files.iter().any(|k| k.try_exists().unwrap_or(true));
-    let rows = match i.ledger {
-        Some(l) if l.is_file() => ledger::read(l)?,
-        Some(l) => {
-            notes.push(format!("ledger {} not found: no history", l.display()));
-            vec![]
-        }
-        None => {
-            notes.push("no ledger given: no history".into());
-            vec![]
-        }
-    };
+    let rows = ledger_rows(i.ledger, &mut notes)?;
     if let Err(e) = ledger::check_not_duplicate(&rows, &p.link) {
         stops.push(e);
     }
@@ -68,72 +58,17 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
     // passed signature, approval, folder and content checks (never from an edited manifest).
     let verified = i.manifest.map(|(m, key)| manifest::approved_entry(m, key, &p));
     let entry = verified.as_ref().and_then(|r| r.as_ref().ok().copied());
-    let mut live_blockers = Vec::new();
-    if !i.live_flag {
-        match &verified {
-            None => live_blockers.push("no signed manifest".to_string()),
-            Some(Err(e)) => live_blockers.push(e.clone()),
-            Some(Ok(_)) => {}
-        }
-        if p.domain.is_none() {
-            live_blockers.push("PACK.md has no 'Domain:' line".into());
-        }
-    }
-    if p.domain.is_none() {
-        let m = "PACK.md has no 'Domain:' line: company audit looked up by name only";
-        if i.live_flag {
-            stops.push(format!("live refused: {m}"));
-        } else {
-            notes.push(m.into());
-        }
-    }
-    match i.audit.status(&p.audit_key(), i.now) {
-        Err(e) => stops.push(format!("company audit store: {e}")),
-        Ok(info) => {
-            if let Some(d) = &p.domain {
-                if let Err(e) = crate::audit::org_binding(d, &p.link, info.apply_url.as_deref()) {
-                    stops.push(format!("audit binding: {e}"));
-                }
-            }
-            if let Err(e) = crate::audit::allows(&info, entry.is_some_and(|e| e.flags_reviewed)) {
-                stops.push(e);
-            } else if i.live_flag {
-                if let Some(e) = entry {
-                    if let Err(err) = manifest::check_entry_audit(e, i.audit, i.now) {
-                        stops.push(format!("live refused: {err}"));
-                    }
-                }
-            }
-        }
-    }
-    let live = i.live_flag;
-    let mut approved_link = None;
-    if live {
-        if i.live_env != Some("1") {
-            stops.push(format!("live refused: {LIVE_ENV}=1 is not set"));
-        }
-        match i.ledger {
-            Some(l) if l.is_file() => {
-                if let Err(e) = crate::lock::holds(l, i.lock_token.unwrap_or("")) {
-                    stops.push(format!("live refused: {e}"));
-                }
-            }
-            _ => stops.push("live refused: ledger file must exist".into()),
-        }
-        match i.manifest {
-            None => stops.push("live refused: no signed manifest".into()),
-            Some((m, key)) => match manifest::approved_entry(m, key, &p) {
-                Ok(e) => approved_link = Some(crate::ledger::link_key(&e.link)),
-                Err(e) => stops.push(format!("live refused: {e}")),
-            },
-        }
-    } else if let Some((m, key)) = i.manifest {
-        if let Err(e) = manifest::approved_entry(m, key, &p) {
-            notes.push(format!("not approved for live: {e}"));
-        }
-    }
+    let live_blockers = if i.live_flag { Vec::new() } else { dry_live_blockers(&verified, &p) };
+    domain_line(i.live_flag, &p, &mut stops, &mut notes);
+    audit_stops(i, &p, entry, &mut stops);
+    let approved_link = if i.live_flag {
+        live_stops(i, &p, &mut stops)
+    } else {
+        not_approved_note(i, &p, &mut notes);
+        None
+    };
     Ok(Outcome {
-        mode: if live { "live" } else { "dry-run" },
+        mode: if i.live_flag { "live" } else { "dry-run" },
         ok: stops.is_empty(),
         pack_id: p.id,
         company: p.company,
@@ -144,6 +79,100 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         approved_link,
         live_blockers,
     })
+}
+
+fn ledger_rows(l: Option<&Path>, notes: &mut Vec<String>) -> Result<Vec<ledger::Row>, String> {
+    match l {
+        Some(l) if l.is_file() => ledger::read(l),
+        Some(l) => {
+            notes.push(format!("ledger {} not found: no history", l.display()));
+            Ok(vec![])
+        }
+        None => {
+            notes.push("no ledger given: no history".into());
+            Ok(vec![])
+        }
+    }
+}
+
+/// Dry-run: why the live gate would refuse this pack.
+fn dry_live_blockers(verified: &Option<Result<&manifest::Entry, String>>, p: &pack::Pack) -> Vec<String> {
+    let mut b = Vec::new();
+    match verified {
+        None => b.push("no signed manifest".to_string()),
+        Some(Err(e)) => b.push(e.clone()),
+        Some(Ok(_)) => {}
+    }
+    if p.domain.is_none() {
+        b.push("PACK.md has no 'Domain:' line".into());
+    }
+    b
+}
+
+fn domain_line(live: bool, p: &pack::Pack, stops: &mut Vec<String>, notes: &mut Vec<String>) {
+    if p.domain.is_some() {
+        return;
+    }
+    let m = "PACK.md has no 'Domain:' line: company audit looked up by name only";
+    if live {
+        stops.push(format!("live refused: {m}"));
+    } else {
+        notes.push(m.into());
+    }
+}
+
+fn audit_stops(i: &Input, p: &pack::Pack, entry: Option<&manifest::Entry>, stops: &mut Vec<String>) {
+    let info = match i.audit.status(&p.audit_key(), i.now) {
+        Err(e) => return stops.push(format!("company audit store: {e}")),
+        Ok(info) => info,
+    };
+    if let Some(d) = &p.domain {
+        if let Err(e) = crate::audit::org_binding(d, &p.link, info.apply_url.as_deref()) {
+            stops.push(format!("audit binding: {e}"));
+        }
+    }
+    if let Err(e) = crate::audit::allows(&info, entry.is_some_and(|e| e.flags_reviewed)) {
+        return stops.push(e);
+    }
+    if let (true, Some(e)) = (i.live_flag, entry) {
+        if let Err(err) = manifest::check_entry_audit(e, i.audit, i.now) {
+            stops.push(format!("live refused: {err}"));
+        }
+    }
+}
+
+/// Live: env flag, ledger lock, signed approval. Returns the approved posting link.
+fn live_stops(i: &Input, p: &pack::Pack, stops: &mut Vec<String>) -> Option<String> {
+    if i.live_env != Some("1") {
+        stops.push(format!("live refused: {LIVE_ENV}=1 is not set"));
+    }
+    match i.ledger {
+        Some(l) if l.is_file() => {
+            if let Err(e) = crate::lock::holds(l, i.lock_token.unwrap_or("")) {
+                stops.push(format!("live refused: {e}"));
+            }
+        }
+        _ => stops.push("live refused: ledger file must exist".into()),
+    }
+    let Some((m, key)) = i.manifest else {
+        stops.push("live refused: no signed manifest".into());
+        return None;
+    };
+    match manifest::approved_entry(m, key, p) {
+        Ok(e) => Some(crate::ledger::link_key(&e.link)),
+        Err(e) => {
+            stops.push(format!("live refused: {e}"));
+            None
+        }
+    }
+}
+
+fn not_approved_note(i: &Input, p: &pack::Pack, notes: &mut Vec<String>) {
+    if let Some((m, key)) = i.manifest {
+        if let Err(e) = manifest::approved_entry(m, key, p) {
+            notes.push(format!("not approved for live: {e}"));
+        }
+    }
 }
 
 #[cfg(test)]

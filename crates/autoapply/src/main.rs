@@ -193,99 +193,8 @@ fn run() -> Result<i32, String> {
     let cli = Cli::parse();
     let _ = home(); // refuse early when HOME is unset
     match cli.cmd {
-        Cmd::Preview { roots, order, ledger, out, audits, manifest: prior } => {
-            let prior = prior.as_deref().map(read_manifest).transpose()?;
-            let st = audit_store(audits)?;
-            let src: Box<dyn audit::AuditSource> = Box::new(audit::jsonl(&st.path));
-            let store_label = st.path.display().to_string();
-            let packs = pack_dirs(&roots)?.iter().map(|d| pack::load(d)).collect::<Result<Vec<_>, _>>()?;
-            let order = match order {
-                Some(o) => {
-                    preview::parse_order(&std::fs::read_to_string(&o).map_err(|e| format!("{}: {e}", o.display()))?)
-                }
-                None => vec![],
-            };
-            let (packs, missing) = preview::apply_order(packs, &order);
-            let kills = kill_files(vec![]);
-            let t = now();
-            let mut cards = Vec::new();
-            for p in packs {
-                let g = gate::check(&gate::Input {
-                    pack_dir: &p.dir,
-                    ledger: ledger.as_deref(),
-                    manifest: None,
-                    kill_files: &kills,
-                    now: t,
-                    live_flag: false,
-                    live_env: None,
-                    audit: src.as_ref(),
-                    lock_token: None,
-                })?;
-                let (audit, audit_error) = match src.status(&p.audit_key(), t) {
-                    Ok(i) => (i, None),
-                    Err(e) => (
-                        audit::Info {
-                            verdict: audit::Verdict::Unaudited,
-                            audited_at: None,
-                            reasons: vec![],
-                            evidence: vec![],
-                            apply_url: None,
-                        },
-                        Some(e),
-                    ),
-                };
-                // the gate's audit stop is shown as the audit badge, not as a rail chip
-                let rail_stops: Vec<&String> = g.stops.iter().filter(|x| !x.contains("company audit")).collect();
-                let rail_ok = rail_stops.is_empty();
-                let rail = if rail_ok {
-                    "ready".to_string()
-                } else {
-                    rail_stops.iter().map(|x| preview::short_rail(x)).collect::<Vec<_>>().join(" · ")
-                };
-                let approval = prior.as_ref().and_then(|m| preview::approval_for(&p, m));
-                cards.push(preview::Card { pack: p, rail, rail_ok, audit, audit_error, approval });
-            }
-            let sm = preview::summary(&cards);
-            std::fs::write(
-                &out,
-                preview::render(&cards, &missing, &t.format("%Y-%m-%dT%H:%M:%S%:z").to_string(), &store_label),
-            )
-            .map_err(|e| format!("{}: {e}", out.display()))?;
-            println!(
-                "preview: {} packs ({} approvable, {} flag, {} block, {} unaudited, {} stale, {} stopped by rails/ledger), {} changed since approval, {} order lines without a pack -> {} (audit store: {})",
-                sm.total, sm.approvable, sm.flag, sm.block, sm.unaudited, sm.stale, sm.rail_stopped, sm.changed, missing.len(), out.display(), store_label
-            );
-            Ok(0)
-        }
-        Cmd::Sign { decisions, key, out, audits } => {
-            let st = audit_store(audits)?;
-            eprintln!("audit store: {}", st.path.display());
-            let src = audit::jsonl(&st.path);
-            let mut m = read_manifest(&decisions)?;
-            manifest::check_unique_ids(&m)?;
-            for e in &m.entries {
-                if !matches!(e.decision.as_str(), "approve" | "skip") {
-                    return Err(format!("pack {}: decision must be approve or skip", e.pack_id));
-                }
-                let now = pack::hash_dir(Path::new(&e.pack_dir))?;
-                if now != e.pack_sha256 {
-                    return Err(format!("pack {} changed since the preview: regenerate and re-approve", e.pack_id));
-                }
-            }
-            // the page is not trusted: re-check every approved company audit against the store now
-            manifest::check_audits(&m, &src, now())?;
-            let explicit_key = key.is_some();
-            let kp = key_path(key);
-            let mut confirm = confirm_source(explicit_key && kp != key_path(None))?;
-            confirm.present()?; // before touching or creating the key
-            let k = manifest::load_or_create_key(&kp)?;
-            confirm::sign_confirmed(&mut m, &k, confirm.as_mut())?;
-            let json = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
-            std::fs::write(&out, json + "\n").map_err(|e| format!("{}: {e}", out.display()))?;
-            let n = m.entries.iter().filter(|e| e.decision == "approve").count();
-            println!("signed: {n} approved, {} skipped -> {}", m.entries.len() - n, out.display());
-            Ok(0)
-        }
+        c @ Cmd::Preview { .. } => cmd_preview(c),
+        c @ Cmd::Sign { .. } => cmd_sign(c),
         Cmd::VerifyManifest { manifest: mp, key } => {
             let m = read_manifest(&mp)?;
             let kp = key_path(key);
@@ -345,50 +254,150 @@ fn run() -> Result<i32, String> {
             }
             Ok(0)
         }
-        Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin, lock_token } => {
-            // The form is already submitted: verify only the signature and the approve decision,
-            // then always append (a refusal here would leave a sent application unrecorded).
-            let m = read_manifest(&mp)?;
-            let kp = key_path(key);
-            let k = manifest::load_key(&kp)?;
-            manifest::approved_for_record(&m, &k, &pd).map_err(|e| format!("record refused: {e}"))?;
-            let p = pack::load(&pd)?;
-            // under the ledger lock: the caller's (token) or our own for just this append
-            let own = match lock_token.as_deref() {
-                Some(t) => {
-                    lock::holds(&lp, t).map_err(|e| format!("record refused: {e}"))?;
-                    None
-                }
-                None => Some(lock::acquire(&lp, &now().to_rfc3339()).map_err(|e| format!("record refused: {e}"))?),
-            };
-            let release = |own: &Option<String>| {
-                if let Some(t) = own {
-                    let _ = lock::release(&lp, t);
-                }
-            };
-            let rows = ledger::read(&lp).inspect_err(|_| release(&own))?;
-            if ledger::check_not_duplicate(&rows, &p.link).is_err() {
-                release(&own);
-                return Err(format!("record refused: {} is already recorded in the ledger", ledger::link_key(&p.link)));
-            }
-            let out = ledger::append_submitted(
-                &ensembly_bin,
-                &lp,
-                &ledger::AppendRow {
-                    company: &p.company,
-                    role: &p.role,
-                    link: &p.link,
-                    apply_url: p.apply_url.as_deref(),
-                    submit_time: &submit_time,
-                    cv_version: &p.cv_version,
+        c @ Cmd::Record { .. } => cmd_record(c),
+    }
+}
+
+fn cmd_preview(c: Cmd) -> Result<i32, String> {
+    let Cmd::Preview { roots, order, ledger, out, audits, manifest: prior } = c else { unreachable!() };
+    let prior = prior.as_deref().map(read_manifest).transpose()?;
+    let st = audit_store(audits)?;
+    let src: Box<dyn audit::AuditSource> = Box::new(audit::jsonl(&st.path));
+    let store_label = st.path.display().to_string();
+    let packs = pack_dirs(&roots)?.iter().map(|d| pack::load(d)).collect::<Result<Vec<_>, _>>()?;
+    let order = match order {
+        Some(o) => preview::parse_order(&std::fs::read_to_string(&o).map_err(|e| format!("{}: {e}", o.display()))?),
+        None => vec![],
+    };
+    let (packs, missing) = preview::apply_order(packs, &order);
+    let kills = kill_files(vec![]);
+    let t = now();
+    let mut cards = Vec::new();
+    for p in packs {
+        let g = gate::check(&gate::Input {
+            pack_dir: &p.dir,
+            ledger: ledger.as_deref(),
+            manifest: None,
+            kill_files: &kills,
+            now: t,
+            live_flag: false,
+            live_env: None,
+            audit: src.as_ref(),
+            lock_token: None,
+        })?;
+        let (audit, audit_error) = match src.status(&p.audit_key(), t) {
+            Ok(i) => (i, None),
+            Err(e) => (
+                audit::Info {
+                    verdict: audit::Verdict::Unaudited,
+                    audited_at: None,
+                    reasons: vec![],
+                    evidence: vec![],
+                    apply_url: None,
                 },
-            );
-            release(&own);
-            let out = out?;
-            print!("{out}");
-            Ok(0)
+                Some(e),
+            ),
+        };
+        // the gate's audit stop is shown as the audit badge, not as a rail chip
+        let rail_stops: Vec<&String> = g.stops.iter().filter(|x| !x.contains("company audit")).collect();
+        let rail_ok = rail_stops.is_empty();
+        let rail = if rail_ok {
+            "ready".to_string()
+        } else {
+            rail_stops.iter().map(|x| preview::short_rail(x)).collect::<Vec<_>>().join(" · ")
+        };
+        let approval = prior.as_ref().and_then(|m| preview::approval_for(&p, m));
+        cards.push(preview::Card { pack: p, rail, rail_ok, audit, audit_error, approval });
+    }
+    let sm = preview::summary(&cards);
+    std::fs::write(
+        &out,
+        preview::render(&cards, &missing, &t.format("%Y-%m-%dT%H:%M:%S%:z").to_string(), &store_label),
+    )
+    .map_err(|e| format!("{}: {e}", out.display()))?;
+    println!(
+        "preview: {} packs ({} approvable, {} flag, {} block, {} unaudited, {} stale, {} stopped by rails/ledger), {} changed since approval, {} order lines without a pack -> {} (audit store: {})",
+        sm.total, sm.approvable, sm.flag, sm.block, sm.unaudited, sm.stale, sm.rail_stopped, sm.changed, missing.len(), out.display(), store_label
+    );
+    Ok(0)
+}
+
+fn cmd_sign(c: Cmd) -> Result<i32, String> {
+    let Cmd::Sign { decisions, key, out, audits } = c else { unreachable!() };
+    let st = audit_store(audits)?;
+    eprintln!("audit store: {}", st.path.display());
+    let src = audit::jsonl(&st.path);
+    let mut m = read_manifest(&decisions)?;
+    manifest::check_unique_ids(&m)?;
+    for e in &m.entries {
+        if !matches!(e.decision.as_str(), "approve" | "skip") {
+            return Err(format!("pack {}: decision must be approve or skip", e.pack_id));
+        }
+        let now = pack::hash_dir(Path::new(&e.pack_dir))?;
+        if now != e.pack_sha256 {
+            return Err(format!("pack {} changed since the preview: regenerate and re-approve", e.pack_id));
         }
     }
+    // the page is not trusted: re-check every approved company audit against the store now
+    manifest::check_audits(&m, &src, now())?;
+    let explicit_key = key.is_some();
+    let kp = key_path(key);
+    let mut confirm = confirm_source(explicit_key && kp != key_path(None))?;
+    confirm.present()?; // before touching or creating the key
+    let k = manifest::load_or_create_key(&kp)?;
+    confirm::sign_confirmed(&mut m, &k, confirm.as_mut())?;
+    let json = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
+    std::fs::write(&out, json + "\n").map_err(|e| format!("{}: {e}", out.display()))?;
+    let n = m.entries.iter().filter(|e| e.decision == "approve").count();
+    println!("signed: {n} approved, {} skipped -> {}", m.entries.len() - n, out.display());
+    Ok(0)
+}
+
+fn cmd_record(c: Cmd) -> Result<i32, String> {
+    let Cmd::Record { pack: pd, ledger: lp, manifest: mp, key, submit_time, ensembly_bin, lock_token } = c else {
+        unreachable!()
+    };
+    // The form is already submitted: verify only the signature and the approve decision,
+    // then always append (a refusal here would leave a sent application unrecorded).
+    let m = read_manifest(&mp)?;
+    let kp = key_path(key);
+    let k = manifest::load_key(&kp)?;
+    manifest::approved_for_record(&m, &k, &pd).map_err(|e| format!("record refused: {e}"))?;
+    let p = pack::load(&pd)?;
+    // under the ledger lock: the caller's (token) or our own for just this append
+    let own = match lock_token.as_deref() {
+        Some(t) => {
+            lock::holds(&lp, t).map_err(|e| format!("record refused: {e}"))?;
+            None
+        }
+        None => Some(lock::acquire(&lp, &now().to_rfc3339()).map_err(|e| format!("record refused: {e}"))?),
+    };
+    let release = |own: &Option<String>| {
+        if let Some(t) = own {
+            let _ = lock::release(&lp, t);
+        }
+    };
+    let rows = ledger::read(&lp).inspect_err(|_| release(&own))?;
+    if ledger::check_not_duplicate(&rows, &p.link).is_err() {
+        release(&own);
+        return Err(format!("record refused: {} is already recorded in the ledger", ledger::link_key(&p.link)));
+    }
+    let out = ledger::append_submitted(
+        &ensembly_bin,
+        &lp,
+        &ledger::AppendRow {
+            company: &p.company,
+            role: &p.role,
+            link: &p.link,
+            apply_url: p.apply_url.as_deref(),
+            submit_time: &submit_time,
+            cv_version: &p.cv_version,
+        },
+    );
+    release(&own);
+    let out = out?;
+    print!("{out}");
+    Ok(0)
 }
 
 fn main() {
