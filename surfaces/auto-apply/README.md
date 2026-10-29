@@ -14,8 +14,8 @@ a file, is refused. The path used is printed by preview (and in the page footer)
 the gate and filler JSON (`audit_store`).
 
 ```sh
-cargo build -p kanithanj-autoapply             # builds target/debug/kanithanj-apply
-B=target/debug/kanithanj-apply
+cargo build -p kanithanj-autoapply             # builds ${CARGO_TARGET_DIR:-target}/debug/kanithanj-apply
+B=${CARGO_TARGET_DIR:-target}/debug/kanithanj-apply
 $B preview --pack-root <dir> [--pack-root <dir>] [--order submit-order.md] [--ledger ledger.jsonl] \
    --audits company-audits.jsonl [--manifest earlier-approvals.json] --out preview.html
 #   open preview.html, Approve/Skip (keys j k a s d), "Download approved manifest" -> approvals-YYYY-MM-DD.json
@@ -40,7 +40,7 @@ npm test                                        # mapper unit tests + e2e on a 1
 ```
 
 Tests only: `--test-fixture` lets the filler open a local fixture page, and a build with the
-cargo feature `test-only-confirm` (built into `target/test-only-confirm`, never `target/debug`)
+cargo feature `test-only-confirm` (built into `<target>/test-only-confirm`, never `<target>/debug`; `<target>` is `CARGO_TARGET_DIR` when set)
 takes the sign confirmation from `KANITHANJ_TEST_ONLY_CONFIRM`, and only with a non-default `--key`.
 
 Real packs, answers and CVs stay outside git. Field values are never printed.
