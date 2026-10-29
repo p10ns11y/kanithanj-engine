@@ -2,7 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFileSync, existsSync, mkdtempSync, cpSync, writeFileSync, mkdirSync, renameSync, rmSync, symlinkSync, chmodSync, lstatSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, cpSync, writeFileSync, mkdirSync, renameSync, rmSync, symlinkSync, chmodSync, lstatSync, linkSync } from "node:fs";
 import { spawnSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -438,4 +438,44 @@ test("live runs a real 0755 binary inside <checkout>/target", async () => {
   const r = await run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
   assert.equal(r.code, 0, r.stderr + r.stdout);
   assert.equal(r.report.submitted, true);
+});
+
+// review #23 R6: a symlinked <checkout>/target must not move the allowed root
+test("live refuses a symlinked target folder and never runs the stub behind it", async () => {
+  const s = liveSetup();
+  const tgt = join(repo, "target"), keep = tgt + ".keep-r6";
+  const elsewhere = join(s.home, "elsewhere"), ran = join(s.home, "stub-ran");
+  mkdirSync(join(elsewhere, "debug"), { recursive: true });
+  writeFileSync(join(elsewhere, "debug/kanithanj-apply"), `#!/bin/sh\ntouch "${ran}"\necho '{"ok":true,"stops":[]}'\n`, { mode: 0o755 });
+  renameSync(tgt, keep);
+  let r;
+  try {
+    symlinkSync(elsewhere, tgt);
+    r = await run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub });
+  } finally { rmSync(tgt, { force: true }); renameSync(keep, tgt); }
+  assert.notEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr + r.stdout, /live refused: .*symlink/);
+  assert.ok(!existsSync(ran), "stub behind the symlinked target ran");
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+  assert.ok(!existsSync(s.ledger + ".lock"), "no lock taken");
+});
+
+// O8: a hard-linked binary can be rewritten through its other name
+test("live refuses a hard-linked binary", async () => {
+  const s = liveSetup();
+  const r = await withFixedBin(() => linkSync(fixedBin + ".keep", fixedBin),
+    () => run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub }));
+  assert.notEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr + r.stdout, /hard link/);
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+});
+
+// O9: no setuid/setgid binary
+test("live refuses a setuid or setgid binary", async () => {
+  const s = liveSetup();
+  const r = await withFixedBin(() => { cpSync(fixedBin + ".keep", fixedBin); chmodSync(fixedBin, 0o4755); },
+    () => run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub }));
+  assert.notEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr + r.stdout, /setuid/);
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
 });
