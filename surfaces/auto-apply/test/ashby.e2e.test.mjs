@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
-import { testBin, normalBin } from "./testbin.mjs";
+import { testBin, liveBinReady } from "./testbin.mjs";
 let bin;
 const form = readFileSync(join(here, "../fixtures/ashby-form.html"), "utf8");
 const variants = {
@@ -30,7 +30,7 @@ let server, base;
 
 before(async () => {
   bin = testBin();
-  normalBin();
+  liveBinReady();
   server = createServer((req, res) => {
     if (req.url === "/redirect") { res.writeHead(302, { location: "/form" }); return res.end(); }
     const body = variants[req.url];
@@ -59,6 +59,7 @@ function setup() {
 function runEnv(home, extra, env) {
   const e = { ...process.env, HOME: home, KANITHANJ_APPLY_BIN: bin, KANITHANJ_LIVE_SUBMIT: "", ...env };
   if (extra.includes("--live") && !("KANITHANJ_APPLY_BIN" in env)) delete e.KANITHANJ_APPLY_BIN;
+  if (extra.includes("--live") && !("CARGO_TARGET_DIR" in env)) delete e.CARGO_TARGET_DIR;
   return e;
 }
 async function run({ home, pack, out, audits }, path, extra = [], env = {}) {
@@ -380,4 +381,20 @@ test("live refuses the KANITHANJ_APPLY_BIN override before any gate call", async
   assert.notEqual(r.code, 0, r.stderr + r.stdout);
   assert.match(r.stderr + r.stdout, /KANITHANJ_APPLY_BIN/);
   assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+});
+
+// review #23 R4: CARGO_TARGET_DIR must not pick the binary in --live (a second route to a stub)
+test("live refuses CARGO_TARGET_DIR and never runs a binary from it", async () => {
+  const s = liveSetup();
+  const x = join(s.home, "fake-target");
+  mkdirSync(join(x, "debug"), { recursive: true });
+  const ran = join(s.home, "stub-ran");
+  writeFileSync(join(x, "debug/kanithanj-apply"), `#!/bin/sh\ntouch "${ran}"\necho '{"ok":true,"stops":[]}'\n`, { mode: 0o755 });
+  const live = ["--live", "--ledger", s.ledger, "--manifest", s.man, "--key", s.key];
+  const r = await run(s, "/form", live, { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub, CARGO_TARGET_DIR: x });
+  assert.notEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr + r.stdout, /CARGO_TARGET_DIR/);
+  assert.ok(!existsSync(ran), "stub from CARGO_TARGET_DIR ran");
+  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+  assert.ok(!existsSync(s.ledger + ".lock"), "no lock taken");
 });

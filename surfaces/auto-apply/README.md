@@ -13,6 +13,9 @@ else `$KANITHANJ_AUDITS`, else `$KANITHANJ_AUDIT_STORE`. Nothing configured, or 
 a file, is refused. The path used is printed by preview (and in the page footer), by sign, and in
 the gate and filler JSON (`audit_store`).
 
+`ashby.mjs --live` only runs `<checkout>/target/debug/kanithanj-apply` and refuses to start while
+`CARGO_TARGET_DIR` or `KANITHANJ_APPLY_BIN` is set; dry-run and the tests honour both.
+
 ```sh
 cargo build -p kanithanj-autoapply             # builds ${CARGO_TARGET_DIR:-target}/debug/kanithanj-apply
 B=${CARGO_TARGET_DIR:-target}/debug/kanithanj-apply

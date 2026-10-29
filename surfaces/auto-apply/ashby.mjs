@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { launch } from "./lib/browser.mjs";
 import { plan } from "./lib/map.mjs";
 import { loadCv } from "./lib/cvfile.mjs";
-import { applyBin } from "./lib/targetdir.mjs";
+import { applyBin, liveBin } from "./lib/targetdir.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ASHBY = "jobs.ashbyhq.com";
@@ -71,8 +71,10 @@ const out = resolve(o.out || join(here, "out"));
 mkdirSync(out, { recursive: true });
 // --live trusts the gate binary's JSON (approval, rails, company audit), so it never takes the
 // override; dry-run and inspect may (tests, local builds).
-if (o.live && process.env.KANITHANJ_APPLY_BIN) die("live refused: KANITHANJ_APPLY_BIN override is not allowed with --live; unset it to use <target>/debug/kanithanj-apply (CARGO_TARGET_DIR or target/)");
-var bin = (!o.live && process.env.KANITHANJ_APPLY_BIN) || applyBin(process.env, join(here, "../.."));
+if (o.live && process.env.KANITHANJ_APPLY_BIN) die("live refused: KANITHANJ_APPLY_BIN override is not allowed with --live; unset it to use target/debug/kanithanj-apply");
+// --live also ignores no build-folder setting: CARGO_TARGET_DIR would be a second way to swap the binary.
+if (o.live && process.env.CARGO_TARGET_DIR) die("live refused: CARGO_TARGET_DIR is set; --live only runs <checkout>/target/debug/kanithanj-apply, so unset it");
+var bin = o.live ? liveBin(join(here, "../..")) : process.env.KANITHANJ_APPLY_BIN || applyBin(process.env, join(here, "../.."));
 if (o.live && o.inspect) die("--live and --inspect are exclusive");
 const mode = o.inspect ? "inspect" : o.live ? "live" : "dry-run";
 const report = { mode, pack: pack.split("/").pop(), url: url.origin + url.pathname, submitted: false, filled: [], stops: [], screenshot: null };

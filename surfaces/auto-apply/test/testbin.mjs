@@ -2,9 +2,10 @@
 // `test-only-confirm`) in its own target dir, so <target>/debug/kanithanj-apply stays a normal build.
 // <target> is CARGO_TARGET_DIR when set, else the checkout's target/ (lib/targetdir.mjs).
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, symlinkSync, rmSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { targetDir, applyBin } from "../lib/targetdir.mjs";
+import { targetDir, applyBin, liveBin } from "../lib/targetdir.mjs";
 
 export const repo = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 export function testBin() {
@@ -21,4 +22,16 @@ export function normalBin() {
   const r = spawnSync("cargo", ["build", "-q", "-p", "kanithanj-autoapply"], { cwd: repo, stdio: "inherit", env: { ...process.env, CARGO_TARGET_DIR: targetDir(process.env, repo) } });
   if (r.status !== 0) throw new Error("cargo build (kanithanj-apply) failed");
   return applyBin(process.env, repo);
+}
+
+// --live runs only <checkout>/target/debug/kanithanj-apply. With a shared CARGO_TARGET_DIR the
+// tests link that path to the shared build (a link only: no build output lands in the checkout).
+export function liveBinReady() {
+  const built = normalBin();
+  const fixed = liveBin(repo);
+  if (realpathSync(built) === (existsSync(fixed) ? realpathSync(fixed) : null)) return fixed;
+  mkdirSync(dirname(fixed), { recursive: true });
+  rmSync(fixed, { force: true });
+  symlinkSync(built, fixed);
+  return fixed;
 }
