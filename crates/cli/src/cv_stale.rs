@@ -29,24 +29,42 @@ fn is_cv_name(name: &str) -> bool {
 
 /// Every CV data file or CV/resume PDF under the roots (symlinks not followed; vendor dirs skipped).
 pub fn find_copies(roots: &[PathBuf]) -> Vec<PathBuf> {
-    fn walk(d: &Path, acc: &mut Vec<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(d) else { return };
-        for e in rd.flatten() {
-            let Ok(ft) = e.file_type() else { continue };
+    scan(roots).0
+}
+
+/// Like `find_copies`, and also every root or folder that could not be read (missing root,
+/// permission denied, bad entry), so `--strict` can refuse a scan that did not see everything.
+pub fn scan(roots: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    fn walk(d: &Path, acc: &mut Vec<PathBuf>, bad: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(d) else {
+            bad.push(d.to_path_buf());
+            return;
+        };
+        for e in rd {
+            let Ok(e) = e else {
+                bad.push(d.to_path_buf());
+                continue;
+            };
+            let Ok(ft) = e.file_type() else {
+                bad.push(e.path());
+                continue;
+            };
             let name = e.file_name().to_string_lossy().into_owned();
             if ft.is_dir() && !SKIP_DIRS.contains(&name.as_str()) {
-                walk(&e.path(), acc);
+                walk(&e.path(), acc, bad);
             } else if ft.is_file() && is_cv_name(&name) {
                 acc.push(e.path());
             }
         }
     }
-    let mut acc = Vec::new();
+    let (mut acc, mut bad) = (Vec::new(), Vec::new());
     for r in roots {
-        walk(r, &mut acc);
+        walk(r, &mut acc, &mut bad);
     }
     acc.sort();
-    acc
+    bad.sort();
+    bad.dedup();
+    (acc, bad)
 }
 
 /// cv.pdf sha256 -> release version, from every `<out>/v<N>/manifest.json`.
@@ -176,7 +194,15 @@ pub fn cmd_stale_report(
         None => None,
     };
     let rel = release_shas(out);
-    let copies = find_copies(roots)
+    let (found, unreadable) = scan(roots);
+    for u in &unreadable {
+        eprintln!("cannot read {}", u.display());
+    }
+    if strict && !unreadable.is_empty() {
+        let list: Vec<String> = unreadable.iter().map(|u| u.display().to_string()).collect();
+        return Err(format!("cannot read {}: --strict needs every root and folder readable", list.join(", ")));
+    }
+    let copies = found
         .iter()
         .filter(|p| std::fs::canonicalize(p).ok() != std::fs::canonicalize(source).ok())
         .map(|p| classify(p, &source_sha, &rel, &pdftotext, digits.as_deref()))
@@ -295,5 +321,32 @@ mod tests {
         let t = render_tsv(&[c]);
         assert_eq!(t.lines().next().unwrap(), "path\tmtime\tsha256\tmaps_to\tphone_field\tnumber");
         assert_eq!(t.lines().nth(1).unwrap(), "/x/cv.json\t2026-10-28T00:00:00+01:00\tab\tdiffers\tyes\t-");
+    }
+
+    #[test]
+    fn strict_fails_on_a_missing_root() {
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("cv.json");
+        put(&src, b"{}");
+        let gone = d.path().join("no-such-root");
+        let r = cmd_stale_report(&src, &d.path().join("out"), std::slice::from_ref(&gone), None, true);
+        assert!(r.unwrap_err().contains("cannot read"), "missing root must fail --strict");
+        // without --strict the report still runs
+        assert!(cmd_stale_report(&src, &d.path().join("out"), &[gone], None, false).is_ok());
+    }
+
+    #[test]
+    fn strict_fails_on_an_unreadable_folder_holding_a_differing_copy() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("cv.json");
+        put(&src, b"{}");
+        let locked = d.path().join("root/locked");
+        put(&locked.join("cvdata.json"), b"{\"different\":1}");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let r = cmd_stale_report(&src, &d.path().join("out"), &[d.path().join("root")], None, true);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let e = r.unwrap_err();
+        assert!(e.contains("cannot read") && e.contains("locked"), "{e}");
     }
 }
