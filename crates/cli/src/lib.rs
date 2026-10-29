@@ -880,7 +880,6 @@ fn default_home() -> PathBuf {
     Path::new(&base).join(".local/share/kanithanj")
 }
 
-/// Run one CLI invocation. Returns stdout text, or the error that ends the process.
 /// `today`: explicit files, else the data dir (`--data-dir` or $KANITHANJ_DATA_DIR).
 fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
     let Cmd::Today { profile, data_dir, history, postings, scores, top, .. } = cmd else { unreachable!() };
@@ -915,6 +914,7 @@ fn dispatch_why(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
     }
 }
 
+/// Run one CLI invocation. Returns stdout text, or the error that ends the process.
 pub fn run(args: &[&str]) -> Result<String, String> {
     let cli = Cli::try_parse_from(args).map_err(|e| e.to_string())?;
     let home = cli.home.unwrap_or_else(default_home);
