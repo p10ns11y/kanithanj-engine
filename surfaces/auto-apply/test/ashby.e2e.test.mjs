@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../../..");
 import { testBin, liveBinReady, cleanupLiveBin } from "./testbin.mjs";
+import { liveBinProblem } from "../lib/targetdir.mjs";
 let bin;
 const form = readFileSync(join(here, "../fixtures/ashby-form.html"), "utf8");
 const variants = {
@@ -460,14 +461,19 @@ test("live refuses a symlinked target folder and never runs the stub behind it",
   assert.ok(!existsSync(s.ledger + ".lock"), "no lock taken");
 });
 
-// O8: a hard-linked binary can be rewritten through its other name
-test("live refuses a hard-linked binary", async () => {
+// R7: cargo's own layout: target/debug/kanithanj-apply is a hard link of target/debug/deps/kanithanj_apply-<hash>
+test("live accepts cargo's hard-linked layout (deps file + debug link)", async () => {
   const s = liveSetup();
-  const r = await withFixedBin(() => linkSync(fixedBin + ".keep", fixedBin),
-    () => run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub }));
-  assert.notEqual(r.code, 0, r.stderr + r.stdout);
-  assert.match(r.stderr + r.stdout, /hard link/);
-  assert.equal(readFileSync(s.ledger, "utf8"), "", "no ledger row");
+  const dep = join(repo, "target/debug/deps/kanithanj_apply-abc123");
+  mkdirSync(dirname(dep), { recursive: true });
+  let r, problem;
+  try {
+    r = await withFixedBin(() => { cpSync(fixedBin + ".keep", dep); chmodSync(dep, 0o755); linkSync(dep, fixedBin); },
+      () => { problem = liveBinProblem(repo); return run(s, "/form", liveArgs(s), { KANITHANJ_LIVE_SUBMIT: "1", ENSEMBLY_BIN: s.stub }); });
+  } finally { rmSync(dep, { force: true }); }
+  assert.equal(problem, null);
+  assert.equal(r.code, 0, r.stderr + r.stdout);
+  assert.equal(r.report.submitted, true);
 });
 
 // O9: no setuid/setgid binary
