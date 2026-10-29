@@ -17,6 +17,7 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch } from "./lib/browser.mjs";
 import { plan } from "./lib/map.mjs";
+import { loadCv } from "./lib/cvfile.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ASHBY = "jobs.ashbyhq.com";
@@ -148,8 +149,10 @@ if (!af) await emit({ ...report, stops: ["no answers.local.json / answers.json i
 report.answers_file = af;
 const answers = JSON.parse(readFileSync(af, "utf8"));
 const cv = o.cv ? resolve(o.cv) : answers.resume ? resolve(pack, answers.resume) : null;
-if (cv && !existsSync(cv)) await emit({ ...report, stops: [`CV not found: ${cv.split("/").pop()}`] }, 3);
-if (o.live && cv && !cv.startsWith(pack + "/")) await emit({ ...report, stops: ["live refused: CV path points outside the pack"] }, 2);
+// open-then-check: the in-pack rule holds for the bytes we upload, not just the path text
+const cvLoad = cv ? loadCv(pack, cv, { inPackOnly: !!o.live }) : null;
+if (cvLoad && cvLoad.stop) await emit({ ...report, stops: [cvLoad.stop] }, /^CV not found/.test(cvLoad.stop) ? 3 : 2);
+const cvFile = cvLoad ? cvLoad.file : null;
 
 browser = await launch();
 try {
@@ -207,7 +210,7 @@ try {
     return { fields, stray: strayEls.length, stray_labels, captcha: !!document.querySelector(CAPTCHA) };
   }, CAPTCHA);
 
-  const p = plan(read.fields, answers, { cv });
+  const p = plan(read.fields, answers, { cv: cvFile });
   if (o.inspect) {
     const mapped = new Set(p.steps.map((x) => x.label));
     const blank = (answers.leave_blank || []).map((b) => ` ${b.toLowerCase()} `);
