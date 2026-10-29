@@ -19,7 +19,7 @@
     "person": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "headline", "location", "email", "phone", "links"],
+      "required": ["name", "headline", "location", "email", "links"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "headline": { "type": "string" },

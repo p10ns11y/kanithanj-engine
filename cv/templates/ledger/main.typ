@@ -50,7 +50,7 @@
   let parts = (
     p.location,
     p.email,
-    p.phone,
+    p.at("phone", default: ""),
   )
   let link-parts = p.links.map(l => cv-link("link-" + l.label, l.url, l.label))
   [#parts.filter(x => x != "").join(" · ")#if link-parts.len() > 0 [ · ]#link-parts.join([ · ])]
