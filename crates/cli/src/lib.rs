@@ -881,6 +881,40 @@ fn default_home() -> PathBuf {
 }
 
 /// Run one CLI invocation. Returns stdout text, or the error that ends the process.
+/// `today`: explicit files, else the data dir (`--data-dir` or $KANITHANJ_DATA_DIR).
+fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
+    let Cmd::Today { profile, data_dir, history, postings, scores, top, .. } = cmd else { unreachable!() };
+    // $KANITHANJ_DATA_DIR applies only when no explicit --profile is given (explicit files never mix).
+    let dd = if data_dir.is_some() || profile.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
+    let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
+    let (h, ps, sc) = (pick(history, "history.json"), pick(postings, "postings.json"), pick(scores, "scores.json"));
+    let prof = pick(profile, "profile.json").ok_or("today: --profile or --data-dir needed")?;
+    let o = TodayOpts { history: h.as_deref(), postings: ps.as_deref(), scores: sc.as_deref(), top: *top };
+    cmd_today(c, &prof, &o)
+}
+
+/// `why`: rules-only reasons when the id is in the data dir's queue, else the run store.
+fn dispatch_why(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
+    let Cmd::Why { id, data_dir, profile, postings, history, scores, top, .. } = cmd else { unreachable!() };
+    // $KANITHANJ_DATA_DIR applies only when no explicit --postings is given (explicit files never mix).
+    let dd = if data_dir.is_some() || postings.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
+    let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
+    match pick(postings, "postings.json") {
+        // An id not in the data dir's queue falls back to the run store (traces, ranked, drops).
+        Some(ps) if read_json(&ps)?.as_array().is_some_and(|a| a.iter().any(|p| p["posting_id"] == id.as_str())) => {
+            let i = WhyIn {
+                postings: ps,
+                profile: pick(profile, "profile.json"),
+                history: pick(history, "history.json"),
+                scores: pick(scores, "scores.json"),
+                top: *top,
+            };
+            cmd_why_rules(c, id, &i)
+        }
+        _ => cmd_why(c, id),
+    }
+}
+
 pub fn run(args: &[&str]) -> Result<String, String> {
     let cli = Cli::try_parse_from(args).map_err(|e| e.to_string())?;
     let home = cli.home.unwrap_or_else(default_home);
@@ -992,42 +1026,13 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             cmd_select(&mut c, config, private, *top, general.as_deref())?
         }
         Cmd::Ingest { pull, source_rank, .. } => cmd_ingest(&mut c, pull, source_rank)?,
-        Cmd::Today { profile, data_dir, history, postings, scores, top, .. } => {
-            // $KANITHANJ_DATA_DIR applies only when no explicit --profile is given (explicit files never mix).
-            let dd = if data_dir.is_some() || profile.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
-            let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
-            let (h, ps, sc) =
-                (pick(history, "history.json"), pick(postings, "postings.json"), pick(scores, "scores.json"));
-            let prof = pick(profile, "profile.json").ok_or("today: --profile or --data-dir needed")?;
-            let o = TodayOpts { history: h.as_deref(), postings: ps.as_deref(), scores: sc.as_deref(), top: *top };
-            cmd_today(&mut c, &prof, &o)?
-        }
+        Cmd::Today { .. } => dispatch_today(&mut c, &cli.cmd)?,
         Cmd::Approve { id, .. } => cmd_approve(&mut c, id)?,
         Cmd::Pack { .. } => cmd_pack(&mut c)?,
         Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,
         Cmd::Steer { note, target, .. } => cmd_steer(&mut c, note, target)?,
         Cmd::Status { .. } => cmd_status(&mut c)?,
-        Cmd::Why { id, data_dir, profile, postings, history, scores, top, .. } => {
-            // $KANITHANJ_DATA_DIR applies only when no explicit --postings is given (explicit files never mix).
-            let dd = if data_dir.is_some() || postings.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
-            let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
-            match pick(postings, "postings.json") {
-                // An id not in the data dir's queue falls back to the run store (traces, ranked, drops).
-                Some(ps)
-                    if read_json(&ps)?.as_array().is_some_and(|a| a.iter().any(|p| p["posting_id"] == id.as_str())) =>
-                {
-                    let i = WhyIn {
-                        postings: ps,
-                        profile: pick(profile, "profile.json"),
-                        history: pick(history, "history.json"),
-                        scores: pick(scores, "scores.json"),
-                        top: *top,
-                    };
-                    cmd_why_rules(&mut c, id, &i)?
-                }
-                _ => cmd_why(&mut c, id)?,
-            }
-        }
+        Cmd::Why { .. } => dispatch_why(&mut c, &cli.cmd)?,
         Cmd::Apply { .. } => cmd_apply(&mut c)?,
         Cmd::Demo { .. }
         | Cmd::Serve { .. }
