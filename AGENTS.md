@@ -1,6 +1,6 @@
 # AGENTS.md
 
-- collab-finder (the kanithanj.ai public app) is a linked product. The two share a data contract; code is not copied between them.
+- collab-finder ([public app](https://github.com/p10ns11y/collab-finder)) is a linked product. A shared data contract is planned, not defined yet; code is not copied between the two.
 - Synthetic data only. No personal or debt data in git.
 - Write "SI", not "AI".
 - Host aliases only (laptop-1, laptop-2, mac-mini). No home paths, no private IPs.
