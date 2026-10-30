@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Ashby form filler. Dry-run by default: stops before Submit. Local fixtures only in tests.",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.mjs",
     "shots": "node scripts/shots.mjs"
   },
   "devDependencies": {
