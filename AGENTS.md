@@ -5,3 +5,4 @@
 - Write "SI", not "AI".
 - Host aliases only (laptop-1, laptop-2, mac-mini). No home paths, no private IPs.
 - Pin third-party GitHub Actions to full commit SHAs with a version comment.
+Agent rules: .cursor/rules/ (pstack model roles, tstack skills-first workflow).
