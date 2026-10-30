@@ -1,6 +1,7 @@
 //! kanithanj-autoapply: local-only batch preview, signed approval manifest, rails and
 //! ledger idempotency for the apply executor. Nothing here submits a form.
 pub mod audit;
+pub mod command;
 pub mod confirm;
 pub mod domainline;
 pub mod gate;

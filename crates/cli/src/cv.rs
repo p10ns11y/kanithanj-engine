@@ -100,6 +100,9 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
     if !cv_root.join("templates").join(template).join("main.typ").is_file() {
         return Err(format!("unknown template {template}"));
     }
+    let raw = std::fs::read(data).map_err(|e| format!("{}: {e}", data.display()))?;
+    let v: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| format!("{}: {e}", data.display()))?;
+    crate::cv_release::refuse_phone(&v)?;
     let staged = stage_root(&cv_root, data)?;
     let root = staged.dir.path();
     let data_in = root.join(&staged.data_rel);

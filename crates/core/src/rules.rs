@@ -65,6 +65,11 @@ impl HistoryRow {
     }
 }
 
+/// Firm identity across sources: "Epidemic Sound" (ledger) == "epidemic-sound" (job index slug).
+pub fn firm_key(f: &str) -> String {
+    f.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
 pub fn apply_hard_rules(
     posts: &[Posting],
     prof: &Profile,
@@ -75,12 +80,12 @@ pub fn apply_hard_rules(
     let mut out = Outcome::default();
     let mut active: BTreeMap<String, usize> = BTreeMap::new();
     for h in hist.iter().filter(|h| h.active()) {
-        *active.entry(h.firm.to_lowercase()).or_default() += 1;
+        *active.entry(firm_key(&h.firm)).or_default() += 1;
     }
     let mut ok: Vec<(i64, &Posting)> = vec![];
     for p in posts {
-        let (firm, fam) = (p.firm.to_lowercase(), title_family(&p.title));
-        let same = |h: &&HistoryRow| h.firm.to_lowercase() == firm && title_family(&h.title) == fam;
+        let (firm, fam) = (firm_key(&p.firm), title_family(&p.title));
+        let same = |h: &&HistoryRow| firm_key(&h.firm) == firm && title_family(&h.title) == fam;
         let pubd = p.published_at.as_deref().map(parse_ts).transpose()?;
         let mut rejected = None;
         for h in hist.iter().filter(same).filter(|h| h.outcome == "rejected") {
@@ -111,7 +116,7 @@ pub fn apply_hard_rules(
     }
     ok.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.posting_id.cmp(&b.1.posting_id)));
     for (_, p) in ok {
-        let firm = p.firm.to_lowercase();
+        let firm = firm_key(&p.firm);
         let n = active.entry(firm).or_default();
         let id = p.posting_id.clone();
         if *n >= prof.max_active_per_firm {

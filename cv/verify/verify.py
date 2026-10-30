@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CV layout gates G1, G2, G3, G5, G6, G7, G8. Writes verify.json; exit 1 on any FAIL."""
+"""CV layout gates G1, G2, G3, G5, G6, G7, G8, G9. Writes verify.json; exit 1 on any FAIL."""
 from __future__ import annotations
 
 import argparse
@@ -198,7 +198,6 @@ def expected_sequence(data: dict, w: str) -> list[str]:
     seq = [
         data["person"]["name"],
         data["person"]["email"],
-        data["person"]["phone"],
         "Summary",
         data["summary"]["default"].replace("{{w}}", w).split(".")[0][:40],
         "Skills",
@@ -220,6 +219,36 @@ def expected_sequence(data: dict, w: str) -> list[str]:
 
 def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
+
+
+# A phone starts with + or a trunk 0 (optionally in brackets), then digits and separators.
+# Grouped counts ("12 345 678 users") start with neither, so they pass.
+PHONE_RE = re.compile(r"(?<![\w/.+-])(?:\+|\(?0)[\d\s().-]{5,}\d(?![\w/])")
+LEFTOVER_RE = re.compile(r"\{\{|\}\}|\bTODO\b|\blorem\b|\bFIXME\b", re.I)
+YEAR_RANGE_RE = re.compile(r"\b(19|20)\d{2}\s*[\u2013-]\s*(19|20)\d{2}\b")
+
+
+def gate_g9_text(text: str) -> dict:
+    """G9: no phone number and no template leftovers in the rendered text (privacy rule KSP-136)."""
+    bad = []
+    scrub = YEAR_RANGE_RE.sub(" ", text)
+    for m in PHONE_RE.finditer(scrub):
+        digits = re.sub(r"\D", "", m.group(0))
+        # + numbers: 8+ digits; trunk-0 numbers: 9+ (keeps dd.mm.yyyy dates out)
+        if len(digits) >= (8 if m.group(0).startswith("+") else 9) and len(digits) <= 15:
+            bad.append(f"phone-like {m.group(0).strip()!r}")
+    for m in LEFTOVER_RE.finditer(text):
+        bad.append(f"leftover {m.group(0)!r}")
+    if bad:
+        return {"gate": "G9", "status": "FAIL", "detail": "; ".join(bad[:5])}
+    return {"gate": "G9", "status": "PASS", "detail": "no phone number or template leftovers"}
+
+
+def gate_g9(pdf: Path) -> dict:
+    r = run(["pdftotext", "-layout", str(pdf), "-"])
+    if r.returncode != 0:
+        return {"gate": "G9", "status": "FAIL", "detail": r.stderr.strip() or "pdftotext failed"}
+    return gate_g9_text(r.stdout)
 
 
 def gate_g7(pdf: Path, data: dict, w: str) -> dict:
@@ -341,10 +370,11 @@ def main() -> int:
                 gate_g6(pdf),
                 gate_g7(pdf, load_json(data_path), args.w),
                 gate_g8(pdf, load_json(data_path), probes),
+                gate_g9(pdf),
             ]
         )
     else:
-        for g in ("G5", "G6", "G7", "G8"):
+        for g in ("G5", "G6", "G7", "G8", "G9"):
             results.append({"gate": g, "status": "SKIP", "detail": "no --pdf"})
 
     save_json(args.report.resolve(), {"checks": results})
