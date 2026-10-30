@@ -171,7 +171,8 @@ fn entry_for_bin(name: &str) -> Option<EntryPoint> {
 
 fn entry_for_script(name: &str) -> Option<EntryPoint> {
     match name {
-        "shots" => Some(EntryPoint::Filler),
+        // shots and the package test runner both live on the filler surface
+        "shots" | "test" => Some(EntryPoint::Filler),
         _ => None,
     }
 }
