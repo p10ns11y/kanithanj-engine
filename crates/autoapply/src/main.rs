@@ -1,7 +1,7 @@
 //! kanithanj-apply: local batch preview, signed approvals, and the executor gate.
 //! Never submits anything itself; the live path is refused unless gate checks all pass.
 use clap::{Parser, Subcommand};
-use kanithanj_autoapply::{audit, gate, ledger, manifest, pack, preview};
+use kanithanj_autoapply::{audit, command, gate, ledger, manifest, pack, preview};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -118,6 +118,30 @@ fn audit_source(flag: Option<PathBuf>) -> Box<dyn audit::AuditSource> {
 
 fn now() -> chrono::DateTime<chrono::FixedOffset> {
     chrono::Local::now().fixed_offset()
+}
+
+/// Live path only: build `Command::Submit` from the verified manifest entry.
+fn live_approval(manifest: &manifest::Manifest, key: &[u8], pack_id: &str) -> Result<command::Command, String> {
+    let approval = command::SignedApprovalId::from_manifest(manifest, key, pack_id)?;
+    if !command::submit_reachable(command::EntryPoint::ApplyCli, Some(&approval)) {
+        return Err("submit is not reachable from the apply CLI".into());
+    }
+    Ok(command::Command::Submit(approval))
+}
+
+fn bind_live_submit(
+    live: bool,
+    ok: bool,
+    manifest: Option<&manifest::Manifest>,
+    key: Option<&[u8]>,
+    pack_id: &str,
+) -> Result<(), String> {
+    if !live || !ok {
+        return Ok(());
+    }
+    let (manifest, key) = manifest.zip(key).ok_or_else(|| "live refused: no signed manifest".to_string())?;
+    let _submit = live_approval(manifest, key, pack_id)?;
+    Ok(())
 }
 
 fn pack_dirs(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
@@ -247,6 +271,7 @@ fn run() -> Result<i32, String> {
                 live_env: env.as_deref(),
                 audit: src.as_ref(),
             })?;
+            bind_live_submit(live, o.ok, m.as_ref(), k.as_deref(), &o.pack_id)?;
             println!("{}", serde_json::to_string(&o).map_err(|e| e.to_string())?);
             Ok(if o.ok { 0 } else { 2 })
         }
@@ -271,6 +296,7 @@ fn run() -> Result<i32, String> {
                 return Err(format!("record refused: {}", o.stops.join("; ")));
             }
             let p = pack::load(&pd)?;
+            let _submit = live_approval(&m, &k, &p.id)?;
             let out = ledger::append_submitted(
                 &ensembly_bin,
                 &lp,
