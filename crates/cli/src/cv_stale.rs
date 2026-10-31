@@ -84,6 +84,16 @@ pub fn release_shas(out: &Path) -> HashMap<String, u64> {
     m
 }
 
+/// KSP-136 pack check: a pack may hold a CV PDF only when its sha256 is a released `cv.pdf`
+/// (one source of truth -> release -> pack). Returns the release version.
+pub fn pack_cv_check(pdf: &[u8], out: &Path) -> Result<u64, String> {
+    if !out.is_dir() {
+        return Err(format!("{}: no release dir", out.display()));
+    }
+    let sha = crate::cv_release::sha256_hex(pdf);
+    release_shas(out).get(&sha).copied().ok_or_else(|| format!("CV {sha} maps to no release under {}", out.display()))
+}
+
 /// Whether `digits` occurs in `text` with only phone separators between its digits.
 pub fn has_number(text: &str, digits: &str) -> bool {
     let squeezed: String =
@@ -348,5 +358,19 @@ mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         let e = r.unwrap_err();
         assert!(e.contains("cannot read") && e.contains("locked"), "{e}");
+    }
+
+    #[test]
+    fn pack_cv_check_accepts_only_released_pdfs() {
+        let t = tempfile::tempdir().unwrap();
+        let v = t.path().join("v3");
+        std::fs::create_dir_all(&v).unwrap();
+        let released = b"%PDF released";
+        let sha = crate::cv_release::sha256_hex(released);
+        std::fs::write(v.join("manifest.json"), json!({"files": {"cv.pdf": sha}}).to_string()).unwrap();
+        assert_eq!(pack_cv_check(released, t.path()), Ok(3));
+        let e = pack_cv_check(b"%PDF hand-edited", t.path()).unwrap_err();
+        assert!(e.contains("no release"), "{e}");
+        assert!(pack_cv_check(released, &t.path().join("missing")).is_err());
     }
 }
