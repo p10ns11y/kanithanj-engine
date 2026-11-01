@@ -1,5 +1,6 @@
 //! Submit command, with no view. `Command::Submit` exists only with a signed approval id.
 use crate::manifest;
+use std::path::Path;
 
 /// Proof that a signed manifest approves this pack. Only constructible here.
 ///
@@ -17,8 +18,15 @@ pub struct SignedApprovalId {
 
 impl SignedApprovalId {
     /// Validate at the manifest boundary (`approved_entry`), then trust the id.
+    ///
+    /// The pack is the folder named on the signed entry, so the folder and content checks
+    /// apply. A bad signature, an unknown id, or a changed pack hash is refused.
     pub fn from_manifest(m: &manifest::Manifest, key: &[u8], pack_id: &str) -> Result<Self, String> {
-        let entry = manifest::approved_entry(m, key, pack_id)?;
+        manifest::verify(m, key)?;
+        let listed =
+            m.entries.iter().find(|e| e.pack_id == pack_id).ok_or_else(|| format!("pack {pack_id} not in manifest"))?;
+        let pack = crate::pack::load(Path::new(&listed.pack_dir))?;
+        let entry = manifest::approved_entry(m, key, &pack)?;
         Ok(Self { pack_id: entry.pack_id.clone(), pack_sha256: entry.pack_sha256.clone() })
     }
 

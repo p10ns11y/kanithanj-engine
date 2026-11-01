@@ -4,21 +4,25 @@
 // (approved signed manifest entry + rails + ledger). Field values are never printed.
 //
 //   node ashby.mjs --pack <dir> --url <ashby form url> [--cv <pdf>] [--ledger <jsonl>]
-//                  [--manifest <json>] [--audits <company-audits.jsonl>] [--out <dir>] [--live | --inspect] [--timeout ms]
+//                  [--manifest <json>] [--key <approval.key>] [--audits <company-audits.jsonl>] [--out <dir>] [--live | --inspect] [--timeout ms]
 // --inspect: load, enumerate fields, compare with the answers file, screenshot the UNFILLED form,
 //            exit without touching any input (no typing, no upload, no clicks).
 // Exit: 0 filled (dry-run) / submitted (live) / inspected, 1 error, 2 gate stop, 3 form mismatch,
-//       4 inspect: no Ashby form found (selector failure).
+//       4 inspect: no Ashby form found (selector failure), 5 live: clicked but no confirmation seen
+//       (submitted "unknown", nothing recorded, lock kept, report.record_manually for a person).
 import { spawnSync } from "node:child_process";
-import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch } from "./lib/browser.mjs";
 import { plan } from "./lib/map.mjs";
+import { loadCv } from "./lib/cvfile.mjs";
+import { applyBin, liveBin, liveBinProblem } from "./lib/targetdir.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const ALLOWED_HOSTS = new Set(["jobs.ashbyhq.com", "127.0.0.1", "localhost"]);
+const ASHBY = "jobs.ashbyhq.com";
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const CAPTCHA = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare"], .g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]';
 
 function args(argv) {
@@ -27,26 +31,51 @@ function args(argv) {
     const a = argv[i];
     if (a === "--live") o.live = true;
     else if (a === "--inspect") o.inspect = true;
+    else if (a === "--test-fixture") o.testFixture = true; // TESTS ONLY: allow a local fixture page
     else if (a.startsWith("--")) o[a.slice(2)] = argv[++i];
   }
   return o;
 }
 let browser = null;
+let lock = null; // { token, keep } while this run holds the submit lock (live only)
+// Idempotent; honours keep (after the click). Also runs on every process exit, die() included.
+const releaseLock = () => {
+  if (lock && !lock.keep) spawnSync(bin, ["lock", "release", "--ledger", o.ledger, "--token", lock.token], { encoding: "utf8" });
+  if (lock && !lock.keep) lock = null;
+};
+process.on("exit", releaseLock);
 const emit = async (r, code) => {
   console.log(JSON.stringify(r));
   if (browser) await browser.close().catch(() => {});
+  releaseLock();
   process.exit(code);
 };
-const die = (m) => { console.error(m); process.exit(1); };
+// Canonical posting key, same rule as the Rust ledger::link_key (query, fragment, trailing / and /application dropped).
+export function linkKey(u) {
+  const x = new URL(u);
+  const path = x.pathname.replace(/\/+$/, "").replace(/\/application$/, "").replace(/\/+$/, "");
+  return `${x.protocol}//${x.host.toLowerCase()}${path}`;
+}
+const die = (m) => { console.error(m); releaseLock(); process.exit(1); };
 
 const o = args(process.argv.slice(2));
 if (!o.pack || !o.url) die("usage: ashby.mjs --pack <dir> --url <form url> [--cv pdf] [--ledger jsonl] [--manifest json] [--out dir] [--live]");
+if (!process.env.HOME || !process.env.HOME.startsWith("/")) die("HOME is unset or not absolute: refusing to run");
+if (o["test-pause-before-click"] && !o.testFixture) die("--test-pause-before-click is for tests (--test-fixture) only");
 const url = new URL(o.url);
-if (url.protocol !== "file:" && !ALLOWED_HOSTS.has(url.hostname)) die(`host ${url.hostname} not allowed (Ashby or local fixture only)`);
+const isLocal = url.protocol === "file:" || LOCAL_HOSTS.has(url.hostname);
+if (!isLocal && url.hostname !== ASHBY) die(`host ${url.hostname} not allowed (Ashby only)`);
+if (isLocal && !o.testFixture) die("local or file: pages need --test-fixture (tests only)");
 const pack = resolve(o.pack);
 const out = resolve(o.out || join(here, "out"));
 mkdirSync(out, { recursive: true });
-const bin = process.env.KANITHANJ_APPLY_BIN || join(here, "../../target/debug/kanithanj-apply");
+// --live trusts the gate binary's JSON (approval, rails, company audit), so it never takes the
+// override; dry-run and inspect may (tests, local builds).
+if (o.live && process.env.KANITHANJ_APPLY_BIN) die("live refused: KANITHANJ_APPLY_BIN override is not allowed with --live; unset it to use target/debug/kanithanj-apply");
+// --live also ignores no build-folder setting: CARGO_TARGET_DIR would be a second way to swap the binary.
+if (o.live && process.env.CARGO_TARGET_DIR) die("live refused: CARGO_TARGET_DIR is set; --live only runs <checkout>/target/debug/kanithanj-apply, so unset it");
+if (o.live) { const bad = liveBinProblem(join(here, "../..")); if (bad) die(`live refused: ${bad}`); }
+var bin = o.live ? liveBin(join(here, "../..")) : process.env.KANITHANJ_APPLY_BIN || applyBin(process.env, join(here, "../.."));
 if (o.live && o.inspect) die("--live and --inspect are exclusive");
 const mode = o.inspect ? "inspect" : o.live ? "live" : "dry-run";
 const report = { mode, pack: pack.split("/").pop(), url: url.origin + url.pathname, submitted: false, filled: [], stops: [], screenshot: null };
@@ -60,37 +89,86 @@ export function findAnswers(packDir, home = process.env.HOME || homedir()) {
 // 1. Gate: kill switch, ledger duplicate, rails; live also env + signed approval.
 //    Inspect only reads a public page, so it honours the kill files but skips ledger/rails.
 const home = process.env.HOME || homedir();
-if (o.inspect && [join(home, ".kanithanj/KILL"), "/workspace/ops/kanithanj/STOP"].some(existsSync)) {
+// Live submits only what the approval covers: files inside the signed, hashed pack folder.
+// (Chosen over hashing extra files into the entry: one rule, no second hash to keep in sync.)
+const afEarly = findAnswers(pack, home);
+if (o.live) {
+  const outside = [];
+  if (o.cv) outside.push("--cv overrides the pack CV: not covered by the approval");
+  if (afEarly && !afEarly.startsWith(pack + "/")) outside.push(`answers file is outside the pack (${afEarly.replace(home, "~")}): copy it into the pack and re-approve`);
+  if (outside.length) await emit({ ...report, stops: outside.map((m) => `live refused: ${m}`) }, 2);
+  // one live run per ledger from gate through click to record
+  if (o.ledger) {
+    const l = spawnSync(bin, ["lock", "acquire", "--ledger", o.ledger], { encoding: "utf8" });
+    if (l.status !== 0) await emit({ ...report, stops: [`live refused: ${l.stderr.trim()}`] }, 2);
+    lock = { token: l.stdout.trim(), keep: false };
+  }
+}
+// fail closed: only "does not exist" counts as not killed; any other error counts as killed
+const killed = (f) => { try { statSync(f); return true; } catch (e) { return e.code !== "ENOENT"; } };
+if (o.inspect && [join(home, ".kanithanj/KILL"), "/workspace/ops/kanithanj/STOP"].some(killed)) {
   console.log(JSON.stringify({ ...report, stops: ["kill switch present"] }));
   process.exit(2);
 }
 const gargs = ["gate", "--pack", pack];
 if (o.ledger) gargs.push("--ledger", o.ledger);
 if (o.manifest) gargs.push("--manifest", o.manifest);
+if (o.key) gargs.push("--key", o.key);
 // company audit store (else the gate uses $KANITHANJ_AUDITS or `ensembly apps audit status`); fail closed
 if (o.audits) gargs.push("--audits", o.audits);
 if (o.live) gargs.push("--live");
+if (lock) gargs.push("--lock-token", lock.token);
 const g = o.inspect ? { status: 0 } : spawnSync(bin, gargs, { encoding: "utf8" });
-if (g.status !== 0) {
-  let gate = null;
+let gate = null;
+if (!o.inspect) {
   try { gate = JSON.parse(g.stdout); } catch {}
   if (!gate) die(`gate error: ${g.stderr.trim()}`);
+  report.audit_store = gate.audit_store; // which company audit store the gate used
+}
+if (g.status !== 0) {
   if (gate.stops.some((x) => /company audit/.test(x))) console.error("refusing to start: company audit is not pass / reviewed flag");
   await emit({ ...report, stops: gate.stops }, 2);
 }
+// The form must be this pack's posting (and in live, the posting the signed approval names).
+const postingCheck = (posting) => {
+  const want = [gate.link, ...(o.live ? [gate.approved_link] : [])];
+  if (!posting || want.some((w) => !w || linkKey(w) !== linkKey(posting)))
+    return [`form ${posting || "(no posting id)"} is not the pack's posting ${gate.link}${o.live ? ` / approved ${gate.approved_link}` : ""}`];
+  return [];
+};
+// The page must still be at the URL we were given (no redirect, no history change) and, for a
+// real page, that URL must be the pack's approved posting.
+const pageUrlCheck = (current, when) => {
+  if (linkKey(current) !== linkKey(url.href)) return [`page URL ${when} is ${current}, not the requested ${url.href}: refuse`];
+  return isLocal ? [] : postingCheck(current).map((m) => `page URL ${when}: ${m}`);
+};
+if (gate && !isLocal) {
+  const bad = postingCheck(url.href);
+  if (bad.length) await emit({ ...report, stops: bad }, 2);
+  // a dry-run must not fill a real form for a pack the live gate would refuse
+  if (!o.live && gate.live_blockers && gate.live_blockers.length)
+    await emit({ ...report, stops: gate.live_blockers.map((b) => `live gate would refuse: ${b}`) }, 2);
+}
 
 // 2. Approved answers (local file in the pack; never printed).
-const af = findAnswers(pack, home);
+const af = afEarly;
 if (!af) await emit({ ...report, stops: ["no answers.local.json / answers.json in pack or ~/.kanithanj/answers/<pack>/"] }, 3);
 report.answers_file = af;
 const answers = JSON.parse(readFileSync(af, "utf8"));
-const cv = o.cv ? resolve(o.cv) : answers.resume ? join(pack, answers.resume) : null;
-if (cv && !existsSync(cv)) await emit({ ...report, stops: [`CV not found: ${cv.split("/").pop()}`] }, 3);
+const cv = o.cv ? resolve(o.cv) : answers.resume ? resolve(pack, answers.resume) : null;
+// open-then-check: the in-pack rule holds for the bytes we upload, not just the path text
+const cvLoad = cv ? loadCv(pack, cv, { inPackOnly: !!o.live }) : null;
+if (cvLoad && cvLoad.stop) await emit({ ...report, stops: [cvLoad.stop] }, /^CV not found/.test(cvLoad.stop) ? 3 : 2);
+const cvFile = cvLoad ? cvLoad.file : null;
 
 browser = await launch();
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
+  if (gate) {
+    const bad = pageUrlCheck(page.url(), "after load");
+    if (bad.length) await emit({ ...report, stops: bad }, 2);
+  }
   try {
     await page.waitForSelector(".ashby-application-form-field-entry", { timeout: Number(o.timeout || 15000) });
   } catch {
@@ -98,6 +176,12 @@ try {
     report.screenshot = join(out, `${report.pack}-inspect.png`);
     await page.screenshot({ path: report.screenshot, fullPage: true });
     await emit({ ...report, fields: [], selector_failures: [`.ashby-application-form-field-entry not found within ${o.timeout || 15000} ms at ${report.url}`] }, 4);
+  }
+
+  // Local fixture (tests only): the page names the posting it imitates.
+  if (gate && isLocal) {
+    const bad = postingCheck(await page.getAttribute('meta[name="kk-posting"]', "content").catch(() => null));
+    if (bad.length) await emit({ ...report, stops: bad }, 2);
   }
 
   // 3. Read the form as it is now.
@@ -133,7 +217,7 @@ try {
     return { fields, stray: strayEls.length, stray_labels, captcha: !!document.querySelector(CAPTCHA) };
   }, CAPTCHA);
 
-  const p = plan(read.fields, answers, { cv });
+  const p = plan(read.fields, answers, { cv: cvFile });
   if (o.inspect) {
     const mapped = new Set(p.steps.map((x) => x.label));
     const blank = (answers.leave_blank || []).map((b) => ` ${b.toLowerCase()} `);
@@ -196,16 +280,47 @@ try {
 
   // 6. LIVE path (never run in development). Gate already required env + approval + rails.
   if (process.env.KANITHANJ_LIVE_SUBMIT !== "1") await emit({ ...report, stops: ["live refused: env"] }, 2);
+  if (o["test-pause-before-click"]) { // TESTS ONLY (needs --test-fixture): a window to change the world
+    writeFileSync(join(out, "paused-before-click"), "");
+    const until = Date.now() + Number(o["test-pause-before-click"]);
+    while (Date.now() < until && !existsSync(join(home, ".kanithanj/KILL"))) await new Promise((ok) => setTimeout(ok, 100));
+  }
+  // Re-run the live gate under the lock immediately before the click (kill, rails, ledger, audit, approval).
+  const g2 = spawnSync(bin, gargs, { encoding: "utf8" });
+  let gate2 = null;
+  try { gate2 = JSON.parse(g2.stdout); } catch {}
+  if (g2.status !== 0 || !gate2 || !gate2.ok) await emit({ ...report, stops: gate2 ? gate2.stops : [`gate error: ${g2.stderr.trim()}`] }, 2);
+  const moved = pageUrlCheck(page.url(), "before the click");
+  if (isLocal) moved.push(...postingCheck(await page.getAttribute('meta[name="kk-posting"]', "content").catch(() => null)));
+  if (moved.length) await emit({ ...report, stops: moved }, 2);
+  lock && (lock.keep = true); // from the click on, the lock stays unless the row is recorded
+  const before = page.url();
   await submit.click();
-  await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
-  report.submitted = true;
+  // Ashby confirmation: success container, a thank-you text, or a success/confirmation URL.
+  const confirmed = await page.waitForFunction((u0) =>
+    !!document.querySelector(".ashby-application-form-success-container") ||
+    /thank you for applying|application (was |has been )?(submitted|received)/i.test(document.body.innerText) ||
+    (location.href !== u0 && /success|confirm|thank/i.test(location.href)), before, { timeout: Number(o["confirm-timeout"] || 20000) })
+    .then(() => true, () => false);
   report.confirmation = join(out, `${report.pack}-confirmation.png`);
   await page.screenshot({ path: report.confirmation, fullPage: true });
   const t = new Date(), off = -t.getTimezoneOffset(), z = (n) => String(Math.abs(n)).padStart(2, "0");
   const stamp = `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}T${z(t.getHours())}:${z(t.getMinutes())}:${z(t.getSeconds())}${off >= 0 ? "+" : "-"}${z(Math.trunc(off / 60))}:${z(off % 60)}`;
-  const rec = spawnSync(bin, ["record", "--pack", pack, "--ledger", o.ledger, "--manifest", o.manifest, "--submit-time", stamp,
-    "--ensembly-bin", process.env.ENSEMBLY_BIN || "ensembly"], { encoding: "utf8" });
-  report.ledger = rec.status === 0 ? "appended" : `append FAILED (mark unknown, verify by email): ${rec.stderr.trim()}`;
+  const recArgs = ["record", "--pack", pack, "--ledger", o.ledger, "--manifest", o.manifest, ...(o.key ? ["--key", o.key] : []),
+    ...(lock ? ["--lock-token", lock.token] : []),
+    "--submit-time", stamp, "--ensembly-bin", process.env.ENSEMBLY_BIN || "ensembly"];
+  if (!confirmed) {
+    // Clicked but no confirmation seen: do NOT record as submitted; a person checks (email, Ashby) and records by hand.
+    report.submitted = "unknown";
+    report.record_manually = `${bin} ${recArgs.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`;
+    report.stops = [`no Ashby confirmation within ${Number(o["confirm-timeout"] || 20000)} ms: check the submission; if it went through, run record_manually, then remove ${o.ledger}.lock`];
+    await emit(report, 5);
+  }
+  report.submitted = true;
+  // record verifies signature + approve only, then always appends (no second live gate)
+  const rec = spawnSync(bin, recArgs, { encoding: "utf8" });
+  report.ledger = rec.status === 0 ? "appended" : `append FAILED (mark unknown, verify by email; submit lock ${o.ledger}.lock kept): ${rec.stderr.trim()}`;
+  if (rec.status === 0 && lock) lock.keep = false;
   await emit(report, rec.status === 0 ? 0 : 1);
 } finally {
   await browser.close().catch(() => {});

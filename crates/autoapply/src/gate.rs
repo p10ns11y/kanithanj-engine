@@ -18,6 +18,8 @@ pub struct Input<'a> {
     pub live_env: Option<&'a str>,
     /// Company audit store; Err from it = stop (fail closed).
     pub audit: &'a dyn crate::audit::AuditSource,
+    /// Live: token of the submit lock on the ledger (see lock.rs).
+    pub lock_token: Option<&'a str>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -29,76 +31,148 @@ pub struct Outcome {
     pub link: String,
     pub stops: Vec<String>,
     pub notes: Vec<String>,
+    /// Company audit store path the caller resolved (set by the binary).
+    pub audit_store: String,
+    /// Live only: the posting link of the approved, signed manifest entry. The filler must
+    /// open exactly this posting's form.
+    pub approved_link: Option<String>,
+    /// Dry-run only: why the live gate would refuse this pack (the filler will not fill a real
+    /// form while this is non-empty).
+    pub live_blockers: Vec<String>,
 }
 
 pub fn check(i: &Input) -> Result<Outcome, String> {
     let p = pack::load(i.pack_dir)?;
     let mut stops = Vec::new();
     let mut notes = Vec::new();
-    let killed = i.kill_files.iter().any(|k| k.exists());
-    let rows = match i.ledger {
-        Some(l) if l.is_file() => ledger::read(l)?,
-        Some(l) => {
-            notes.push(format!("ledger {} not found: no history", l.display()));
-            vec![]
-        }
-        None => {
-            notes.push("no ledger given: no history".into());
-            vec![]
-        }
-    };
+    // try_exists: a path we cannot check (permissions, I/O error) counts as a kill file
+    let killed = i.kill_files.iter().any(|k| k.try_exists().unwrap_or(true));
+    let rows = ledger_rows(i.ledger, &mut notes)?;
     if let Err(e) = ledger::check_not_duplicate(&rows, &p.link) {
         stops.push(e);
     }
     if let rails::Verdict::Stop(m) = rails::check(&ledger::sent_history(&rows), &p.company, i.now, killed) {
         stops.push(m);
     }
-    // Company audit: re-checked at every gate; reviewed tick comes from the signed manifest entry.
-    let entry = i.manifest.and_then(|(m, _)| m.entries.iter().find(|e| e.pack_id == p.id));
-    match i.audit.status(&p.audit_key(), i.now) {
-        Err(e) => stops.push(format!("company audit store: {e}")),
-        Ok(info) => {
-            if let Err(e) = crate::audit::allows(&info, entry.is_some_and(|e| e.flags_reviewed)) {
-                stops.push(e);
-            } else if i.live_flag {
-                if let Some(e) = entry {
-                    if let Err(err) = manifest::check_entry_audit(e, i.audit, i.now) {
-                        stops.push(format!("live refused: {err}"));
-                    }
-                }
-            }
-        }
-    }
-    let live = i.live_flag;
-    if live {
-        if i.live_env != Some("1") {
-            stops.push(format!("live refused: {LIVE_ENV}=1 is not set"));
-        }
-        if !i.ledger.is_some_and(Path::is_file) {
-            stops.push("live refused: ledger file must exist".into());
-        }
-        match i.manifest {
-            None => stops.push("live refused: no signed manifest".into()),
-            Some((m, key)) => {
-                if let Err(e) = manifest::approved_entry(m, key, &p.id) {
-                    stops.push(format!("live refused: {e}"));
-                }
-            }
-        }
-    } else if let Some((m, key)) = i.manifest {
-        if let Err(e) = manifest::approved_entry(m, key, &p.id) {
-            notes.push(format!("not approved for live: {e}"));
-        }
-    }
+    // Company audit: re-checked at every gate; the reviewed tick only counts from an entry that
+    // passed signature, approval, folder and content checks (never from an edited manifest).
+    let verified = i.manifest.map(|(m, key)| manifest::approved_entry(m, key, &p));
+    let entry = verified.as_ref().and_then(|r| r.as_ref().ok().copied());
+    let live_blockers = if i.live_flag { Vec::new() } else { dry_live_blockers(&verified, &p) };
+    domain_line(i.live_flag, &p, &mut stops, &mut notes);
+    audit_stops(i, &p, entry, &mut stops);
+    let approved_link = if i.live_flag {
+        live_stops(i, &p, &mut stops)
+    } else {
+        not_approved_note(i, &p, &mut notes);
+        None
+    };
     Ok(Outcome {
-        mode: if live { "live" } else { "dry-run" },
+        mode: if i.live_flag { "live" } else { "dry-run" },
         ok: stops.is_empty(),
         pack_id: p.id,
         company: p.company,
         link: p.link,
         stops,
         notes,
+        audit_store: String::new(),
+        approved_link,
+        live_blockers,
     })
+}
+
+fn ledger_rows(l: Option<&Path>, notes: &mut Vec<String>) -> Result<Vec<ledger::Row>, String> {
+    match l {
+        Some(l) if l.is_file() => ledger::read(l),
+        Some(l) => {
+            notes.push(format!("ledger {} not found: no history", l.display()));
+            Ok(vec![])
+        }
+        None => {
+            notes.push("no ledger given: no history".into());
+            Ok(vec![])
+        }
+    }
+}
+
+/// Dry-run: why the live gate would refuse this pack.
+fn dry_live_blockers(verified: &Option<Result<&manifest::Entry, String>>, p: &pack::Pack) -> Vec<String> {
+    let mut b = Vec::new();
+    match verified {
+        None => b.push("no signed manifest".to_string()),
+        Some(Err(e)) => b.push(e.clone()),
+        Some(Ok(_)) => {}
+    }
+    if p.domain.is_none() {
+        b.push("PACK.md has no 'Domain:' line".into());
+    }
+    b
+}
+
+fn domain_line(live: bool, p: &pack::Pack, stops: &mut Vec<String>, notes: &mut Vec<String>) {
+    if p.domain.is_some() {
+        return;
+    }
+    let m = "PACK.md has no 'Domain:' line: company audit looked up by name only";
+    if live {
+        stops.push(format!("live refused: {m}"));
+    } else {
+        notes.push(m.into());
+    }
+}
+
+fn audit_stops(i: &Input, p: &pack::Pack, entry: Option<&manifest::Entry>, stops: &mut Vec<String>) {
+    let info = match i.audit.status(&p.audit_key(), i.now) {
+        Err(e) => return stops.push(format!("company audit store: {e}")),
+        Ok(info) => info,
+    };
+    if let Some(d) = &p.domain {
+        if let Err(e) = crate::audit::org_binding(d, &p.link, info.apply_url.as_deref()) {
+            stops.push(format!("audit binding: {e}"));
+        }
+    }
+    if let Err(e) = crate::audit::allows(&info, entry.is_some_and(|e| e.flags_reviewed)) {
+        return stops.push(e);
+    }
+    if let (true, Some(e)) = (i.live_flag, entry) {
+        if let Err(err) = manifest::check_entry_audit(e, i.audit, i.now) {
+            stops.push(format!("live refused: {err}"));
+        }
+    }
+}
+
+/// Live: env flag, ledger lock, signed approval. Returns the approved posting link.
+fn live_stops(i: &Input, p: &pack::Pack, stops: &mut Vec<String>) -> Option<String> {
+    if i.live_env != Some("1") {
+        stops.push(format!("live refused: {LIVE_ENV}=1 is not set"));
+    }
+    match i.ledger {
+        Some(l) if l.is_file() => {
+            if let Err(e) = crate::lock::holds(l, i.lock_token.unwrap_or("")) {
+                stops.push(format!("live refused: {e}"));
+            }
+        }
+        _ => stops.push("live refused: ledger file must exist".into()),
+    }
+    let Some((m, key)) = i.manifest else {
+        stops.push("live refused: no signed manifest".into());
+        return None;
+    };
+    match manifest::approved_entry(m, key, p) {
+        Ok(e) => Some(crate::ledger::link_key(&e.link)),
+        Err(e) => {
+            stops.push(format!("live refused: {e}"));
+            None
+        }
+    }
+}
+
+fn not_approved_note(i: &Input, p: &pack::Pack, notes: &mut Vec<String>) {
+    if let Some((m, key)) = i.manifest {
+        if let Err(e) = manifest::approved_entry(m, key, p) {
+            notes.push(format!("not approved for live: {e}"));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -115,6 +189,7 @@ mod tests {
         m: manifest::Manifest,
         key: Vec<u8>,
         audit: Fake,
+        token: String,
     }
     fn fx(ledger_text: &str, decision: &str) -> Fx {
         let d = tempfile::tempdir().unwrap();
@@ -142,7 +217,8 @@ mod tests {
         };
         manifest::sign(&mut m, &key);
         let audit = Fake([("Acme".to_string(), info(Verdict::Pass))].into_iter().collect(), false);
-        Fx { kill: d.path().join("KILL"), _d: d, pack, ledger, m, key, audit }
+        let token = crate::lock::acquire(&ledger, "test").unwrap();
+        Fx { kill: d.path().join("KILL"), _d: d, pack, ledger, m, key, audit, token }
     }
     fn input<'a>(f: &'a Fx, kills: &'a [PathBuf], live: bool, env: Option<&'a str>) -> Input<'a> {
         Input {
@@ -154,6 +230,7 @@ mod tests {
             live_flag: live,
             live_env: env,
             audit: &f.audit,
+            lock_token: Some(&f.token),
         }
     }
 
@@ -204,7 +281,8 @@ mod tests {
 
     #[test]
     fn live_ok_only_when_all_three_hold() {
-        let f = fx("", "approve");
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert_eq!(o.mode, "live");
         assert!(o.ok, "{:?}", o.stops);
@@ -262,5 +340,127 @@ mod tests {
         f.audit = Fake([("Acme".to_string(), i)].into_iter().collect(), false);
         let o = check(&input(&f, &[], true, Some("1"))).unwrap();
         assert!(!o.ok && o.stops.iter().any(|s| s.contains("changed")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn live_refused_for_same_basename_in_another_dir() {
+        // review #1: /a/acme approved must not let /b/acme through (same id, same or other content)
+        let f = fx("", "approve");
+        let other_root = f._d.path().join("b");
+        let same = pack::tests::fixture_pack(&other_root, "acme", "Acme");
+        let mut i = input(&f, &[], true, Some("1"));
+        i.pack_dir = &same;
+        let o = check(&i).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("different pack folder")), "{:?}", o.stops);
+        std::fs::write(
+            same.join("PACK.md"),
+            "# Acme - Other Role\nApply: https://jobs.ashbyhq.com/other/9/application\n",
+        )
+        .unwrap();
+        let o = check(&i).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("different pack folder")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn live_refused_when_manifest_has_duplicate_pack_ids() {
+        let mut f = fx("", "approve");
+        let dup = f.m.entries[0].clone();
+        f.m.entries.push(dup);
+        manifest::sign(&mut f.m, &f.key);
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("duplicate pack_id")), "{:?}", o.stops);
+    }
+
+    fn set_domain(f: &mut Fx, domain: &str) {
+        let md = std::fs::read_to_string(f.pack.join("PACK.md")).unwrap();
+        std::fs::write(f.pack.join("PACK.md"), md.replace("Location:", &format!("Domain: {domain}\nLocation:")))
+            .unwrap();
+        let p = pack::load(&f.pack).unwrap();
+        f.m.entries[0].pack_sha256 = p.sha256;
+        manifest::sign(&mut f.m, &f.key);
+        f.audit = Fake([(domain.to_string(), info(Verdict::Pass))].into_iter().collect(), false);
+    }
+
+    #[test]
+    fn live_requires_a_domain_line_bound_to_the_apply_link() {
+        // review #7: no Domain: line -> name lookup only -> not enough for live
+        let f = fx("", "approve");
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("Domain:")), "{:?}", o.stops);
+        // Domain of another (passing) company on this pack's Ashby board -> refused in both modes
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "trusted.example");
+        for live in [false, true] {
+            let o = check(&input(&f, &[], live, Some("1"))).unwrap();
+            assert!(!o.ok && o.stops.iter().any(|s| s.contains("does not match")), "{live} {:?}", o.stops);
+        }
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert!(o.ok, "{:?}", o.stops);
+    }
+
+    #[test]
+    fn live_needs_the_submit_lock_token() {
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        let mut i = input(&f, &[], true, Some("1"));
+        i.lock_token = None;
+        let o = check(&i).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("submit lock")), "{:?}", o.stops);
+        i.lock_token = Some("not-the-token");
+        assert!(!check(&i).unwrap().ok);
+    }
+
+    #[test]
+    fn live_outcome_carries_the_approved_link() {
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        f.m.entries[0].link = "https://jobs.ashbyhq.com/acme/0000-1111".into();
+        manifest::sign(&mut f.m, &f.key);
+        let o = check(&input(&f, &[], true, Some("1"))).unwrap();
+        assert_eq!(o.approved_link.as_deref(), Some("https://jobs.ashbyhq.com/acme/0000-1111"), "{:?}", o.stops);
+        assert!(check(&input(&f, &[], false, None)).unwrap().approved_link.is_none());
+    }
+
+    #[test]
+    fn dry_run_honours_flags_reviewed_only_from_a_verified_entry() {
+        // review #12: an edited (signature-broken) manifest claiming the tick must not pass
+        let mut f = fx("", "approve");
+        with_audit(&mut f, Some(Verdict::Flag), false);
+        f.m.entries[0].audit_verdict = "flag".into();
+        f.m.entries[0].flags_reviewed = true; // edited after signing: signature now wrong
+        let o = check(&input(&f, &[], false, None)).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("reviewed")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn dry_run_lists_what_live_would_refuse() {
+        // review #12: the filler must not fill a real form the live gate would refuse
+        let f = fx("", "approve");
+        let mut i = input(&f, &[], false, None);
+        i.manifest = None;
+        let o = check(&i).unwrap();
+        assert!(o.ok, "dry-run itself still passes: {:?}", o.stops);
+        assert!(o.live_blockers.iter().any(|s| s.contains("Domain:")), "{:?}", o.live_blockers);
+        assert!(o.live_blockers.iter().any(|s| s.contains("manifest")), "{:?}", o.live_blockers);
+        let mut f = fx("", "approve");
+        set_domain(&mut f, "acme.example");
+        assert!(check(&input(&f, &[], false, None)).unwrap().live_blockers.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_kill_path_counts_as_killed() {
+        // review #20: exists() said false on permission errors (fail open)
+        use std::os::unix::fs::PermissionsExt;
+        let f = fx("", "approve");
+        let locked = f._d.path().join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let k = [locked.join("KILL")];
+        let o = check(&input(&f, &k, false, None)).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("kill")), "{:?}", o.stops);
     }
 }

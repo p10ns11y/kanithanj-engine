@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- LOCAL FIXTURE imitating an Ashby application form (jobs.ashbyhq.com). Fictional company. Not a real posting. -->
-<html lang="en"><head><meta charset="utf-8"><title>Product Engineer @ Northwind Robotics</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="kk-posting" content="https://jobs.ashbyhq.com/northwind-fictional/00000000-0000-4000-8000-000000000001/application"><title>Product Engineer @ Northwind Robotics</title>
 <style>
  body{font:15px/1.5 system-ui,sans-serif;background:#fff;color:#1a1a1a;margin:0}
  .ashby-job-posting-header{padding:32px 48px;border-bottom:1px solid #eee}
@@ -14,7 +14,7 @@
 </style></head>
 <body>
 <div class="ashby-job-posting-header"><h1>Product Engineer</h1><p>Northwind Robotics (fictional) · Stockholm</p></div>
-<form id="application" class="ashby-application-form-container" onsubmit="event.preventDefault(); window.__submitted = (window.__submitted||0)+1; document.body.dataset.submitted='yes';">
+<form id="application" class="ashby-application-form-container" onsubmit="event.preventDefault(); window.__submitted = (window.__submitted||0)+1; document.body.dataset.submitted='yes'; /*CONFIRM*/document.body.insertAdjacentHTML('beforeend','<div class=ashby-application-form-success-container>Thank you for applying</div>');/*END*/">
  <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="_systemfield_name">Name<span class="req">*</span></label><input id="_systemfield_name" name="_systemfield_name" type="text" required></div>
  <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="_systemfield_email">Email<span class="req">*</span></label><input id="_systemfield_email" name="_systemfield_email" type="email" required></div>
  <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="_systemfield_phone">Phone</label><input id="_systemfield_phone" name="_systemfield_phone" type="tel"></div>

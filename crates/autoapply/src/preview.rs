@@ -79,6 +79,30 @@ pub struct Card {
     /// Company audit as read at preview time (Err from the store -> unaudited + audit_error).
     pub audit: crate::audit::Info,
     pub audit_error: Option<String>,
+    /// Entry for this pack in a previous approvals manifest (--manifest), if any.
+    pub approval: Option<Approval>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Approval {
+    pub decision: String,
+    pub approved_sha256: String,
+    /// The pack's files hash differently now than when approved: the approval is void and the
+    /// page refuses Approve for this card.
+    pub stale: bool,
+}
+
+/// Match a card to its manifest entry (same pack_id and same canonical folder) and compare the
+/// freshly computed pack sha256 with the approved one.
+pub fn approval_for(p: &Pack, m: &crate::manifest::Manifest) -> Option<Approval> {
+    let canon = |d: &std::path::Path| std::fs::canonicalize(d).ok();
+    let e =
+        m.entries.iter().find(|e| e.pack_id == p.id && canon(std::path::Path::new(&e.pack_dir)) == canon(&p.dir))?;
+    Some(Approval {
+        decision: e.decision.clone(),
+        approved_sha256: e.pack_sha256.clone(),
+        stale: e.pack_sha256 != p.sha256,
+    })
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
@@ -90,6 +114,8 @@ pub struct Summary {
     pub unaudited: usize,
     pub stale: usize,
     pub rail_stopped: usize,
+    /// Cards whose previous approval no longer matches the pack files.
+    pub changed: usize,
 }
 
 /// Daily summary: approvable = rails clear and audit pass; flags are counted apart (they need the tick).
@@ -104,9 +130,13 @@ pub fn summary(cards: &[Card]) -> Summary {
             Stale => s.stale += 1,
             Pass => {}
         }
+        let stale = c.approval.as_ref().is_some_and(|a| a.stale);
+        if stale {
+            s.changed += 1;
+        }
         if !c.rail_ok {
             s.rail_stopped += 1;
-        } else if c.audit.verdict == Pass {
+        } else if c.audit.verdict == Pass && !stale {
             s.approvable += 1;
         }
     }
@@ -123,9 +153,10 @@ pub fn short_rail(stop: &str) -> String {
 
 const TEMPLATE: &str = include_str!("../assets/preview.html");
 
-pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str) -> String {
+pub fn render(cards: &[Card], missing: &[OrderItem], generated_at: &str, audit_store: &str) -> String {
     let data = serde_json::json!({
         "generated_at": generated_at,
+        "audit_store": audit_store,
         "cards": cards.iter().map(|c| {
             let mut v = serde_json::to_value(c).expect("card serializes");
             v["dir"] = serde_json::Value::String(c.pack.dir.display().to_string());
@@ -156,7 +187,14 @@ mod tests {
     fn card(v: crate::audit::Verdict, rail_ok: bool) -> Card {
         let d = tempfile::tempdir().unwrap();
         let p = crate::pack::load(&crate::pack::tests::fixture_pack(d.path(), "x", "X")).unwrap();
-        Card { pack: p, rail: "ready".into(), rail_ok, audit: crate::audit::tests::info(v), audit_error: None }
+        Card {
+            pack: p,
+            rail: "ready".into(),
+            rail_ok,
+            audit: crate::audit::tests::info(v),
+            audit_error: None,
+            approval: None,
+        }
     }
 
     #[test]
@@ -173,7 +211,7 @@ mod tests {
         ];
         assert_eq!(
             summary(&cs),
-            Summary { total: 7, approvable: 1, flag: 1, block: 1, unaudited: 2, stale: 1, rail_stopped: 1 }
+            Summary { total: 7, approvable: 1, flag: 1, block: 1, unaudited: 2, stale: 1, rail_stopped: 1, changed: 0 }
         );
     }
 
@@ -246,9 +284,10 @@ mod tests {
                 rail_ok: true,
                 audit: crate::audit::tests::info(crate::audit::Verdict::Block),
                 audit_error: None,
+                approval: None,
             })
             .collect();
-        let html = render(&cards, &[], "2026-10-27T08:15:00+01:00");
+        let html = render(&cards, &[], "2026-10-27T08:15:00+01:00", "/audits/company-audits.jsonl");
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("Acme Labs") && html.contains("Download approved manifest"));
         assert!(html.contains("\"verdict\":\"block\""), "audit verdict in page data");

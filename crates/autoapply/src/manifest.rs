@@ -54,17 +54,41 @@ fn ct_eq(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Load the key, creating 32 random bytes with mode 0600 if missing. Never logs the key.
-pub fn load_or_create_key(path: &Path) -> Result<Vec<u8>, String> {
-    if path.is_file() {
-        let k = std::fs::read(path).map_err(|e| format!("read key {}: {e}", path.display()))?;
-        if k.len() < 32 {
-            return Err(format!("key {} is shorter than 32 bytes", path.display()));
+/// THE key loader (sign, verify-manifest, gate, record): at least 32 bytes and, on unix, no
+/// group/other permission bits (mode 0600). Never logs the key.
+pub fn load_key(path: &Path) -> Result<Vec<u8>, String> {
+    let md = std::fs::metadata(path).map_err(|e| format!("key {}: {e}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = md.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(format!("key {} has mode {mode:o}: must be 0600 (chmod 600)", path.display()));
         }
-        return Ok(k);
+    }
+    let _ = md;
+    let k = std::fs::read(path).map_err(|e| format!("read key {}: {e}", path.display()))?;
+    if k.len() < 32 {
+        return Err(format!("key {} is shorter than 32 bytes", path.display()));
+    }
+    Ok(k)
+}
+
+/// Load the key (see load_key), creating 32 random bytes with mode 0600 if missing; a new
+/// parent directory (e.g. ~/.kanithanj) is created 0700.
+pub fn load_or_create_key(path: &Path) -> Result<Vec<u8>, String> {
+    if path.exists() {
+        return load_key(path);
     }
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let mut b = std::fs::DirBuilder::new();
+        b.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            b.mode(0o700);
+        }
+        b.create(parent).map_err(|e| e.to_string())?;
     }
     let mut key = vec![0u8; 32];
     use std::io::Read;
@@ -87,12 +111,59 @@ pub fn sign(m: &mut Manifest, key: &[u8]) {
     m.signature = Some(hmac_hex(key, &signing_bytes(m)));
 }
 
-/// Check signature, then that every entry's pack still hashes to the approved sha256.
-pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
+/// Each pack_id may appear once: two `--pack-root`s with the same folder name are ambiguous.
+/// Every entry must carry the current pack-hash scheme tag; older approvals are void.
+pub fn check_hash_scheme(m: &Manifest) -> Result<(), String> {
+    for e in &m.entries {
+        if !e.pack_sha256.starts_with(crate::pack::HASH_SCHEME) {
+            return Err(format!(
+                "pack {}: approval uses an old pack-hash scheme (no {} tag): void, re-approve",
+                e.pack_id,
+                crate::pack::HASH_SCHEME
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn check_unique_ids(m: &Manifest) -> Result<(), String> {
+    let mut ids = std::collections::BTreeSet::new();
+    match m.entries.iter().find(|e| !ids.insert(e.pack_id.as_str())) {
+        Some(e) => Err(format!("manifest has a duplicate pack_id {:?}: refuse (ambiguous approval)", e.pack_id)),
+        None => Ok(()),
+    }
+}
+
+/// Signature and unique pack ids only (no pack hashing).
+pub fn verify_signature(m: &Manifest, key: &[u8]) -> Result<(), String> {
     let sig = m.signature.as_deref().ok_or("manifest is unsigned: run `kanithanj-apply sign` first")?;
     if !ct_eq(sig, &hmac_hex(key, &signing_bytes(m))) {
         return Err("signature mismatch: manifest edited or signed with another key".into());
     }
+    check_unique_ids(m)?;
+    check_hash_scheme(m)
+}
+
+/// After a live submit: the signed manifest approves this pack folder. Nothing else is
+/// re-checked (kill, rails, audit, pack hash): the form is already sent and must be recorded.
+pub fn approved_for_record<'a>(m: &'a Manifest, key: &[u8], pack_dir: &Path) -> Result<&'a Entry, String> {
+    verify_signature(m, key)?;
+    let canon = |d: &Path| std::fs::canonicalize(d).map_err(|err| format!("{}: {err}", d.display()));
+    let me = canon(pack_dir)?;
+    let e = m
+        .entries
+        .iter()
+        .find(|e| canon(Path::new(&e.pack_dir)).is_ok_and(|d| d == me))
+        .ok_or(format!("pack {} is not in the signed manifest", pack_dir.display()))?;
+    if e.decision != "approve" {
+        return Err(format!("pack {} decision is {:?}: not approved", e.pack_id, e.decision));
+    }
+    Ok(e)
+}
+
+/// Check signature, then that every entry's pack still hashes to the approved sha256.
+pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
+    verify_signature(m, key)?;
     for e in &m.entries {
         let now = crate::pack::hash_dir(Path::new(&e.pack_dir))?;
         if now != e.pack_sha256 {
@@ -107,12 +178,25 @@ pub fn verify(m: &Manifest, key: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Live gate helper: the pack must be an approved, signed, unchanged entry.
-pub fn approved_entry<'a>(m: &'a Manifest, key: &[u8], pack_id: &str) -> Result<&'a Entry, String> {
+/// Live gate helper: the pack must be an approved, signed, unchanged entry, and the pack being
+/// gated must be the very folder (canonical path) and content (sha256) that was approved.
+pub fn approved_entry<'a>(m: &'a Manifest, key: &[u8], p: &crate::pack::Pack) -> Result<&'a Entry, String> {
     verify(m, key)?;
-    let e = m.entries.iter().find(|e| e.pack_id == pack_id).ok_or(format!("pack {pack_id} not in manifest"))?;
+    let pack_id = &p.id;
+    let e = m.entries.iter().find(|e| &e.pack_id == pack_id).ok_or(format!("pack {pack_id} not in manifest"))?;
     if e.decision != "approve" {
         return Err(format!("pack {pack_id} decision is {:?} (skip): not approved", e.decision));
+    }
+    let canon = |d: &Path| std::fs::canonicalize(d).map_err(|err| format!("{}: {err}", d.display()));
+    if canon(&p.dir)? != canon(Path::new(&e.pack_dir))? {
+        return Err(format!(
+            "pack {pack_id}: approval is for a different pack folder ({}), not {}",
+            e.pack_dir,
+            p.dir.display()
+        ));
+    }
+    if p.sha256 != e.pack_sha256 {
+        return Err(format!("pack {pack_id}: content differs from the approved sha256: re-approve"));
     }
     Ok(e)
 }
@@ -187,6 +271,17 @@ mod tests {
     }
 
     #[test]
+    fn signed_manifest_with_an_old_untagged_hash_is_void() {
+        // re-review N4: a v1 (untagged) hash must be rejected, not silently compared
+        let d = tempfile::tempdir().unwrap();
+        let key = b"k".repeat(32);
+        let mut m = manifest(d.path());
+        m.entries[0].pack_sha256 = m.entries[0].pack_sha256.trim_start_matches(pack::HASH_SCHEME).to_string();
+        sign(&mut m, &key);
+        assert!(verify(&m, &key).unwrap_err().contains("old pack-hash scheme"));
+    }
+
+    #[test]
     fn sign_then_verify_ok_and_tamper_fails() {
         let d = tempfile::tempdir().unwrap();
         let key = b"k".repeat(32);
@@ -220,9 +315,11 @@ mod tests {
         let key = b"k".repeat(32);
         let mut m = manifest(d.path());
         sign(&mut m, &key);
-        assert_eq!(approved_entry(&m, &key, "acme").unwrap().pack_id, "acme");
-        assert!(approved_entry(&m, &key, "beta").unwrap_err().contains("skip"));
-        assert!(approved_entry(&m, &key, "nope").unwrap_err().contains("not in manifest"));
+        let load = |id: &str| pack::load(&d.path().join(id)).unwrap();
+        assert_eq!(approved_entry(&m, &key, &load("acme")).unwrap().pack_id, "acme");
+        assert!(approved_entry(&m, &key, &load("beta")).unwrap_err().contains("skip"));
+        let nope = pack::load(&pack::tests::fixture_pack(d.path(), "nope", "Nope")).unwrap();
+        assert!(approved_entry(&m, &key, &nope).unwrap_err().contains("not in manifest"));
     }
 
     #[cfg(unix)]
@@ -302,5 +399,25 @@ mod tests {
             f(&mut t);
             assert!(verify(&t, &key).unwrap_err().contains("signature"));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_key_enforces_length_and_mode_and_dir_is_0700() {
+        // review #18
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("kk/approval.key");
+        load_or_create_key(&p).unwrap();
+        assert_eq!(std::fs::metadata(d.path().join("kk")).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(load_key(&p).unwrap().len(), 32);
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(load_key(&p).unwrap_err().contains("0600"));
+        assert!(load_or_create_key(&p).unwrap_err().contains("0600"));
+        let short = d.path().join("short.key");
+        std::fs::write(&short, b"x").unwrap();
+        std::fs::set_permissions(&short, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(load_key(&short).unwrap_err().contains("32"));
+        assert!(load_key(&d.path().join("none.key")).is_err());
     }
 }
