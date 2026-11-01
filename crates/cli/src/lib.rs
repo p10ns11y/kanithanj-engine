@@ -74,6 +74,14 @@ enum CvCmd {
         #[arg(long, default_value = "SI")]
         w: String,
     },
+    /// KSP-136: a pack may hold a CV only when its sha256 is a released cv.pdf. Fails otherwise.
+    PackCheck {
+        #[arg(long)]
+        pdf: PathBuf,
+        /// Release dir holding v<N>/manifest.json
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// KSP-136: list every CV copy under the roots (path, mtime, sha256, source/release mapping,
     /// phone field, optional number check). --strict fails while any copy drifts (KSP-139 slice).
     StaleReport {
@@ -975,6 +983,10 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Cv { cv } => match cv {
             CvCmd::Build { data, template, output, w } => return cv::cmd_build(data, template, output, w),
             CvCmd::Release { data, out, template, w } => return cv::cmd_release(data, out, template, w),
+            CvCmd::PackCheck { pdf, out } => {
+                let b = std::fs::read(pdf).map_err(|e| format!("{}: {e}", pdf.display()))?;
+                return cv_stale::pack_cv_check(&b, out).map(|v| format!("pack cv ok: release v{v}\n"));
+            }
             CvCmd::StaleReport { source, out, roots, digits_file, strict } => {
                 return cv_stale::cmd_stale_report(source, out, roots, digits_file.as_deref(), *strict)
             }
