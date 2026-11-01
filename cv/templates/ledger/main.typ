@@ -12,9 +12,10 @@
 
 #let ym(s) = {
   let p = s.split("-")
+  if p.len() == 1 { return p.at(0) }
   months.at(int(p.at(1)) - 1) + " " + p.at(0)
 }
-#let range(from, to) = [#ym(from) – #ym(to)]
+#let range(from, to) = [#ym(from) – #if to == none [Present] else [#ym(to)]]
 
 #let with-strong(text, strongs) = {
   if strongs.len() == 0 {

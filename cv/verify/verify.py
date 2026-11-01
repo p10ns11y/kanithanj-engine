@@ -170,16 +170,19 @@ def collect_urls(data: dict) -> set[str]:
     return urls
 
 
+# A right-aligned date column ("Jan 2020 – Dec 2022", "2010 – 2016", "Dec 2024 – Present") is not a second column.
+DATE_TAIL = re.compile(r"\s{2,}\S.{0,40}(\d{4}|Present)\s*$")
+
+
 def gate_g6(pdf: Path) -> dict:
     r = run(["pdftotext", "-layout", str(pdf), "-"])
     if r.returncode != 0:
         return {"gate": "G6", "status": "FAIL", "detail": r.stderr.strip() or "pdftotext failed"}
-    date_tail = re.compile(r"\s{2,}\S.{0,40}\d{4}\s*$")
     bad = []
     for i, line in enumerate(r.stdout.splitlines(), 1):
         if not line.strip():
             continue
-        if date_tail.search(line):
+        if DATE_TAIL.search(line):
             continue
         if re.search(r"\S\s{6,}\S", line):
             bad.append(f"line {i}: dual-column gap")
@@ -190,6 +193,8 @@ def gate_g6(pdf: Path) -> dict:
 
 def ym(s: str) -> str:
     months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    if "-" not in s:
+        return s
     y, m = s.split("-")
     return f"{months[int(m) - 1]} {y}"
 

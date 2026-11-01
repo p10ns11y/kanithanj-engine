@@ -16,6 +16,7 @@
   ],
   "properties": {
     "schema": { "const": 1 },
+    "source": { "type": "string", "description": "Optional provenance: where this CV data came from." },
     "person": {
       "type": "object",
       "additionalProperties": false,
@@ -56,7 +57,7 @@
         "title": { "type": "string" },
         "org": { "type": "string" },
         "from": { "$ref": "#/$defs/yearMonth" },
-        "to": { "$ref": "#/$defs/yearMonth" },
+        "to": { "oneOf": [{ "$ref": "#/$defs/yearMonth" }, { "type": "null" }], "description": "null means ongoing." },
         "groups": {
           "type": "array",
           "items": { "$ref": "#/$defs/indGroup" }
@@ -80,6 +81,10 @@
     "yearMonth": {
       "type": "string",
       "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+    },
+    "yearOrYearMonth": {
+      "type": "string",
+      "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2]))?$"
     },
     "linkKind": {
       "type": "string",
@@ -202,8 +207,8 @@
       "properties": {
         "degree": { "type": "string" },
         "institution": { "type": "string" },
-        "from": { "$ref": "#/$defs/yearMonth" },
-        "to": { "$ref": "#/$defs/yearMonth" }
+        "from": { "$ref": "#/$defs/yearOrYearMonth" },
+        "to": { "$ref": "#/$defs/yearOrYearMonth" }
       }
     },
     "publication": {
