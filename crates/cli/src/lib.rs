@@ -28,8 +28,12 @@ pub mod cv_stale;
 pub mod mcp;
 
 #[derive(Parser)]
-#[command(name = "kanithanj")]
+#[command(
+    name = "kanithanj",
+    about = "Find, rank and prepare job applications on this machine. It never submits; you do."
+)]
 struct Cli {
+    /// Tracker home (runs, packs). Default: $KANITHANJ_HOME, else ~/.local/share/kanithanj
     #[arg(long, global = true)]
     home: Option<PathBuf>,
     /// ISO clock override (tests)
@@ -74,7 +78,7 @@ enum CvCmd {
         #[arg(long, default_value = "SI")]
         w: String,
     },
-    /// KSP-136: a pack may hold a CV only when its sha256 is a released cv.pdf. Fails otherwise.
+    /// A pack may hold a CV only when its sha256 is a released cv.pdf. Fails otherwise.
     PackCheck {
         #[arg(long)]
         pdf: PathBuf,
@@ -82,8 +86,8 @@ enum CvCmd {
         #[arg(long)]
         out: PathBuf,
     },
-    /// KSP-136: list every CV copy under the roots (path, mtime, sha256, source/release mapping,
-    /// phone field, optional number check). --strict fails while any copy drifts (KSP-139 slice).
+    /// List every CV copy under the roots (path, mtime, sha256, source/release mapping,
+    /// phone field, optional number check). --strict fails while any copy drifts.
     StaleReport {
         /// The canonical CV record (source of truth)
         #[arg(long)]
@@ -103,6 +107,7 @@ enum CvCmd {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Start a run: read the sources file and record the postings found.
     Sweep {
         #[arg(long)]
         run: String,
@@ -183,6 +188,7 @@ enum Cmd {
         #[arg(long = "out")]
         output: PathBuf,
     },
+    /// Rank the run's postings and show the top picks. Read-only.
     Today {
         #[arg(long)]
         run: String,
@@ -203,17 +209,20 @@ enum Cmd {
         #[arg(long, default_value_t = 5)]
         top: usize,
     },
+    /// Approve one posting for this run.
     Approve {
         #[arg(long)]
         run: String,
         #[arg(long)]
         id: String,
     },
+    /// Prepare the application pack for the approved posting (alias: prepare).
     #[command(alias = "prepare")]
     Pack {
         #[arg(long)]
         run: String,
     },
+    /// Record that you submitted (alias: submitted); --not-yet sets a follow-up.
     #[command(alias = "submitted")]
     Confirm {
         #[arg(long)]
@@ -223,6 +232,7 @@ enum Cmd {
         #[arg(long, default_value_t = 7)]
         followup_days: i64,
     },
+    /// Add a note that steers the next pick.
     Steer {
         #[arg(long)]
         run: String,
@@ -231,6 +241,7 @@ enum Cmd {
         #[arg(long, default_value = "pick")]
         target: String,
     },
+    /// Show where a run is.
     Status {
         #[arg(long)]
         run: String,
@@ -272,7 +283,7 @@ enum Cmd {
         #[arg(long)]
         actions: bool,
     },
-    /// S1 extract over a text file. Schema: {"name": "date|email|url|money|bool_remote|phone|text"}.
+    /// Extract typed fields from a text file. Schema: {"name": "date|email|url|money|bool_remote|phone|text"}.
     Extract {
         file: PathBuf,
         #[arg(long)]
