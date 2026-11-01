@@ -129,6 +129,8 @@ fn stale_unmatched_title_unknown_location_each_fail_their_gate() {
     };
     assert_eq!(fails(post("cursor", "Software Engineer", "Stockholm", None, 30)), ["fresh"]);
     assert_eq!(fails(post("cursor", "Account Executive", "Stockholm", None, 1)), ["title_family"]);
+    assert!(fails(post("oura", "AI Engineer", "Stockholm", None, 1)).is_empty());
+    assert!(fails(post("refurbed", "Senior AI/ML Engineer", "Stockholm", None, 1)).is_empty());
     assert_eq!(fails(post("cursor", "Software Engineer", "Atlantis", None, 1)), ["work_rights"]);
     let mut closed = post("cursor", "Software Engineer", "Stockholm", None, 1);
     closed.open = false;
