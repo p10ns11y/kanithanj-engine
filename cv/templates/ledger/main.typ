@@ -17,7 +17,11 @@
 }
 #let range(from, to) = [#ym(from) – #if to == none [Present] else [#ym(to)]]
 
-#let with-strong(text, strongs) = {
+#let fill-w(s) = s.replace("{{w}}", w)
+
+#let with-strong(raw-text, raw-strongs) = {
+  let text = fill-w(raw-text)
+  let strongs = raw-strongs.map(fill-w)
   if strongs.len() == 0 {
     text
   } else {
@@ -34,7 +38,7 @@
 }
 
 #let summary-text = {
-  let raw = data.summary.default.replace("{{w}}", w)
+  let raw = fill-w(data.summary.default)
   raw
 }
 
