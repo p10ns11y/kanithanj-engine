@@ -15,17 +15,17 @@ pub const REQUIRED: [&str; 10] =
     ["run_id", "step", "status", "system", "si_used", "confidence", "model", "escalated_from", "cache", "data"];
 const OPTIONAL: [&str; 3] = ["t", "ts", "listener"];
 
-/// Statuses each step may carry (schema `allOf` per-step rows).
-pub fn statuses_for(step: &str) -> &'static [&'static str] {
-    match step {
+/// Statuses each step may carry (schema `allOf` per-step rows). An unknown step is an error, never an empty list.
+pub fn statuses_for(step: &str) -> Result<&'static [&'static str], String> {
+    Ok(match step {
         "find" | "why" => &["running", "done", "failed"],
         "pick" | "pack" => &["running", "done", "needs_user", "failed"],
         "apply" => &["running", "done", "needs_user", "focus_field.done", "focus_field.failed", "failed"],
         "confirm" => &["needs_user", "done"],
         "followup" => &["running", "done", "failed", "needs_user"],
         "steer" => &["done", "failed"],
-        _ => &[],
-    }
+        _ => return Err(format!("unknown step {step:?}")),
+    })
 }
 
 fn run_id_re() -> &'static Regex {
@@ -168,7 +168,7 @@ pub fn validate_event(e: &Value) -> Result<(), Vec<String>> {
     }
     if let (Some(st), Some(ss)) = (step, status) {
         if STEPS.contains(&st) && STATUSES.contains(&ss) {
-            x.check(statuses_for(st).contains(&ss), format!("status {ss} not allowed for step {st}"));
+            x.check(statuses_for(st).is_ok_and(|s| s.contains(&ss)), format!("status {ss} not allowed for step {st}"));
         }
     }
     x.done()

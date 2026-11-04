@@ -64,7 +64,7 @@ fn next_steps(step: &str) -> &'static [&'static str] {
 pub fn legal(from: (&str, &str), to: (&str, &str)) -> bool {
     let (fs, fst) = from;
     let (ts, tst) = to;
-    if !LOOP.contains(&ts) || !statuses_for(ts).contains(&tst) || to == ("apply", "done") {
+    if !LOOP.contains(&ts) || !statuses_for(ts).is_ok_and(|s| s.contains(&tst)) || to == ("apply", "done") {
         return false;
     }
     if from == IDLE {

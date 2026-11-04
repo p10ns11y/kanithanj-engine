@@ -91,3 +91,13 @@ fn invalid_cases_rejected() {
         assert!(validate_event(&c["event"]).is_err(), "accepted invalid: {}", c["why_invalid"]);
     }
 }
+
+#[test]
+fn a_misspelled_step_is_an_error_not_an_empty_list() {
+    use kanithanj_core::contract::{statuses_for, STEPS};
+    let err = statuses_for("aply").unwrap_err();
+    assert!(err.contains("aply"), "{err}");
+    for s in STEPS {
+        assert!(!statuses_for(s).unwrap().is_empty(), "step {s} has statuses");
+    }
+}

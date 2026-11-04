@@ -69,7 +69,7 @@ fn human_gates_enforced_even_if_unvalidated() {
 fn no_send_or_submit_without_needs_user() {
     let mut states = vec![IDLE];
     for s in LOOP {
-        for st in statuses_for(s) {
+        for st in statuses_for(s).unwrap() {
             states.push((s, st));
         }
     }
