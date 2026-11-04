@@ -152,6 +152,38 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
     Ok(format!("wrote {}\nverify: {}\n", output.display(), report.display()))
 }
 
+/// `cv build --fit`: like `cmd_build`, but when page count is the only failing check, drop the
+/// lowest-scored bullet and rebuild (at most `cv_fit::MAX_PASSES` times). The input file is never
+/// changed; each pass's data goes to a temp dir outside the repo.
+pub fn cmd_build_fit(data: &Path, template: &str, output: &Path, w: &str, focus: &[String]) -> Result<String, String> {
+    let raw = std::fs::read(data).map_err(|e| format!("{}: {e}", data.display()))?;
+    let mut v: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| format!("{}: {e}", data.display()))?;
+    let tmp = tempfile::Builder::new().prefix("kanithanj-fit-").tempdir().map_err(|e| e.to_string())?;
+    let pass = tmp.path().join("cv.json");
+    let report = output.parent().unwrap_or(Path::new(".")).join("verify.json");
+    let focus: Vec<&str> = focus.iter().map(String::as_str).collect();
+    let mut last = String::new();
+    let dropped = crate::cv_fit::fit_loop(&mut v, &focus, crate::cv_fit::MAX_PASSES, |d| {
+        std::fs::write(&pass, serde_json::to_vec(d).map_err(|e| (e.to_string(), None))?)
+            .map_err(|e| (format!("{}: {e}", pass.display()), None))?;
+        let _ = std::fs::remove_file(&report);
+        match cmd_build(&pass, template, output, w) {
+            Ok(out) => {
+                last = out;
+                Ok(())
+            }
+            Err(e) => {
+                let r = std::fs::read(&report).ok().and_then(|b| serde_json::from_slice(&b).ok());
+                Err((e, r))
+            }
+        }
+    })?;
+    if dropped.is_empty() {
+        return Ok(last);
+    }
+    Ok(format!("{last}fit: dropped {} bullet(s): {}\n", dropped.len(), dropped.join(", ")))
+}
+
 pub fn cmd_verify(pdf: &Path, data: &Path, template: &str, report: &Path, w: &str) -> Result<(), String> {
     let cv_root = find_cv_root()?;
     let staged = stage_root(&cv_root, data)?;

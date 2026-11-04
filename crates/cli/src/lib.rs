@@ -55,6 +55,12 @@ enum CvCmd {
         output: PathBuf,
         #[arg(long, default_value = "SI")]
         w: String,
+        /// When page count is the only failure, drop the lowest-scored bullet and rebuild (max 8 passes).
+        #[arg(long)]
+        fit: bool,
+        /// Job focus tags for bullet scoring with --fit (comma separated).
+        #[arg(long, value_delimiter = ',')]
+        focus: Vec<String>,
     },
     Verify {
         pdf: PathBuf,
@@ -993,7 +999,13 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
-            CvCmd::Build { data, template, output, w } => return cv::cmd_build(data, template, output, w),
+            CvCmd::Build { data, template, output, w, fit, focus } => {
+                return if *fit {
+                    cv::cmd_build_fit(data, template, output, w, focus)
+                } else {
+                    cv::cmd_build(data, template, output, w)
+                };
+            }
             CvCmd::Release { data, out, template, w } => return cv::cmd_release(data, out, template, w),
             CvCmd::PackCheck { pdf, out } => {
                 let b = std::fs::read(pdf).map_err(|e| format!("{}: {e}", pdf.display()))?;
