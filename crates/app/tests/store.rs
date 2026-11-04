@@ -109,9 +109,65 @@ fn drafts_count_versions_and_wal_full_is_set() {
     assert_eq!(s.save_draft("cmd", None, ":steer more Rust").unwrap(), 2);
     assert_eq!(s.draft("cmd").unwrap().unwrap().0, ":steer more Rust");
     assert_eq!(s.draft("none").unwrap(), None);
-    assert_eq!(s.schema_version().unwrap(), 7);
+    assert_eq!(s.schema_version().unwrap(), 8);
     s.close().unwrap();
     let c = rusqlite::Connection::open(&db).unwrap();
     let mode: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
     assert_eq!(mode, "wal");
+}
+
+fn posting_sql(status: &str, reason: Option<&str>, at: Option<&str>) -> String {
+    let q = |v: Option<&str>| v.map_or("NULL".to_string(), |s| format!("'{s}'"));
+    format!(
+        "INSERT INTO posting(url, fingerprint, company, title, location, description, parsed, status, closed_reason, closed_at, first_seen, last_seen)
+         VALUES('https://example.test/p', 'fp', 'Synthetic AB', 'Engineer', 'Remote', '', '{{}}', '{status}', {}, {}, 't0', 't0')",
+        q(reason),
+        q(at)
+    )
+}
+
+#[test]
+fn a_posting_is_open_exactly_when_reason_and_time_are_both_null() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("k.db");
+    open(&db).close().unwrap();
+    let c = rusqlite::Connection::open(&db).unwrap();
+    for (st, r, at) in [("open", None, None), ("closed", Some("gone"), Some("t1"))] {
+        c.execute_batch(&posting_sql(st, r, at)).unwrap();
+    }
+    for (st, r, at) in [
+        ("open", Some("gone"), None),
+        ("open", None, Some("t1")),
+        ("closed", None, None),
+        ("closed", Some("gone"), None),
+        ("closed", None, Some("t1")),
+    ] {
+        let err = c.execute_batch(&posting_sql(st, r, at)).unwrap_err().to_string();
+        assert!(err.contains("open exactly when"), "{st} {r:?} {at:?}: {err}");
+    }
+    // Closing sets all three together; closing half-way aborts.
+    assert!(c.execute_batch("UPDATE posting SET status='closed' WHERE id=1").is_err());
+    c.execute_batch("UPDATE posting SET status='closed', closed_reason='gone', closed_at='t2' WHERE id=1").unwrap();
+}
+
+#[test]
+fn an_old_database_with_a_contradictory_posting_still_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("k.db");
+    let mut c = rusqlite::Connection::open(&db).unwrap();
+    for sql in &kanithanj_app::store::MIGRATIONS[..7] {
+        c.execute_batch(sql).unwrap();
+    }
+    c.pragma_update(None, "user_version", 7).unwrap();
+    c.execute_batch(&posting_sql("open", Some("stray"), None)).unwrap();
+    kanithanj_app::store::migrate(&mut c).unwrap();
+    let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(v, 8);
+    // The legacy row is kept as written, never rewritten or given a made-up time.
+    let reason: Option<String> = c.query_row("SELECT closed_reason FROM posting WHERE id=1", [], |r| r.get(0)).unwrap();
+    assert_eq!(reason.as_deref(), Some("stray"));
+    // Routine writes to it still work; a new contradiction does not.
+    c.execute_batch("UPDATE posting SET last_seen='t9' WHERE id=1").unwrap();
+    assert!(c.execute_batch("UPDATE posting SET closed_at='t9' WHERE id=1").is_err());
+    c.execute_batch("UPDATE posting SET status='closed', closed_reason='stray', closed_at='t9' WHERE id=1").unwrap();
 }

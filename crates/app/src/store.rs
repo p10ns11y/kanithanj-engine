@@ -64,6 +64,16 @@ pub const MIGRATIONS: &[&str] = &[
        start_focus TEXT NOT NULL, steps TEXT NOT NULL, source TEXT NOT NULL);",
     // 7: packs and outcomes (session 8b): versioned packs and an append-only outcome history.
     crate::packs::MIGRATION,
+    // 8: typed posting state. Open exactly when closed_reason and closed_at are both null; closed exactly when both
+    // are set. Older rows are kept as written (none known to break the rule); only new writes to these columns are checked.
+    "CREATE TRIGGER posting_state_insert BEFORE INSERT ON posting
+       WHEN (NEW.status='open') <> (NEW.closed_reason IS NULL AND NEW.closed_at IS NULL)
+         OR (NEW.status='closed' AND (NEW.closed_reason IS NULL OR NEW.closed_at IS NULL))
+       BEGIN SELECT RAISE(ABORT, 'a posting is open exactly when closed_reason and closed_at are both null'); END;
+     CREATE TRIGGER posting_state_update BEFORE UPDATE OF status, closed_reason, closed_at ON posting
+       WHEN (NEW.status='open') <> (NEW.closed_reason IS NULL AND NEW.closed_at IS NULL)
+         OR (NEW.status='closed' AND (NEW.closed_reason IS NULL OR NEW.closed_at IS NULL))
+       BEGIN SELECT RAISE(ABORT, 'a posting is open exactly when closed_reason and closed_at are both null'); END;",
 ];
 
 pub struct Store {
