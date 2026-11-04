@@ -11,5 +11,14 @@
  "reserves": [
   "modal",
   "enode"
- ]
+ ],
+ "engine_top5": [
+  "resend",
+  "pleo",
+  "elevenlabs",
+  "modal",
+  "legora"
+ ],
+ "engine_note": "Pinned output of the rules-only ranker on this fixture (same as tests/rank.rs). Known scores rank first, so modal (64) beats lovable (no score). The 17 Oct human pick chose lovable for a reason not in these inputs.",
+ "min_human_overlap": 4
 }

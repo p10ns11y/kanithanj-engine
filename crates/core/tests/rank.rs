@@ -60,3 +60,11 @@ fn overlap_counts_shared_ids_once() {
     assert_eq!(overlap(&a, &b), 1);
     assert_eq!(overlap(&[], &b), 0);
 }
+
+#[test]
+fn reference_engine_top5_matches_det_ranker() {
+    let r = rank_shortlist(&survivors(), &fx("scores.json"), 5).unwrap();
+    let pinned: Vec<String> =
+        fx("reference.json")["engine_top5"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().into()).collect();
+    assert_eq!(ids(&r), pinned);
+}
