@@ -118,3 +118,34 @@ fn cv_stale_report_lists_copies_and_strict_fails_on_drift() {
     assert!(!e.contains("555"), "never print the value");
     assert!(go(false).0, "without --strict the report is informational");
 }
+
+/// Fit loop: an overlong fictional CV fails a plain build, then fits with `--fit`; a far-too-long
+/// one still fails after 8 passes and writes no PDF.
+#[test]
+#[ignore = "needs typst; run by the cv CI job"]
+fn cv_build_fit_drops_bullets_until_two_pages() {
+    let bin = env!("CARGO_BIN_EXE_kanithanj");
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = tempfile::tempdir().unwrap();
+    let build = |fixture: &str, pdf: &str, fit: bool| {
+        let mut c = Command::new(bin);
+        c.current_dir(&repo).args(["cv", "build", "--data"]).arg(repo.join("cv/fixtures").join(fixture));
+        c.arg("--output").arg(out.path().join(pdf));
+        if fit {
+            c.arg("--fit");
+        }
+        let o = c.output().unwrap();
+        (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    let (ok, log) = build("cv.fit-overlong.json", "plain/cv.pdf", false);
+    assert!(!ok, "plain build should fail on page count: {log}");
+    assert!(!out.path().join("plain/cv.pdf").exists());
+    let (ok, log) = build("cv.fit-overlong.json", "fit/cv.pdf", true);
+    assert!(ok, "{log}");
+    assert!(log.contains("fit: dropped"), "{log}");
+    assert!(std::fs::read(out.path().join("fit/cv.pdf")).unwrap().starts_with(b"%PDF"));
+    let (ok, log) = build("cv.break-overlong.json", "over/cv.pdf", true);
+    assert!(!ok, "{log}");
+    assert!(log.contains("8 passes"), "{log}");
+    assert!(!out.path().join("over/cv.pdf").exists());
+}
