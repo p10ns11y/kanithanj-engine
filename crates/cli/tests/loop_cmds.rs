@@ -370,3 +370,71 @@ fn prepare_pack_names_latest_cv_release_fit_score_and_form_fields() {
     assert_eq!(done["data"]["fit"]["known"], true);
     assert_eq!(done["data"]["form_fields"], 3);
 }
+
+/// Tiny made-up two-page PDF. Never a real CV.
+const TINY_PDF: &[u8] = b"%PDF-1.4\n1 0 obj<</Type /Catalog /Pages 2 0 R>>endobj\n2 0 obj<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>endobj\n3 0 obj<</Type /Page /Parent 2 0 R>>endobj\n4 0 obj<</Type /Page /Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+
+fn choose_tiny(h: &Path) -> (String, String) {
+    let src = h.join("made-up-cv.pdf");
+    std::fs::write(&src, TINY_PDF).unwrap();
+    let out = k(h, &["cv", "choose", src.to_str().unwrap()]).unwrap();
+    (out, kanithanj_cli::cv_release::sha256_hex(TINY_PDF))
+}
+
+#[test]
+fn cv_choose_pins_copy_sha_pages_and_date_in_home() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (out, sha) = choose_tiny(h);
+    assert!(out.contains(&sha) && out.contains("2 pages"), "{out}");
+    assert_eq!(std::fs::read(h.join("cv/chosen/cv.pdf")).unwrap(), TINY_PDF);
+    let m: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.join("cv/chosen/chosen.json")).unwrap()).unwrap();
+    assert_eq!(m["sha256"], sha);
+    assert_eq!(m["pages"], 2);
+    assert_eq!(m["chosen_at"], "2026-10-17");
+    assert_eq!(m["source_name"], "made-up-cv.pdf");
+}
+
+#[test]
+fn cv_choose_refuses_a_non_pdf() {
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("cv.txt");
+    std::fs::write(&src, b"not a pdf").unwrap();
+    let e = k(d.path(), &["cv", "choose", src.to_str().unwrap()]).unwrap_err();
+    assert!(e.contains("not a PDF"), "{e}");
+    assert!(!d.path().join("cv/chosen").exists());
+}
+
+#[test]
+fn prepare_copies_chosen_cv_into_pack_and_lists_its_sha() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (_, sha) = choose_tiny(h);
+    today(h, "run-c1");
+    k(h, &["approve", "--run", "run-c1", "--id", "resend"]).unwrap();
+    k(h, &["prepare", "--run", "run-c1"]).unwrap();
+    let t = pack_text(h, "run-c1");
+    assert!(t.contains("## CV\n\n- Chosen: cv.pdf (made-up-cv.pdf, chosen 2026-10-17, 2 pages)"), "{t}");
+    assert!(t.contains(&format!("- sha256: {sha}")), "{t}");
+    assert_eq!(std::fs::read(h.join("packs/run-c1/cv.pdf")).unwrap(), TINY_PDF);
+    let ev = read_run(&h.join("runs/run-c1.jsonl")).unwrap();
+    let done = ev.iter().find(|e| e["step"] == "pack" && e["status"] == "done").unwrap();
+    assert_eq!(done["data"]["cv"]["chosen"], true);
+    assert_eq!(done["data"]["cv"]["sha256"], sha);
+    assert!(done["data"]["files"].as_array().unwrap().iter().any(|f| f == "packs/run-c1/cv.pdf"));
+}
+
+#[test]
+fn prepare_says_unknown_when_chosen_cv_hash_no_longer_matches() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    choose_tiny(h);
+    std::fs::write(h.join("cv/chosen/cv.pdf"), b"%PDF-1.4 changed").unwrap();
+    today(h, "run-c2");
+    k(h, &["approve", "--run", "run-c2", "--id", "resend"]).unwrap();
+    k(h, &["prepare", "--run", "run-c2"]).unwrap();
+    let t = pack_text(h, "run-c2");
+    assert!(t.contains("## CV\n\n- Unknown: chosen CV changed since `kanithanj cv choose`"), "{t}");
+    assert!(!h.join("packs/run-c2/cv.pdf").exists());
+}
