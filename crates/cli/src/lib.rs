@@ -1054,7 +1054,11 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
-            CvCmd::Choose { pdf } => return cv_choose::choose(&home, pdf, &now),
+            CvCmd::Choose { pdf } => {
+                // The chosen date is the user's local day unless --now pins it.
+                let t = now_arg.clone().unwrap_or_else(|| chrono::Local::now().to_rfc3339());
+                return cv_choose::choose(&home, pdf, &t);
+            }
             CvCmd::Build { data, template, output, w, fit, focus } => {
                 return if *fit {
                     cv::cmd_build_fit(data, template, output, w, focus)
