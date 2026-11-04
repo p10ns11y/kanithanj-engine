@@ -27,6 +27,7 @@ pub mod cv_fit;
 pub mod cv_release;
 pub mod cv_stale;
 pub mod mcp;
+pub mod pack_sections;
 
 #[derive(Parser)]
 #[command(
@@ -659,9 +660,20 @@ fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
         p.source,
         p.published_at.as_deref().unwrap_or("-")
     );
+    let cv = pack_sections::latest_cv_release(&c.home);
+    let ranked = c.load("ranked.json")?.unwrap_or(json!([]));
+    let rk = ranked.as_array().map_or(&[][..], Vec::as_slice);
+    let row = rk.iter().position(|r| r["posting_id"] == pid.as_str()).map(|i| (i, rk.len(), &rk[i]));
+    let (fit_text, fit) = pack_sections::fit_section(row);
+    let form_path = c.home.join("forms").join(format!("{pid}.json"));
+    let form = if form_path.exists() { Some(read_json(&form_path)?) } else { None };
+    let (form_text, n_fields) = pack_sections::form_section(&pid, form.as_ref());
+    let body = format!("{body}\n{}\n{fit_text}\n{form_text}", pack_sections::cv_section(cv.as_ref()));
     std::fs::write(&out, body).map_err(|e| e.to_string())?;
     let files = json!([format!("packs/{}/PACK.md", c.run_id)]);
-    c.emit(c.ev("pack", "done").model("det:pack@1").data(json!({"id": pid, "files": files})))?;
+    let cvj = cv.as_ref().map(|c| json!({"version": c.version, "sha256": c.sha256}));
+    let d = json!({"id": pid, "files": files, "cv": cvj, "fit": fit, "form_fields": n_fields});
+    c.emit(c.ev("pack", "done").model("det:pack@1").data(d))?;
     c.emit(c.ev("apply", "needs_user").data(json!({"awaits": "confirm_submitted", "url": p.url})))?;
     let d = json!({"awaits": "confirm_submitted", "actions": ["confirm_submitted", "not_yet"]});
     c.emit(c.ev("confirm", "needs_user").data(d))?;
