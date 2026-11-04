@@ -910,6 +910,20 @@ fn cmd_extract(file: &Path, schema: &str, provider: &str) -> Result<String, Stri
     Ok(out)
 }
 
+/// Run ids for sample and walkthrough runs. These never go to the default tracker home.
+const SAMPLE_RUN_PREFIXES: [&str; 4] = ["run-sample-", "sample-", "run-walkthrough-", "walkthrough-"];
+
+/// A sample or walkthrough run needs an explicit home (--home or $KANITHANJ_HOME), so it can
+/// never land in the real tracker by accident. Other run ids pass unchanged.
+fn refuse_sample_on_default_home(run: &str, home_explicit: bool) -> Result<(), String> {
+    if home_explicit || !SAMPLE_RUN_PREFIXES.iter().any(|p| run.starts_with(p)) {
+        return Ok(());
+    }
+    Err(format!(
+        "run {run} is a sample run: pass --home <dir> or set KANITHANJ_HOME (refusing the default tracker home)"
+    ))
+}
+
 fn default_home() -> PathBuf {
     if let Ok(h) = std::env::var("KANITHANJ_HOME") {
         return h.into();
@@ -955,12 +969,19 @@ fn dispatch_why(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
 /// Run one CLI invocation. Returns stdout text, or the error that ends the process.
 pub fn run(args: &[&str]) -> Result<String, String> {
     let cli = Cli::try_parse_from(args).map_err(|e| e.to_string())?;
+    let home_explicit = cli.home.is_some() || std::env::var_os("KANITHANJ_HOME").is_some();
     let home = cli.home.unwrap_or_else(default_home);
     let now_arg = cli.now.clone();
     let now = cli.now.unwrap_or_else(|| Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-    let open = |run: &str| Ctx::open(&home, &now, run);
+    let open = |run: &str| {
+        refuse_sample_on_default_home(run, home_explicit)?;
+        Ctx::open(&home, &now, run)
+    };
     let mut c = match &cli.cmd {
-        Cmd::Demo { run, fixtures } => return cmd_demo(&home, &now, run, fixtures),
+        Cmd::Demo { run, fixtures } => {
+            refuse_sample_on_default_home(run, home_explicit)?;
+            return cmd_demo(&home, &now, run, fixtures);
+        }
         Cmd::Serve { a2a: Some(addr), fixtures: Some(f), allow, .. } => {
             let mut a = a2a::A2a::new(&home, f, &now, allow)?;
             a2a::serve_a2a(&mut a, addr, None, |x| eprintln!("A2A on http://{x}/ (card at /.well-known/agent.json)"))?;
