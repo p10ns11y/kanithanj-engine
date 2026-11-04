@@ -142,3 +142,43 @@ fn today_accepts_a_plain_board_file_and_approve_emits_real_why() {
         assert_eq!(validate_event(e), Ok(()), "{e}");
     }
 }
+
+/// Sample and walkthrough runs must never land in the default tracker home
+/// (~/.local/share/kanithanj). They need --home or $KANITHANJ_HOME; normal runs are unchanged.
+#[test]
+fn sample_runs_refuse_the_default_home() {
+    let bin = env!("CARGO_BIN_EXE_kanithanj");
+    let fake_home = tempfile::tempdir().unwrap();
+    let default = fake_home.path().join(".local/share/kanithanj");
+    let go = |args: &[&str], kh: Option<&Path>| {
+        let mut c = std::process::Command::new(bin);
+        c.env("HOME", fake_home.path()).env_remove("KANITHANJ_HOME").args(["--now", NOW]).args(args);
+        if let Some(h) = kh {
+            c.env("KANITHANJ_HOME", h);
+        }
+        let o = c.output().unwrap();
+        (o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned())
+    };
+    let f = fix();
+    let f = f.to_str().unwrap();
+    for id in ["run-sample-20261103", "sample-1", "walkthrough-resend", "run-walkthrough-2"] {
+        let (ok, err) = go(&["demo", "--run", id, "--fixtures", f], None);
+        assert!(!ok, "{id} should be refused");
+        assert!(err.contains("--home"), "{err}");
+        let (ok, err) = go(&["status", "--run", id], None);
+        assert!(!ok && err.contains("--home"), "{id}: {err}");
+    }
+    assert!(!default.join("runs").exists(), "sample run wrote to the default home");
+
+    let other = tempfile::tempdir().unwrap();
+    let (ok, err) =
+        go(&["--home", other.path().to_str().unwrap(), "demo", "--run", "run-sample-a", "--fixtures", f], None);
+    assert!(ok, "{err}");
+    let (ok, err) = go(&["demo", "--run", "run-sample-b", "--fixtures", f], Some(other.path()));
+    assert!(ok, "{err}");
+    assert!(other.path().join("runs/run-sample-b.jsonl").is_file());
+
+    let (ok, err) = go(&["demo", "--run", "run-real-1", "--fixtures", f], None);
+    assert!(ok, "normal run on the default home: {err}");
+    assert!(default.join("runs/run-real-1.jsonl").is_file());
+}
