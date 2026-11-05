@@ -23,6 +23,7 @@ pub mod a2a;
 pub mod acp;
 pub mod agui;
 pub mod cv;
+pub mod cv_choose;
 pub mod cv_fit;
 pub mod cv_release;
 pub mod cv_stale;
@@ -47,6 +48,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CvCmd {
+    /// Pin one PDF as the CV for packs: copies it to <home>/cv/chosen/ with its sha256, page count and date.
+    Choose { pdf: PathBuf },
     Build {
         #[arg(long)]
         data: PathBuf,
@@ -668,10 +671,22 @@ fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
     let form_path = c.home.join("forms").join(format!("{pid}.json"));
     let form = if form_path.exists() { Some(read_json(&form_path)?) } else { None };
     let (form_text, n_fields) = pack_sections::form_section(&pid, form.as_ref());
-    let body = format!("{body}\n{}\n{fit_text}\n{form_text}", pack_sections::cv_section(cv.as_ref()));
+    let mut files = vec![format!("packs/{}/PACK.md", c.run_id)];
+    let (cv_text, cvj) = match cv_choose::chosen(&c.home) {
+        cv_choose::ChosenCv::Ok(ch) => {
+            std::fs::copy(&ch.pdf, out.with_file_name("cv.pdf")).map_err(|e| e.to_string())?;
+            files.push(format!("packs/{}/cv.pdf", c.run_id));
+            (cv_choose::chosen_section(&ch), json!({"chosen": true, "sha256": ch.sha256}))
+        }
+        cv_choose::ChosenCv::Changed => (cv_choose::CHANGED_SECTION.into(), json!({"chosen": false, "known": false})),
+        cv_choose::ChosenCv::None => (
+            pack_sections::cv_section(cv.as_ref()),
+            cv.as_ref().map_or(Value::Null, |c| json!({"version": c.version, "sha256": c.sha256})),
+        ),
+    };
+    let body = format!("{body}\n{cv_text}\n{fit_text}\n{form_text}");
     std::fs::write(&out, body).map_err(|e| e.to_string())?;
-    let files = json!([format!("packs/{}/PACK.md", c.run_id)]);
-    let cvj = cv.as_ref().map(|c| json!({"version": c.version, "sha256": c.sha256}));
+    let files = json!(files);
     let d = json!({"id": pid, "files": files, "cv": cvj, "fit": fit, "form_fields": n_fields});
     c.emit(c.ev("pack", "done").model("det:pack@1").data(d))?;
     c.emit(c.ev("apply", "needs_user").data(json!({"awaits": "confirm_submitted", "url": p.url})))?;
@@ -1039,6 +1054,11 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
+            CvCmd::Choose { pdf } => {
+                // The chosen date is the user's local day unless --now pins it.
+                let t = now_arg.clone().unwrap_or_else(|| chrono::Local::now().to_rfc3339());
+                return cv_choose::choose(&home, pdf, &t);
+            }
             CvCmd::Build { data, template, output, w, fit, focus } => {
                 return if *fit {
                     cv::cmd_build_fit(data, template, output, w, focus)
