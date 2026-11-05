@@ -318,3 +318,55 @@ fn select_with_general_prints_three_scores_with_coverage_and_score_cmd_returns_j
     let v: serde_json::Value = serde_json::from_str(&j).unwrap();
     assert!(v[0]["combined"]["coverage"].is_number(), "{}", v[0]);
 }
+
+fn pack_text(h: &Path, run_id: &str) -> String {
+    std::fs::read_to_string(h.join("packs").join(run_id).join("PACK.md")).unwrap()
+}
+
+#[test]
+fn prepare_pack_marks_cv_fit_and_form_unknown_when_absent() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-p1");
+    k(h, &["approve", "--run", "run-p1", "--id", "legora"]).unwrap();
+    k(h, &["prepare", "--run", "run-p1"]).unwrap();
+    let t = pack_text(h, "run-p1");
+    assert!(t.contains("## CV\n\n- Unknown: no released CV under cv/releases"), "{t}");
+    assert!(t.contains("## Fit score\n\n- Unknown"), "{t}");
+    assert!(t.contains("## Form fields to fill\n\n- Unknown: no form capture at forms/legora.json"), "{t}");
+}
+
+#[test]
+fn prepare_pack_names_latest_cv_release_fit_score_and_form_fields() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    for (v, sha) in [("v1", "aaa"), ("v2", "bbb"), ("v10", "ccc")] {
+        let dir = h.join("cv/releases").join(v);
+        std::fs::create_dir_all(&dir).unwrap();
+        let m = format!(r#"{{"template":"ledger","files":{{"cv.pdf":"{sha}"}}}}"#);
+        std::fs::write(dir.join("manifest.json"), m).unwrap();
+        std::fs::write(dir.join("cv.pdf"), b"%PDF").unwrap();
+    }
+    std::fs::create_dir_all(h.join("forms")).unwrap();
+    std::fs::write(
+        h.join("forms/resend.json"),
+        r#"{"source":"ashby","fetched_at":"2026-11-04T17:00:00+01:00","fields":[
+            {"label":"Name","type":"String","required":true},
+            {"label":"Resume","type":"File","required":true},
+            {"label":"LinkedIn","type":"String","required":false}]}"#,
+    )
+    .unwrap();
+    today(h, "run-p2");
+    k(h, &["approve", "--run", "run-p2", "--id", "resend"]).unwrap();
+    k(h, &["prepare", "--run", "run-p2"]).unwrap();
+    let t = pack_text(h, "run-p2");
+    assert!(t.contains("- Release: v10 (cv/releases/v10/cv.pdf)") && t.contains("- sha256: ccc"), "{t}");
+    assert!(t.contains("- Known: 82 (rubric_estimate), rank 1 of"), "{t}");
+    assert!(t.contains("Read-only, from ashby at 2026-11-04T17:00:00+01:00. Nothing is filled for you."), "{t}");
+    assert!(t.contains("- [ ] Name (String, required)") && t.contains("- [ ] LinkedIn (String, optional)"), "{t}");
+    let ev = read_run(&h.join("runs/run-p2.jsonl")).unwrap();
+    let done = ev.iter().find(|e| e["step"] == "pack" && e["status"] == "done").unwrap();
+    assert_eq!(done["data"]["cv"]["version"], "v10");
+    assert_eq!(done["data"]["fit"]["known"], true);
+    assert_eq!(done["data"]["form_fields"], 3);
+}
