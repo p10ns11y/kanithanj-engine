@@ -438,3 +438,33 @@ fn prepare_says_unknown_when_chosen_cv_hash_no_longer_matches() {
     assert!(t.contains("## CV\n\n- Unknown: chosen CV changed since `kanithanj cv choose`"), "{t}");
     assert!(!h.join("packs/run-c2/cv.pdf").exists());
 }
+
+#[test]
+fn cv_choose_refuses_a_missing_file() {
+    let d = tempfile::tempdir().unwrap();
+    let missing = d.path().join("gone.pdf");
+    let e = k(d.path(), &["cv", "choose", missing.to_str().unwrap()]).unwrap_err();
+    assert!(e.contains("gone.pdf"), "{e}");
+    assert!(!d.path().join("cv/chosen").exists());
+}
+
+#[test]
+fn cv_choose_replaces_a_prior_pin() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (_, sha1) = choose_tiny(h);
+    let src2 = h.join("other.pdf");
+    // One-page made-up PDF. Never a real CV.
+    let pdf2: &[u8] = b"%PDF-1.4\n1 0 obj<</Type /Catalog /Pages 2 0 R>>endobj\n2 0 obj<</Type /Pages /Kids [3 0 R] /Count 1>>endobj\n3 0 obj<</Type /Page /Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+    std::fs::write(&src2, pdf2).unwrap();
+    let out = k(h, &["cv", "choose", src2.to_str().unwrap()]).unwrap();
+    let sha2 = kanithanj_cli::cv_release::sha256_hex(pdf2);
+    assert_ne!(sha1, sha2);
+    assert!(out.contains(&sha2) && out.contains("1 pages"), "{out}");
+    assert_eq!(std::fs::read(h.join("cv/chosen/cv.pdf")).unwrap(), pdf2);
+    let m: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.join("cv/chosen/chosen.json")).unwrap()).unwrap();
+    assert_eq!(m["sha256"], sha2);
+    assert_eq!(m["pages"], 1);
+    assert_eq!(m["source_name"], "other.pdf");
+}
