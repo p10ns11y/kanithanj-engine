@@ -974,7 +974,14 @@ fn dispatch_why(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
 
 /// Run one CLI invocation. Returns stdout text, or the error that ends the process.
 pub fn run(args: &[&str]) -> Result<String, String> {
-    let cli = Cli::try_parse_from(args).map_err(|e| e.to_string())?;
+    let cli = match Cli::try_parse_from(args) {
+        Ok(c) => c,
+        // Help and version are answers, not failures: exit 0.
+        Err(e) if matches!(e.kind(), clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion) => {
+            return Ok(e.to_string());
+        }
+        Err(e) => return Err(e.to_string()),
+    };
     let home_explicit = cli.home.is_some() || std::env::var_os("KANITHANJ_HOME").is_some();
     let home = cli.home.unwrap_or_else(default_home);
     let now_arg = cli.now.clone();

@@ -2,7 +2,7 @@
 use kanithanj_cli::run;
 
 fn help() -> String {
-    run(&["kanithanj", "--help"]).unwrap_err()
+    run(&["kanithanj", "--help"]).unwrap()
 }
 
 #[test]
@@ -36,4 +36,11 @@ fn help_has_no_internal_ticket_ids() {
     for bad in ["KSP-", "S1 extract"] {
         assert!(!h.contains(bad), "{bad} in help");
     }
+}
+
+#[test]
+fn help_and_version_are_success_not_errors() {
+    assert!(run(&["kanithanj", "--help"]).is_ok(), "--help must exit 0");
+    assert!(run(&["kanithanj", "cv", "build", "--help"]).is_ok(), "subcommand --help must exit 0");
+    assert!(run(&["kanithanj", "no-such-cmd"]).is_err(), "bad args still fail");
 }
