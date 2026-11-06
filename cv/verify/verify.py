@@ -199,12 +199,26 @@ def ym(s: str) -> str:
     return f"{months[int(m) - 1]} {y}"
 
 
+_W_SLUG = re.compile(r"\{\{w_([^}]+)\}\}")
+
+
+def fill_w(text: str, w: str) -> str:
+    """{{w}} becomes the walkthrough. {{w_<slug>}} becomes '{w} ' only when w matches slug."""
+
+    def repl(match: re.Match[str]) -> str:
+        if match.group(1).casefold() == w.casefold():
+            return f"{w} "
+        return ""
+
+    return _W_SLUG.sub(repl, text).replace("{{w}}", w)
+
+
 def expected_sequence(data: dict, w: str) -> list[str]:
     seq = [
         data["person"]["name"],
         data["person"]["email"],
         "Summary",
-        data["summary"]["default"].replace("{{w}}", w).split(".")[0][:40],
+        fill_w(data["summary"]["default"], w).split(".")[0][:40],
         "Skills",
         "Independent",
         data["independent"]["title"],
