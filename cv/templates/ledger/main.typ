@@ -109,10 +109,14 @@
     })
     [
       #text(font: medium-font, size: scale.sm)[#g.title]
+      #set list(spacing: space.sm)
       #items.join()
     ]
   })
-  role-block("independent", head, groups.join())
+  for (i, gbody) in groups.enumerate() {
+    let title = if i == 0 { head } else { [] }
+    role-block("ind-group-" + ind.groups.at(i).id, title, gbody)
+  }
 }
 
 #set page(
