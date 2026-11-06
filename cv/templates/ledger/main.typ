@@ -17,7 +17,11 @@
 }
 #let range(from, to) = [#ym(from) – #if to == none [Present] else [#ym(to)]]
 
-#let fill-w(s) = s.replace("{{w}}", w)
+#let fill-w(s) = {
+  s.replace(regex("\{\{w_([^}]+)\}\}"), m => {
+    if lower(m.captures.at(0)) == lower(w) { w + " " } else { "" }
+  }).replace("{{w}}", w)
+}
 
 #let with-strong(raw-text, raw-strongs) = {
   let text = fill-w(raw-text)
