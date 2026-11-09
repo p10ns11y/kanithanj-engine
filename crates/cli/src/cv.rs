@@ -115,7 +115,21 @@ pub fn cmd_build(data: &Path, template: &str, output: &Path, w: &str) -> Result<
 }
 
 /// `epoch` pins the PDF creation date (typst honours SOURCE_DATE_EPOCH) so equal inputs give equal bytes.
+/// Claims are resolved from `data` (the file the caller asked to build).
 pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: Option<u64>) -> Result<String, String> {
+    build_and_verify(data, template, output, w, epoch, data)
+}
+
+/// Like `cmd_build_at`, but G10 looks up claims next to `claims_from` (the user's file), not a
+/// staged copy that has no sibling table.
+fn build_and_verify(
+    data: &Path,
+    template: &str,
+    output: &Path,
+    w: &str,
+    epoch: Option<u64>,
+    claims_from: &Path,
+) -> Result<String, String> {
     let cv_root = find_cv_root()?;
     if !cv_root.join("templates").join(template).join("main.typ").is_file() {
         return Err(format!("unknown template {template}"));
@@ -164,7 +178,7 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
     }
 
     let report = parent.join("verify.json");
-    if let Err(e) = verify_at(&cv_root, root, &tmp, template, &report, w, data) {
+    if let Err(e) = verify_at(&cv_root, root, &tmp, template, &report, w, claims_from) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
@@ -187,7 +201,7 @@ pub fn cmd_build_fit(data: &Path, template: &str, output: &Path, w: &str, focus:
         std::fs::write(&pass, serde_json::to_vec(d).map_err(|e| (e.to_string(), None))?)
             .map_err(|e| (format!("{}: {e}", pass.display()), None))?;
         let _ = std::fs::remove_file(&report);
-        match cmd_build(&pass, template, output, w) {
+        match build_and_verify(&pass, template, output, w, None, data) {
             Ok(out) => {
                 last = out;
                 Ok(())
@@ -275,7 +289,8 @@ pub fn cmd_release(data: &Path, out: &Path, template: &str, w: &str) -> Result<S
     };
     let files = template_files(&cv_root)?;
     let build = |staged: &Path, pdf: &Path| -> Result<(), String> {
-        cmd_build_at(staged, template, pdf, w, Some(epoch)).map(|_| ())
+        // `staged` is a private copy (no sibling claims). Resolve G10 against the caller's file.
+        build_and_verify(staged, template, pdf, w, Some(epoch), data).map(|_| ())
     };
     let o = crate::cv_release::release(data, out, template, w, &files, epoch, build)?;
     let state = if o.reused { "unchanged" } else { "built" };
