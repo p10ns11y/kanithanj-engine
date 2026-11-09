@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "base": "cv/fixtures/cv.release.json",
+  "template": "ledger",
+  "w": "SI",
+  "persona": "Alex Example",
+  "rows": [
+    {
+      "id": "stockholm-forward-deployed-engineer",
+      "city": "Stockholm",
+      "role": "Forward Deployed Engineer",
+      "person": {
+        "location": "Stockholm, Sweden",
+        "headline": "Forward Deployed Engineer"
+      },
+      "summary": "Forward-deployed engineer in Stockholm who ships customer integrations. Writes about {{w}} systems with a focus on measurable outcomes."
+    },
+    {
+      "id": "berlin-staff-software-engineer",
+      "city": "Berlin",
+      "role": "Staff Software Engineer",
+      "person": {
+        "location": "Berlin, Germany",
+        "headline": "Staff Software Engineer"
+      },
+      "summary": "Staff software engineer in Berlin building reliable platforms. Writes about {{w}} systems with a focus on measurable outcomes."
+    },
+    {
+      "id": "london-software-engineer-identity",
+      "city": "London",
+      "role": "Software Engineer, Identity and Access Management",
+      "person": {
+        "location": "London, United Kingdom",
+        "headline": "Software Engineer, Identity and Access Management"
+      },
+      "summary": "Software engineer in London focused on identity and access platforms. Writes about {{w}} systems with a focus on measurable outcomes."
+    },
+    {
+      "id": "remote-eu-senior-software-engineer",
+      "city": "Remote EU",
+      "role": "Senior Software Engineer",
+      "person": {
+        "location": "Remote, EU",
+        "headline": "Senior Software Engineer"
+      },
+      "summary": "Senior software engineer working remotely across the EU. Writes about {{w}} systems with a focus on measurable outcomes."
+    }
+  ]
+}
