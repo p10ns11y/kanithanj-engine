@@ -7,7 +7,9 @@
     "content-bottom-mm": 280,
     "column-width-mm": 180,
     "page-width-mm": 210,
-    "page-height-mm": 297
+    "page-height-mm": 297,
+    "line-pitch-pt": 20.98,
+    "line-box-pt": 6.98
   },
   {
     "kind": "para-start",
@@ -21,6 +23,6 @@
     "id": "summary",
     "page": 2,
     "x-pt": 42.5,
-    "y-pt": 55.0
+    "y-pt": 55.168976377952756
   }
 ]

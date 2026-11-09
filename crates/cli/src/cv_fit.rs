@@ -39,7 +39,10 @@ pub fn drop_lowest(data: &mut Value, focus: &[&str]) -> Option<String> {
 pub const MAX_PASSES: usize = 8;
 
 /// True when the verify report's only failure is G5 page count (too many pages).
-/// A thin page 2 or any other failing check is not fixable by dropping bullets.
+/// A thin page 2 is not. G4 beside G5 is not either: the fit loop only deletes experience
+/// bullets, and G4 measures the summary and publication paragraphs. Shortening a role
+/// shifts the page break but does not edit the split paragraph, so the loop stops and
+/// reports the orphan instead of trimming toward a guess.
 pub fn page_count_is_sole_failure(report: &Value) -> bool {
     let Some(checks) = report["checks"].as_array() else { return false };
     let fails: Vec<&Value> = checks.iter().filter(|c| c["status"] == "FAIL").collect();
@@ -142,6 +145,10 @@ mod tests {
         assert!(!page_count_is_sole_failure(&report(&[])));
         assert!(!page_count_is_sole_failure(&report(&[("G5", "page 2 fill 12% < 30%")])));
         assert!(!page_count_is_sole_failure(&report(&[("G5", "page count 3 not in 1..2"), ("G6", "x")])));
+        assert!(!page_count_is_sole_failure(&report(&[
+            ("G4", "p: 1 line(s) before page break (<2)"),
+            ("G5", "page count 3 not in 1..2"),
+        ])));
         assert!(!page_count_is_sole_failure(&json!({})));
     }
 

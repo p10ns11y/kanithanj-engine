@@ -4,22 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from verify import (
-    LINE_PT,
-    gate_g1,
-    gate_g2,
-    gate_g3,
-    gate_g4,
-    gate_g6,
-    line_pt_from_tokens,
-    mm_bounds_from_probes,
-    typst_query,
-)
+from verify import gate_g1, gate_g2, gate_g3, gate_g4, gate_g6, mm_bounds_from_probes, typst_query
 
 MM_TO_PT = 72.0 / 25.4
 REPO = Path(__file__).resolve().parents[2]
@@ -105,41 +96,90 @@ class GateFailureTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         year_2023 = [i for i in ids if i.endswith("-2023")]
         self.assertGreaterEqual(len(year_2023), 2, ids)
-        bounds = sample_bounds()
-        widow = {
-            "kind": "para-end",
-            "id": "pub-1-2023",
-            "page": 2,
-            "x-pt": 42.5,
-            "y-pt": bounds["top"] + 0.5 * LINE_PT,
-        }
-        synthetic = [
+        bounds = mm_bounds_from_probes(probes)
+        box = next(p["line-box-pt"] for p in probes if p.get("kind") == "layout-bounds")
+        synthetic = [p for p in probes if p.get("kind") == "layout-bounds"] + [
             {"kind": "para-start", "id": "pub-0-2023", "page": 1, "x-pt": 42.5, "y-pt": 200.0},
             {"kind": "para-end", "id": "pub-0-2023", "page": 1, "x-pt": 42.5, "y-pt": 220.0},
             {"kind": "para-start", "id": "pub-1-2023", "page": 1, "x-pt": 42.5, "y-pt": 400.0},
-            widow,
+            {
+                "kind": "para-end",
+                "id": "pub-1-2023",
+                "page": 2,
+                "x-pt": 42.5,
+                "y-pt": bounds["top"] + box,
+            },
         ]
         result = gate_g4(synthetic, bounds)
         self.assertEqual(result["status"], "FAIL")
-        self.assertIn("pub-1-2023", result["detail"])
+        self.assertIn("pub-1-2023: 1 line(s) after page break", result["detail"])
         self.assertNotIn("pub-0-2023", result["detail"])
 
-    def test_g4_line_height_comes_from_tokens(self) -> None:
-        tokens = CV_ROOT / "templates" / "tokens.typ"
-        self.assertAlmostEqual(LINE_PT, line_pt_from_tokens(tokens))
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "tokens.typ"
-            path.write_text("#let scale = (\n  base: 9pt,\n)\n#let leading = 2\n")
-            self.assertAlmostEqual(line_pt_from_tokens(path), 18.0)
+    def test_g4_duplicate_id_fails(self) -> None:
+        bounds = sample_bounds()
+        probes = [
+            {"kind": "layout-bounds", "line-pitch-pt": 20.98, "line-box-pt": 6.98},
+            {"kind": "para-start", "id": "pub-0", "page": 1, "x-pt": 42.5, "y-pt": 80.0},
+            {"kind": "para-start", "id": "pub-0", "page": 1, "x-pt": 42.5, "y-pt": 120.0},
+            {"kind": "para-end", "id": "pub-0", "page": 1, "x-pt": 42.5, "y-pt": 90.0},
+        ]
+        result = gate_g4(probes, bounds)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("duplicate para id pub-0", result["detail"])
 
-    def test_publication_list_spacing_matches_ledger(self) -> None:
-        work = Path(tempfile.mkdtemp())
-        pdf = work / "release.pdf"
+    def test_g4_end_without_start_fails(self) -> None:
+        bounds = sample_bounds()
+        probes = [
+            {"kind": "layout-bounds", "line-pitch-pt": 20.98, "line-box-pt": 6.98},
+            {"kind": "para-end", "id": "summary", "page": 1, "x-pt": 42.5, "y-pt": 100.0},
+        ]
+        result = gate_g4(probes, bounds)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["detail"], "missing para-start for summary")
+
+    def test_g4_missing_pitch_fails_only_that_gate(self) -> None:
+        bounds = sample_bounds()
+        probes = [
+            {"kind": "para-start", "id": "p", "page": 1, "x-pt": 42.5, "y-pt": 80.0},
+            {"kind": "para-end", "id": "p", "page": 2, "x-pt": 42.5, "y-pt": 90.0},
+        ]
+        result = gate_g4(probes, bounds)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["detail"], "line pitch missing from layout probes")
+        self.assertEqual(gate_g1(probes, bounds)["status"], "PASS")
+
+    def _ow_probes(self, fit: float, n: int) -> list[dict]:
+        r = subprocess.run(
+            [
+                "typst",
+                "query",
+                str(CV_ROOT / "fixtures/ow-lines.typ"),
+                "<cv-probe>",
+                "--field",
+                "value",
+                "--root",
+                str(CV_ROOT),
+                "--font-path",
+                str(CV_ROOT / "fonts"),
+                "--ignore-system-fonts",
+                "--input",
+                f"fit={fit}",
+                "--input",
+                f"n={n}",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            cwd=REPO,
+        )
+        return json.loads(r.stdout)
+
+    def _ow_lines(self, fit: float, n: int, pdf: Path) -> list[int]:
         subprocess.run(
             [
                 "typst",
                 "compile",
-                str(CV_ROOT / "templates/ledger/main.typ"),
+                str(CV_ROOT / "fixtures/ow-lines.typ"),
                 str(pdf),
                 "--root",
                 str(CV_ROOT),
@@ -147,27 +187,84 @@ class GateFailureTests(unittest.TestCase):
                 str(CV_ROOT / "fonts"),
                 "--ignore-system-fonts",
                 "--input",
-                "data=fixtures/cv.release.json",
+                f"fit={fit}",
                 "--input",
-                "w=SI",
+                f"n={n}",
             ],
             check=True,
             cwd=REPO,
         )
         bbox = subprocess.run(["pdftotext", "-bbox", str(pdf), "-"], check=True, capture_output=True, text=True)
-        pages = bbox.stdout.split("<page ")
-        rows: dict[float, str] = {}
-        for m in re.finditer(r'yMin="([\d.]+)".*?>([^<]+)', pages[2]):
-            y = round(float(m.group(1)), 2)
-            rows.setdefault(y, "")
-            if not rows[y]:
-                rows[y] = m.group(2)
-        bullets = sorted(y for y, word in rows.items() if word == "•")
-        self.assertEqual(len(bullets), 11)
-        self.assertAlmostEqual(bullets[0], 78.35, delta=0.4)
-        gaps = [round(b - a, 2) for a, b in zip(bullets, bullets[1:])]
-        for gap in gaps:
-            self.assertAlmostEqual(gap, 20.98, delta=0.4)
+        counts = []
+        for page in bbox.stdout.split("<page ")[1:]:
+            counts.append(len(re.findall(r">alpha<", page)))
+        return counts
+
+    @unittest.skipUnless(shutil.which("typst") and shutil.which("pdftotext"), "needs typst and pdftotext")
+    def test_g4_one_line_split_fails_and_two_two_passes(self) -> None:
+        top = 17 * MM_TO_PT
+        with tempfile.TemporaryDirectory() as tmp:
+            one = self._ow_lines(27, 2, Path(tmp) / "one.pdf")
+            two = self._ow_lines(40, 4, Path(tmp) / "two.pdf")
+        self.assertEqual(one, [1, 1])
+        self.assertEqual(two, [2, 2])
+        orphan = self._ow_probes(27, 2)
+        even = self._ow_probes(40, 4)
+        orphan_bounds = {**sample_bounds(), "top": top, "bottom": top + 27}
+        even_bounds = {**sample_bounds(), "top": top, "bottom": top + 40}
+        failed = gate_g4(orphan, orphan_bounds)
+        passed = gate_g4(even, even_bounds)
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertIn("1 line(s) before page break", failed["detail"])
+        self.assertIn("1 line(s) after page break", failed["detail"])
+        self.assertEqual(passed["status"], "PASS")
+
+    @unittest.skipUnless(shutil.which("pdftotext") and shutil.which("typst"), "needs typst and pdftotext")
+    def test_publication_list_spacing_matches_line_pitch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "release.pdf"
+            subprocess.run(
+                [
+                    "typst",
+                    "compile",
+                    str(CV_ROOT / "templates/ledger/main.typ"),
+                    str(pdf),
+                    "--root",
+                    str(CV_ROOT),
+                    "--font-path",
+                    str(CV_ROOT / "fonts"),
+                    "--ignore-system-fonts",
+                    "--input",
+                    "data=fixtures/cv.release.json",
+                    "--input",
+                    "w=SI",
+                ],
+                check=True,
+                cwd=REPO,
+            )
+            probes = typst_query(
+                CV_ROOT / "templates/ledger/main.typ",
+                CV_ROOT,
+                "fixtures/cv.release.json",
+                "SI",
+            )
+            pitch = round(next(p["line-pitch-pt"] for p in probes if p.get("kind") == "layout-bounds"), 2)
+            pubs = json.loads((CV_ROOT / "fixtures/cv.release.json").read_text())["publications"]
+            bbox = subprocess.run(["pdftotext", "-bbox", str(pdf), "-"], check=True, capture_output=True, text=True)
+            page = bbox.stdout.split("<page ")[2]
+            rows: dict[float, list[str]] = {}
+            for m in re.finditer(r'yMin="([\d.]+)".*?>([^<]+)', page):
+                rows.setdefault(round(float(m.group(1)), 2), []).append(m.group(2))
+            ys = []
+            for pub in pubs:
+                needle = pub["title"][:28]
+                hits = [y for y, words in rows.items() if needle in " ".join(words)]
+                self.assertEqual(len(hits), 1, pub["title"])
+                ys.append(hits[0])
+            self.assertEqual(ys, sorted(ys))
+            gaps = [round(b - a, 2) for a, b in zip(ys, ys[1:])]
+            self.assertTrue(gaps)
+            self.assertEqual(set(gaps), {pitch})
 
     def test_g2_fails_when_link_box_exceeds_column(self) -> None:
         bounds = sample_bounds()
