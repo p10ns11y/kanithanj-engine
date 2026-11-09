@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CV layout gates G1, G2, G3, G5, G6, G7, G8, G9. Writes verify.json; exit 1 on any FAIL."""
+"""CV layout gates G1–G4, G5–G9. Writes verify.json; exit 1 on any FAIL."""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,8 @@ from jsonschema import Draft202012Validator
 
 MM_TO_PT = 72.0 / 25.4
 PAGE_H_PT = 297 * MM_TO_PT
+LINE_PT = 10.0 * 1.4
+MIN_OW_LINES = 2
 
 
 def load_json(p: Path):
@@ -132,6 +134,33 @@ def gate_g3(probes: list[dict]) -> dict:
     if bad:
         return {"gate": "G3", "status": "FAIL", "detail": "; ".join(bad)}
     return {"gate": "G3", "status": "PASS", "detail": "roles and section heads kept together"}
+
+
+def gate_g4(probes: list[dict], bounds: dict) -> dict:
+    starts = {p["id"]: p for p in probes if p.get("kind") == "para-start"}
+    ends = {p["id"]: p for p in probes if p.get("kind") == "para-end"}
+    bad = []
+    top, bottom = bounds["top"], bounds["bottom"]
+    for pid, s in starts.items():
+        e = ends.get(pid)
+        if e is None:
+            bad.append(f"missing para-end for {pid}")
+            continue
+        sp, ep = s["page"], e["page"]
+        if sp == ep:
+            continue
+        if sp + 1 == ep:
+            lines_before = (bottom - s["y-pt"]) / LINE_PT
+            lines_after = (e["y-pt"] - top) / LINE_PT
+            if lines_before + 0.05 < MIN_OW_LINES:
+                bad.append(f"{pid}: {lines_before:.1f} line(s) before page break (<{MIN_OW_LINES})")
+            if lines_after + 0.05 < MIN_OW_LINES:
+                bad.append(f"{pid}: {lines_after:.1f} line(s) after page break (<{MIN_OW_LINES})")
+        else:
+            bad.append(f"{pid}: spans {ep - sp + 1} pages")
+    if bad:
+        return {"gate": "G4", "status": "FAIL", "detail": "; ".join(bad)}
+    return {"gate": "G4", "status": "PASS", "detail": "no orphan/widow splits in probed blocks"}
 
 
 def gate_g5(probes: list[dict], pdf: Path) -> dict:
@@ -380,6 +409,7 @@ def main() -> int:
         gate_g1(probes, bounds),
         gate_g2(probes, bounds),
         gate_g3(probes),
+        gate_g4(probes, bounds),
     ]
     if args.pdf:
         pdf = args.pdf.resolve()

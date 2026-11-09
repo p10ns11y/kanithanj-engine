@@ -142,7 +142,7 @@
 
 #section-title("Summary")
 #cv-probe("section-first", id: "Summary")
-#summary-text
+#ow-block("summary")[#summary-text]
 
 #section-title("Skills")
 #cv-probe("section-first", id: "Skills")
@@ -176,7 +176,9 @@
 #section-title("Publications")
 #cv-probe("section-first", id: "Publications")
 #for pub in data.publications [
-  - #pub.title (#pub.venue, #str(pub.year))
+  #ow-block("pub-" + str(pub.year))[
+    - #pub.title (#pub.venue, #str(pub.year))
+  ]
 ]
 
 #context [
