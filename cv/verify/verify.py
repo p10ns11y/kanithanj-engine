@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -426,16 +427,31 @@ def collect_bullet_ids(data: dict) -> list[str]:
     return ids
 
 
-def resolve_claims_path(cv_root: Path, data_path: Path, explicit: Path | None) -> Path | None:
+CLAIM_ROW = re.compile(r"^\|\s*\d+\s*\|\s*([A-Za-z][A-Za-z0-9._-]*)\s*:")
+
+
+def claimed_ids(claims_text: str) -> set[str]:
+    """Ids from the claim column (`| n | id: text | evidence |`), not substrings of the file."""
+    found: set[str] = set()
+    for line in claims_text.splitlines():
+        m = CLAIM_ROW.match(line.strip())
+        if m:
+            found.add(m.group(1))
+    return found
+
+
+def resolve_claims_path(_cv_root: Path, data_path: Path, explicit: Path | None) -> Path | None:
     if explicit is not None:
         return explicit
-    for cand in (
-        data_path.parent / "cv-claims.md",
-        data_path.parent / "CLAIMS.md",
-        cv_root / "fixtures" / "cv-claims.md",
-    ):
+    env = os.environ.get("KANITHANJ_CV_CLAIMS")
+    if env:
+        p = Path(env)
+        if p.is_file():
+            return p
+    for cand in (data_path.parent / "cv-claims.md", data_path.parent / "CLAIMS.md"):
         if cand.is_file():
             return cand
+    # No bundled fixture fallback: a CV outside fixtures must bring its own table.
     return None
 
 
@@ -444,7 +460,8 @@ def gate_g10(data: dict, claims_text: str | None, rendered_text: str, w: str) ->
         return {"gate": "G10", "status": "FAIL", "detail": "claims file not found"}
     bad = []
     ids = collect_bullet_ids(data)
-    missing = [i for i in ids if i not in claims_text]
+    table = claimed_ids(claims_text)
+    missing = [i for i in ids if i not in table]
     if missing:
         bad.append("unclaimed " + ", ".join(missing[:8]))
     if AI_WORD.search(rendered_text):
@@ -458,9 +475,9 @@ def gate_g10(data: dict, claims_text: str | None, rendered_text: str, w: str) ->
 
 def top_contact_problems(text: str, name: str, email: str) -> list[str]:
     bad = []
-    if name not in text:
+    if not name or name not in text:
         bad.append("name missing from page 1 top 25%")
-    if email not in text:
+    if not email or email not in text:
         bad.append("email missing from page 1 top 25%")
     return bad
 

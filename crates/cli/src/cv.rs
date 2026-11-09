@@ -23,8 +23,9 @@ pub fn find_cv_root() -> Result<PathBuf, String> {
     Err("could not find cv/ (run from repo root or set KANITHANJ_CV_ROOT)".into())
 }
 
-/// G10 claims file: env, a sibling of the data file, or the bundled synthetic table.
-pub fn resolve_claims(cv_root: &Path, data: &Path) -> Option<PathBuf> {
+/// G10 claims file: `KANITHANJ_CV_CLAIMS`, or a sibling of the data file.
+/// There is no bundled fallback: a CV outside the fixtures tree must bring its own table.
+pub fn resolve_claims(_cv_root: &Path, data: &Path) -> Option<PathBuf> {
     if let Ok(p) = std::env::var("KANITHANJ_CV_CLAIMS") {
         let p = PathBuf::from(p);
         if p.is_file() {
@@ -39,8 +40,7 @@ pub fn resolve_claims(cv_root: &Path, data: &Path) -> Option<PathBuf> {
             }
         }
     }
-    let bundled = cv_root.join("fixtures/cv-claims.md");
-    bundled.is_file().then_some(bundled)
+    None
 }
 
 /// Typst flags that pin fonts to the vendored `cv/fonts` (same layout on every machine).
@@ -373,12 +373,10 @@ mod tests {
     }
 
     #[test]
-    fn resolve_claims_falls_back_to_the_bundled_fixture() {
+    fn resolve_claims_does_not_use_bundled_claims_outside_the_data_dir() {
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path().join("cv.json");
         std::fs::write(&data, "{}").unwrap();
-        let got = resolve_claims(&repo_cv(), &data).expect("bundled claims");
-        assert!(got.ends_with("cv-claims.md"), "{}", got.display());
-        assert!(got.is_file());
+        assert!(resolve_claims(&repo_cv(), &data).is_none());
     }
 }

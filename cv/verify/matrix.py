@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ROWS = REPO / "cv/fixtures/matrix/rows.json"
@@ -52,7 +53,8 @@ def privacy_problems(data: dict) -> list[str]:
     if email and not email.endswith("@example.com"):
         bad.append("email must use example.com")
     for url in collect_urls(data):
-        if "example.com" not in url:
+        host = (urlparse(url).hostname or "").lower()
+        if host != "example.com" and not host.endswith(".example.com"):
             bad.append(f"url is not example.com: {url}")
     blob = json.dumps(data)
     if "/home/" in blob or "/Users/" in blob:
@@ -80,6 +82,9 @@ def materialize(repo: Path, rows_path: Path, dest: Path) -> list[dict]:
         out = dest / f"{row['id']}.json"
         out.write_text(json.dumps(data, indent=2) + "\n")
         written.append({"row": row, "data": out, "spec": spec})
+    claims_src = repo / "cv/fixtures/cv-claims.md"
+    if claims_src.is_file():
+        dest.joinpath("cv-claims.md").write_text(claims_src.read_text())
     return written
 
 
@@ -90,6 +95,8 @@ def run_demo(repo: Path, rows_path: Path, out: Path) -> int:
     cmd = kanithanj_cmd()
     template = items[0]["spec"].get("template", "ledger")
     w = items[0]["spec"].get("w", "SI")
+    env = os.environ.copy()
+    env.setdefault("KANITHANJ_CV_CLAIMS", str(repo / "cv/fixtures/cv-claims.md"))
     print(f"{'City':<12} {'Role':<48} {'Pages':<6} Checks")
     print("-" * 88)
     failed = 0
@@ -102,6 +109,7 @@ def run_demo(repo: Path, rows_path: Path, out: Path) -> int:
             cwd=repo,
             capture_output=True,
             text=True,
+            env=env,
         )
         if build.returncode != 0:
             failed += 1

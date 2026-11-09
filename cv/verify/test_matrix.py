@@ -47,6 +47,16 @@ class MatrixTests(unittest.TestCase):
         data = {"person": {"name": "Alex Example", "email": "alex@not-example.org", "links": []}}
         self.assertTrue(any("example.com" in p for p in privacy_problems(data)))
 
+    def test_privacy_flags_a_lookalike_host(self) -> None:
+        data = {
+            "person": {
+                "name": "Alex Example",
+                "email": "alex@example.com",
+                "links": [{"url": "https://example.com.evil.org/x"}],
+            }
+        }
+        self.assertTrue(any("url is not example.com" in p for p in privacy_problems(data)))
+
 
 if __name__ == "__main__":
     unittest.main()

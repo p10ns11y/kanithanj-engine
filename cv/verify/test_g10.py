@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from verify import collect_bullet_ids, gate_g10
+from verify import claimed_ids, collect_bullet_ids, gate_g10, resolve_claims_path
 
 REPO = Path(__file__).resolve().parents[2]
 CLAIMS = (REPO / "cv/fixtures/cv-claims.md").read_text()
@@ -29,12 +29,37 @@ class G10Tests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("claims file not found", result["detail"])
 
+    def test_reads_ids_from_the_claim_column(self) -> None:
+        ids = claimed_ids(CLAIMS)
+        self.assertIn("exp.nebula.dev.r", ids)
+        self.assertIn("exp.nebula.dev.r2", ids)
+        self.assertNotIn("exp.nebula.dev", ids)
+
     def test_fails_on_unclaimed_id(self) -> None:
         data = json.loads(json.dumps(RELEASE))
         data["independent"]["groups"][0]["items"][0]["id"] = "ind.unclaimed"
         result = gate_g10(data, CLAIMS, "Alex Example writes about SI systems", "SI")
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("ind.unclaimed", result["detail"])
+
+    def test_fails_when_id_is_only_a_prefix_of_a_claimed_id(self) -> None:
+        stripped = "\n".join(
+            line for line in CLAIMS.splitlines() if "| exp.nebula.dev.r:" not in line
+        )
+        self.assertIn("exp.nebula.dev.r2:", stripped)
+        self.assertNotIn("| exp.nebula.dev.r:", stripped)
+        result = gate_g10(RELEASE, stripped, "Alex Example writes about SI systems", "SI")
+        self.assertEqual(result["status"], "FAIL", result)
+        self.assertIn("exp.nebula.dev.r", result["detail"])
+        self.assertNotIn("r2", result["detail"])
+
+    def test_outside_data_does_not_inherit_bundled_claims(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            data = Path(td) / "cv.json"
+            data.write_text("{}")
+            self.assertIsNone(resolve_claims_path(REPO / "cv", data, None))
 
     def test_fails_on_banned_ai_word(self) -> None:
         result = gate_g10(RELEASE, CLAIMS, 'writes "AI" as a word', "SI")

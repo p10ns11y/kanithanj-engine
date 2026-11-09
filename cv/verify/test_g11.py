@@ -18,6 +18,9 @@ class G11Tests(unittest.TestCase):
         )
         self.assertIn("name missing", verify.top_contact_problems("nope", "Alex Example", "alex@example.com")[0])
         self.assertIn("email missing", verify.top_contact_problems("Alex Example", "Alex Example", "alex@example.com")[0])
+        empty = verify.top_contact_problems("anything at all", "", "")
+        self.assertTrue(any("name missing" in p for p in empty))
+        self.assertTrue(any("email missing" in p for p in empty))
 
     def test_name_probe_must_sit_in_the_top_quarter(self) -> None:
         probes = [{"kind": "name", "y-pt": 40.0, "page": 1}]
