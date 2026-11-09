@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from verify import gate_g1, gate_g2, gate_g3, gate_g4, gate_g6, mm_bounds_from_probes, typst_query
+from verify import (
+    LINE_PT,
+    gate_g1,
+    gate_g2,
+    gate_g3,
+    gate_g4,
+    gate_g6,
+    line_pt_from_tokens,
+    mm_bounds_from_probes,
+    typst_query,
+)
 
 MM_TO_PT = 72.0 / 25.4
 REPO = Path(__file__).resolve().parents[2]
@@ -82,6 +93,81 @@ class GateFailureTests(unittest.TestCase):
         bounds = mm_bounds_from_probes(probes)
         result = gate_g4(probes, bounds)
         self.assertEqual(result["status"], "PASS")
+
+    def test_g4_keeps_two_publications_from_the_same_year(self) -> None:
+        probes = typst_query(
+            CV_ROOT / "templates/ledger/main.typ",
+            CV_ROOT,
+            "fixtures/cv.release.json",
+            "SI",
+        )
+        ids = [p["id"] for p in probes if p.get("kind") == "para-start" and str(p.get("id", "")).startswith("pub-")]
+        self.assertEqual(len(ids), len(set(ids)))
+        year_2023 = [i for i in ids if i.endswith("-2023")]
+        self.assertGreaterEqual(len(year_2023), 2, ids)
+        bounds = sample_bounds()
+        widow = {
+            "kind": "para-end",
+            "id": "pub-1-2023",
+            "page": 2,
+            "x-pt": 42.5,
+            "y-pt": bounds["top"] + 0.5 * LINE_PT,
+        }
+        synthetic = [
+            {"kind": "para-start", "id": "pub-0-2023", "page": 1, "x-pt": 42.5, "y-pt": 200.0},
+            {"kind": "para-end", "id": "pub-0-2023", "page": 1, "x-pt": 42.5, "y-pt": 220.0},
+            {"kind": "para-start", "id": "pub-1-2023", "page": 1, "x-pt": 42.5, "y-pt": 400.0},
+            widow,
+        ]
+        result = gate_g4(synthetic, bounds)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("pub-1-2023", result["detail"])
+        self.assertNotIn("pub-0-2023", result["detail"])
+
+    def test_g4_line_height_comes_from_tokens(self) -> None:
+        tokens = CV_ROOT / "templates" / "tokens.typ"
+        self.assertAlmostEqual(LINE_PT, line_pt_from_tokens(tokens))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tokens.typ"
+            path.write_text("#let scale = (\n  base: 9pt,\n)\n#let leading = 2\n")
+            self.assertAlmostEqual(line_pt_from_tokens(path), 18.0)
+
+    def test_publication_list_spacing_matches_ledger(self) -> None:
+        work = Path(tempfile.mkdtemp())
+        pdf = work / "release.pdf"
+        subprocess.run(
+            [
+                "typst",
+                "compile",
+                str(CV_ROOT / "templates/ledger/main.typ"),
+                str(pdf),
+                "--root",
+                str(CV_ROOT),
+                "--font-path",
+                str(CV_ROOT / "fonts"),
+                "--ignore-system-fonts",
+                "--input",
+                "data=fixtures/cv.release.json",
+                "--input",
+                "w=SI",
+            ],
+            check=True,
+            cwd=REPO,
+        )
+        bbox = subprocess.run(["pdftotext", "-bbox", str(pdf), "-"], check=True, capture_output=True, text=True)
+        pages = bbox.stdout.split("<page ")
+        rows: dict[float, str] = {}
+        for m in re.finditer(r'yMin="([\d.]+)".*?>([^<]+)', pages[2]):
+            y = round(float(m.group(1)), 2)
+            rows.setdefault(y, "")
+            if not rows[y]:
+                rows[y] = m.group(2)
+        bullets = sorted(y for y, word in rows.items() if word == "•")
+        self.assertEqual(len(bullets), 11)
+        self.assertAlmostEqual(bullets[0], 78.35, delta=0.4)
+        gaps = [round(b - a, 2) for a, b in zip(bullets, bullets[1:])]
+        for gap in gaps:
+            self.assertAlmostEqual(gap, 20.98, delta=0.4)
 
     def test_g2_fails_when_link_box_exceeds_column(self) -> None:
         bounds = sample_bounds()

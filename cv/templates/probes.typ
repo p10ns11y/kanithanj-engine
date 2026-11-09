@@ -53,8 +53,8 @@
 
 #let doc-end-probe(pages) = cv-probe("doc-end", extra: (pages: pages))
 
-#let ow-block(id, body) = [
-  #cv-probe("para-start", id: id)
-  #body
-  #cv-probe("para-end", id: id)
-]
+#let para-span(id, body) = {
+  cv-probe("para-start", id: id)
+  body
+  cv-probe("para-end", id: id)
+}

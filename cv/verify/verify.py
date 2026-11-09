@@ -13,8 +13,22 @@ from jsonschema import Draft202012Validator
 
 MM_TO_PT = 72.0 / 25.4
 PAGE_H_PT = 297 * MM_TO_PT
-LINE_PT = 10.0 * 1.4
 MIN_OW_LINES = 2
+_TOKENS = Path(__file__).resolve().parents[1] / "templates" / "tokens.typ"
+
+
+def line_pt_from_tokens(path: Path | None = None) -> float:
+    """Body line height: tokens.typ `leading` times `scale.base` (what par.leading uses)."""
+    text = (path or _TOKENS).read_text()
+    leading_m = re.search(r"^#let leading = ([0-9]+(?:\.[0-9]+)?)\s*$", text, re.M)
+    base_m = re.search(r"^\s*base:\s*([0-9]+(?:\.[0-9]+)?)pt\s*,?\s*$", text, re.M)
+    src = path or _TOKENS
+    if not leading_m or not base_m:
+        raise RuntimeError(f"tokens.typ missing leading or scale.base: {src}")
+    return float(leading_m.group(1)) * float(base_m.group(1))
+
+
+LINE_PT = line_pt_from_tokens()
 
 
 def load_json(p: Path):
@@ -136,11 +150,27 @@ def gate_g3(probes: list[dict]) -> dict:
     return {"gate": "G3", "status": "PASS", "detail": "roles and section heads kept together"}
 
 
+def _probes_by_id(probes: list[dict], kind: str) -> tuple[dict, list[str]]:
+    found: dict = {}
+    dupes: list[str] = []
+    for p in probes:
+        if p.get("kind") != kind:
+            continue
+        pid = p.get("id")
+        if pid in found:
+            dupes.append(str(pid))
+        found[pid] = p
+    return found, dupes
+
+
 def gate_g4(probes: list[dict], bounds: dict) -> dict:
-    starts = {p["id"]: p for p in probes if p.get("kind") == "para-start"}
-    ends = {p["id"]: p for p in probes if p.get("kind") == "para-end"}
-    bad = []
+    starts, start_dupes = _probes_by_id(probes, "para-start")
+    ends, end_dupes = _probes_by_id(probes, "para-end")
+    bad = [f"duplicate para id {pid}" for pid in start_dupes + end_dupes]
+    if bad:
+        return {"gate": "G4", "status": "FAIL", "detail": "; ".join(bad)}
     top, bottom = bounds["top"], bounds["bottom"]
+    bad = []
     for pid, s in starts.items():
         e = ends.get(pid)
         if e is None:
