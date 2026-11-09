@@ -23,6 +23,26 @@ pub fn find_cv_root() -> Result<PathBuf, String> {
     Err("could not find cv/ (run from repo root or set KANITHANJ_CV_ROOT)".into())
 }
 
+/// G10 claims file: env, a sibling of the data file, or the bundled synthetic table.
+pub fn resolve_claims(cv_root: &Path, data: &Path) -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("KANITHANJ_CV_CLAIMS") {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Some(dir) = data.parent() {
+        for name in ["cv-claims.md", "CLAIMS.md"] {
+            let p = dir.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    let bundled = cv_root.join("fixtures/cv-claims.md");
+    bundled.is_file().then_some(bundled)
+}
+
 /// Typst flags that pin fonts to the vendored `cv/fonts` (same layout on every machine).
 pub fn typst_font_args(cv_root: &Path) -> Vec<std::ffi::OsString> {
     vec!["--font-path".into(), cv_root.join("fonts").into_os_string(), "--ignore-system-fonts".into()]
@@ -144,7 +164,7 @@ pub fn cmd_build_at(data: &Path, template: &str, output: &Path, w: &str, epoch: 
     }
 
     let report = parent.join("verify.json");
-    if let Err(e) = verify_at(&cv_root, root, &tmp, &data_in, template, &report, w) {
+    if let Err(e) = verify_at(&cv_root, root, &tmp, template, &report, w, data) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
@@ -188,7 +208,7 @@ pub fn cmd_verify(pdf: &Path, data: &Path, template: &str, report: &Path, w: &st
     let cv_root = find_cv_root()?;
     let staged = stage_root(&cv_root, data)?;
     let root = staged.dir.path();
-    verify_at(&cv_root, root, pdf, &root.join(&staged.data_rel), template, report, w)
+    verify_at(&cv_root, root, pdf, template, report, w, data)
 }
 
 /// `root` is the staged typst root (templates, fonts, schema, data); verify.py itself runs from the repo.
@@ -196,19 +216,20 @@ fn verify_at(
     cv_root: &Path,
     root: &Path,
     pdf: &Path,
-    data: &Path,
     template: &str,
     report: &Path,
     w: &str,
+    original_data: &Path,
 ) -> Result<(), String> {
+    let data = root.join("input.json");
     let typ = root.join("templates").join(template).join("main.typ");
     let verify_py = cv_root.join("verify/verify.py");
-    run(Command::new("python3")
-        .arg(&verify_py)
+    let mut cmd = Command::new("python3");
+    cmd.arg(&verify_py)
         .arg("--cv-root")
         .arg(root)
         .arg("--data")
-        .arg(data)
+        .arg(&data)
         .arg("--typ")
         .arg(&typ)
         .arg("--pdf")
@@ -216,8 +237,11 @@ fn verify_at(
         .arg("--report")
         .arg(report)
         .arg("--w")
-        .arg(w))
-    .map_err(|e| format!("cv verify failed: {e}"))
+        .arg(w);
+    if let Some(claims) = resolve_claims(cv_root, original_data) {
+        cmd.arg("--claims").arg(claims);
+    }
+    run(&mut cmd).map_err(|e| format!("cv verify failed: {e}"))
 }
 
 /// Every file under `cv/templates`, sorted by relative path (feeds the release digest).
@@ -336,5 +360,25 @@ mod tests {
         ] {
             assert!(f.join(n).is_file(), "missing cv/fonts/{n}");
         }
+    }
+
+    #[test]
+    fn resolve_claims_uses_sibling_of_the_data_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("cv.json");
+        std::fs::write(&data, "{}").unwrap();
+        std::fs::write(tmp.path().join("CLAIMS.md"), "claimed").unwrap();
+        let got = resolve_claims(&repo_cv(), &data).unwrap();
+        assert_eq!(got, tmp.path().join("CLAIMS.md"));
+    }
+
+    #[test]
+    fn resolve_claims_falls_back_to_the_bundled_fixture() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("cv.json");
+        std::fs::write(&data, "{}").unwrap();
+        let got = resolve_claims(&repo_cv(), &data).expect("bundled claims");
+        assert!(got.ends_with("cv-claims.md"), "{}", got.display());
+        assert!(got.is_file());
     }
 }

@@ -107,6 +107,17 @@ python3 cv/verify/verify.py --data cv/fixtures/cv.break-overlong.json --pdf "$WO
   --report "$WORK/verify-over.json" || true
 assert_gate_fail "$WORK/verify-over.json" G5
 
+echo "== cv G10 must fail on an unclaimed bullet id"
+expect_build_fail_no_pdf cv/fixtures/cv.break-g10.json "$WORK/g10.pdf"
+typst compile cv/templates/ledger/main.typ "$WORK/g10.pdf" --root cv --font-path cv/fonts --ignore-system-fonts \
+  --input data=fixtures/cv.break-g10.json --input w=SI
+python3 cv/verify/verify.py --data cv/fixtures/cv.break-g10.json --pdf "$WORK/g10.pdf" \
+  --report "$WORK/verify-g10.json" || true
+assert_gate_fail "$WORK/verify-g10.json" G10
+
+echo "== cv city/role matrix (example persona, public role titles)"
+python3 cv/verify/matrix.py demo --out "$WORK/matrix"
+
 echo "== cv release (make cv) idempotency + redaction"
 bash cv/scripts/release-check.sh
 

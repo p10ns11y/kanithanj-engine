@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""CV layout gates G1–G4, G5–G9. Writes verify.json; exit 1 on any FAIL."""
+"""CV layout checks G1–G11. Writes verify.json; exit 1 on any FAIL."""
 from __future__ import annotations
 
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -400,6 +402,229 @@ def gate_g8(pdf: Path, data: dict, probes: list[dict]) -> dict:
     return {"gate": "G8", "status": "PASS", "detail": f"{len(need)} link-url probes match data"}
 
 
+
+AI_WORD = re.compile(r"\bAI\b")
+SI_WORD = re.compile(r"\bSI\b")
+PAGE_W_PT = 210 * MM_TO_PT
+TOP_FRACTION = 0.25
+G11_DPI = 110
+G11_MARGIN_MM = 3
+G11_WHITE_MIN = 250
+G11_GOLDEN_MAX = 0.005
+
+
+def collect_bullet_ids(data: dict) -> list[str]:
+    ids: list[str] = []
+    for group in data.get("independent", {}).get("groups", []):
+        for item in group.get("items", []):
+            if item.get("id"):
+                ids.append(str(item["id"]))
+    for role in data.get("experience", []):
+        for bullet in role.get("bullets", []):
+            if bullet.get("id"):
+                ids.append(str(bullet["id"]))
+    return ids
+
+
+def resolve_claims_path(cv_root: Path, data_path: Path, explicit: Path | None) -> Path | None:
+    if explicit is not None:
+        return explicit
+    for cand in (
+        data_path.parent / "cv-claims.md",
+        data_path.parent / "CLAIMS.md",
+        cv_root / "fixtures" / "cv-claims.md",
+    ):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def gate_g10(data: dict, claims_text: str | None, rendered_text: str, w: str) -> dict:
+    if claims_text is None:
+        return {"gate": "G10", "status": "FAIL", "detail": "claims file not found"}
+    bad = []
+    ids = collect_bullet_ids(data)
+    missing = [i for i in ids if i not in claims_text]
+    if missing:
+        bad.append("unclaimed " + ", ".join(missing[:8]))
+    if AI_WORD.search(rendered_text):
+        bad.append('banned word "AI"')
+    if w == "SI" and not SI_WORD.search(rendered_text):
+        bad.append("w=SI but SI does not appear in the extract")
+    if bad:
+        return {"gate": "G10", "status": "FAIL", "detail": "; ".join(bad)}
+    return {"gate": "G10", "status": "PASS", "detail": f"{len(ids)} claimed ids"}
+
+
+def top_contact_problems(text: str, name: str, email: str) -> list[str]:
+    bad = []
+    if name not in text:
+        bad.append("name missing from page 1 top 25%")
+    if email not in text:
+        bad.append("email missing from page 1 top 25%")
+    return bad
+
+
+def name_probe_problems(probes: list[dict]) -> list[str]:
+    probe = next((p for p in probes if p.get("kind") == "name" and "y-pt" in p), None)
+    if probe is None:
+        return []
+    limit = PAGE_H_PT * TOP_FRACTION
+    if probe["y-pt"] > limit + 0.5:
+        return [f"name probe y={probe['y-pt']:.1f} below top 25%"]
+    return []
+
+
+def page1_top_text(pdf: Path) -> tuple[str, str | None]:
+    r = run(
+        [
+            "pdftotext",
+            "-f",
+            "1",
+            "-l",
+            "1",
+            "-layout",
+            "-x",
+            "0",
+            "-y",
+            "0",
+            "-W",
+            str(int(PAGE_W_PT)),
+            "-H",
+            str(int(PAGE_H_PT * TOP_FRACTION)),
+            str(pdf),
+            "-",
+        ]
+    )
+    if r.returncode != 0:
+        return "", r.stderr.strip() or "pdftotext crop failed"
+    return r.stdout, None
+
+
+def write_ppm(path: Path, width: int, height: int, rgb: bytes) -> None:
+    path.write_bytes(f"P6\n{width} {height}\n255\n".encode() + rgb)
+
+
+def read_ppm(path: Path) -> tuple[int, int, bytes]:
+    data = path.read_bytes()
+    if not data.startswith(b"P6"):
+        raise ValueError(f"{path}: not a binary PPM")
+    i = 2
+
+    def skip() -> None:
+        nonlocal i
+        while True:
+            while i < len(data) and data[i] in b" \t\r\n":
+                i += 1
+            if i < len(data) and data[i] == ord("#"):
+                while i < len(data) and data[i] not in b"\n":
+                    i += 1
+                continue
+            return
+
+    def read_int() -> int:
+        nonlocal i
+        skip()
+        start = i
+        while i < len(data) and 48 <= data[i] <= 57:
+            i += 1
+        return int(data[start:i])
+
+    width = read_int()
+    height = read_int()
+    maxval = read_int()
+    if maxval != 255:
+        raise ValueError("only 8-bit PPM is supported")
+    if i < len(data) and data[i] in b" \t\r\n":
+        i += 1
+    rgb = data[i : i + width * height * 3]
+    if len(rgb) < width * height * 3:
+        raise ValueError(f"{path}: truncated PPM")
+    return width, height, rgb
+
+
+def edge_ink_count(width: int, height: int, rgb: bytes, margin_px: int, white_min: int = G11_WHITE_MIN) -> int:
+    n = 0
+    for y in range(height):
+        row = y * width * 3
+        for x in range(width):
+            if margin_px <= x < width - margin_px and margin_px <= y < height - margin_px:
+                continue
+            o = row + x * 3
+            if rgb[o] < white_min or rgb[o + 1] < white_min or rgb[o + 2] < white_min:
+                n += 1
+    return n
+
+
+def pixel_diff_ratio(width: int, height: int, a: bytes, b: bytes, slop: int = 8) -> float:
+    if len(a) != len(b) or len(a) != width * height * 3:
+        return 1.0
+    different = 0
+    total = width * height
+    for i in range(0, len(a), 3):
+        if (
+            abs(a[i] - b[i]) > slop
+            or abs(a[i + 1] - b[i + 1]) > slop
+            or abs(a[i + 2] - b[i + 2]) > slop
+        ):
+            different += 1
+    return different / total if total else 1.0
+
+
+def golden_ok(ratio: float, limit: float = G11_GOLDEN_MAX) -> bool:
+    return ratio <= limit + 1e-12
+
+
+def render_pdf_ppm(pdf: Path, dest_prefix: Path) -> tuple[list[Path], str | None]:
+    r = run(["pdftoppm", "-r", str(G11_DPI), str(pdf), str(dest_prefix)])
+    if r.returncode != 0:
+        return [], r.stderr.strip() or "pdftoppm failed"
+    pages = sorted(dest_prefix.parent.glob(dest_prefix.name + "-*.ppm"))
+    if not pages:
+        return [], "pdftoppm produced no pages"
+    return pages, None
+
+
+def gate_g11(pdf: Path, data: dict, probes: list[dict], golden_dir: Path | None = None) -> dict:
+    bad = []
+    person = data.get("person") or {}
+    name = person.get("name", "")
+    email = person.get("email", "")
+    top, err = page1_top_text(pdf)
+    if err:
+        return {"gate": "G11", "status": "FAIL", "detail": err}
+    bad.extend(top_contact_problems(top, name, email))
+    bad.extend(name_probe_problems(probes))
+    tmp = tempfile.mkdtemp(prefix="kanithanj-g11-")
+    try:
+        pages, err = render_pdf_ppm(pdf, Path(tmp) / "page")
+        if err:
+            bad.append(err)
+        margin_px = max(1, round(G11_MARGIN_MM * G11_DPI / 25.4))
+        rendered: dict[str, tuple[int, int, bytes]] = {}
+        for page in pages:
+            width, height, rgb = read_ppm(page)
+            rendered[page.name] = (width, height, rgb)
+            ink = edge_ink_count(width, height, rgb, margin_px)
+            if ink:
+                bad.append(f"{page.name}: {ink} dark pixel(s) within {G11_MARGIN_MM}mm of the edge")
+        if golden_dir is not None and golden_dir.is_dir():
+            for name_ppm, (width, height, rgb) in rendered.items():
+                gold = golden_dir / name_ppm
+                if not gold.is_file():
+                    bad.append(f"missing golden {name_ppm}")
+                    continue
+                gw, gh, grgb = read_ppm(gold)
+                ratio = pixel_diff_ratio(width, height, rgb, grgb)
+                if gw != width or gh != height or not golden_ok(ratio):
+                    bad.append(f"{name_ppm}: golden diff {ratio:.2%} (size {gw}x{gh} vs {width}x{height})")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if bad:
+        return {"gate": "G11", "status": "FAIL", "detail": "; ".join(bad[:6])}
+    return {"gate": "G11", "status": "PASS", "detail": "name and email in top 25%; 3mm edges clean"}
+
+
 def validate_schema(schema_path: Path, data_path: Path) -> None:
     schema = load_json(schema_path)
     Draft202012Validator.check_schema(schema)
@@ -428,6 +653,8 @@ def main() -> int:
     ap.add_argument("--layout", type=Path, help="layout map json (from typst query)")
     ap.add_argument("--report", type=Path, default=Path("verify.json"))
     ap.add_argument("--validate-schema-only", action="store_true")
+    ap.add_argument("--claims", type=Path, help="CLAIMS.md / cv-claims.md used by G10")
+    ap.add_argument("--golden-dir", type=Path, help="optional PPM goldens for G11")
     args = ap.parse_args()
 
     cv_root = args.cv_root.resolve()
@@ -457,17 +684,24 @@ def main() -> int:
     ]
     if args.pdf:
         pdf = args.pdf.resolve()
+        data_obj = load_json(data_path)
+        claims_path = resolve_claims_path(cv_root, data_path, args.claims)
+        claims_text = claims_path.read_text() if claims_path and claims_path.is_file() else None
+        extracted = run(["pdftotext", "-layout", str(pdf), "-"])
+        rendered = extracted.stdout if extracted.returncode == 0 else ""
         results.extend(
             [
                 gate_g5(probes, pdf),
                 gate_g6(pdf),
-                gate_g7(pdf, load_json(data_path), args.w),
-                gate_g8(pdf, load_json(data_path), probes),
+                gate_g7(pdf, data_obj, args.w),
+                gate_g8(pdf, data_obj, probes),
                 gate_g9(pdf),
+                gate_g10(data_obj, claims_text, rendered, args.w),
+                gate_g11(pdf, data_obj, probes, args.golden_dir),
             ]
         )
     else:
-        for g in ("G5", "G6", "G7", "G8", "G9"):
+        for g in ("G5", "G6", "G7", "G8", "G9", "G10", "G11"):
             results.append({"gate": g, "status": "SKIP", "detail": "no --pdf"})
 
     save_json(args.report.resolve(), {"checks": results})
