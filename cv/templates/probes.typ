@@ -62,5 +62,6 @@
 #let para-span(id, body) = {
   cv-probe("para-start", id: id)
   body
-  cv-probe("para-end", id: id)
+  // A bare block probe is pulled onto the next block. box() keeps the end on this paragraph.
+  box(cv-probe("para-end", id: id))
 }

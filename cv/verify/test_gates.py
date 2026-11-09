@@ -84,6 +84,10 @@ class GateFailureTests(unittest.TestCase):
         bounds = mm_bounds_from_probes(probes)
         result = gate_g4(probes, bounds)
         self.assertEqual(result["status"], "PASS")
+        summary_end = next(p for p in probes if p.get("kind") == "para-end" and p.get("id") == "summary")
+        skills = next(p for p in probes if p.get("kind") == "section-head" and p.get("id") == "Skills")
+        self.assertEqual(summary_end["page"], skills["page"])
+        self.assertLess(summary_end["y-pt"], skills["y-pt"])
 
     def test_g4_keeps_two_publications_from_the_same_year(self) -> None:
         probes = typst_query(
@@ -148,30 +152,27 @@ class GateFailureTests(unittest.TestCase):
         self.assertEqual(result["detail"], "line pitch missing from layout probes")
         self.assertEqual(gate_g1(probes, bounds)["status"], "PASS")
 
-    def _ow_probes(self, fit: float, n: int) -> list[dict]:
-        r = subprocess.run(
-            [
-                "typst",
-                "query",
-                str(CV_ROOT / "fixtures/ow-lines.typ"),
-                "<cv-probe>",
-                "--field",
-                "value",
-                "--root",
-                str(CV_ROOT),
-                "--font-path",
-                str(CV_ROOT / "fonts"),
-                "--ignore-system-fonts",
-                "--input",
-                f"fit={fit}",
-                "--input",
-                f"n={n}",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            cwd=REPO,
-        )
+    def _ow_probes(self, fit: float, n: int, tail: str = "none") -> list[dict]:
+        cmd = [
+            "typst",
+            "query",
+            str(CV_ROOT / "fixtures/ow-lines.typ"),
+            "<cv-probe>",
+            "--field",
+            "value",
+            "--root",
+            str(CV_ROOT),
+            "--font-path",
+            str(CV_ROOT / "fonts"),
+            "--ignore-system-fonts",
+            "--input",
+            f"fit={fit}",
+            "--input",
+            f"n={n}",
+        ]
+        if tail != "none":
+            cmd.extend(["--input", f"tail={tail}"])
+        r = subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=REPO)
         return json.loads(r.stdout)
 
     def _ow_lines(self, fit: float, n: int, pdf: Path) -> list[int]:
@@ -200,14 +201,9 @@ class GateFailureTests(unittest.TestCase):
             counts.append(len(re.findall(r">alpha<", page)))
         return counts
 
-    @unittest.skipUnless(shutil.which("typst") and shutil.which("pdftotext"), "needs typst and pdftotext")
+    @unittest.skipUnless(shutil.which("typst"), "needs typst")
     def test_g4_one_line_split_fails_and_two_two_passes(self) -> None:
         top = 17 * MM_TO_PT
-        with tempfile.TemporaryDirectory() as tmp:
-            one = self._ow_lines(27, 2, Path(tmp) / "one.pdf")
-            two = self._ow_lines(40, 4, Path(tmp) / "two.pdf")
-        self.assertEqual(one, [1, 1])
-        self.assertEqual(two, [2, 2])
         orphan = self._ow_probes(27, 2)
         even = self._ow_probes(40, 4)
         orphan_bounds = {**sample_bounds(), "top": top, "bottom": top + 27}
@@ -218,6 +214,34 @@ class GateFailureTests(unittest.TestCase):
         self.assertIn("1 line(s) before page break", failed["detail"])
         self.assertIn("1 line(s) after page break", failed["detail"])
         self.assertEqual(passed["status"], "PASS")
+
+    @unittest.skipUnless(shutil.which("typst") and shutil.which("pdftotext"), "needs typst and pdftotext")
+    def test_ow_line_counts_are_one_one_and_two_two(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            one = self._ow_lines(27, 2, Path(tmp) / "one.pdf")
+            two = self._ow_lines(40, 4, Path(tmp) / "two.pdf")
+        self.assertEqual(one, [1, 1])
+        self.assertEqual(two, [2, 2])
+
+    @unittest.skipUnless(shutil.which("typst"), "needs typst")
+    def test_g4_end_stays_when_a_heading_follows(self) -> None:
+        beside = self._ow_probes(80, 2, tail="heading")
+        start = next(p for p in beside if p.get("kind") == "para-start")
+        end = next(p for p in beside if p.get("kind") == "para-end")
+        head = next(p for p in beside if p.get("kind") == "section-head")
+        pitch, box = next((p["line-pitch-pt"], p["line-box-pt"]) for p in beside if p.get("kind") == "layout-bounds")
+        self.assertEqual(end["page"], start["page"])
+        self.assertAlmostEqual(end["y-pt"], start["y-pt"] + pitch + box, places=2)
+        self.assertLess(end["y-pt"], head["y-pt"])
+        self.assertEqual(gate_g4(beside, sample_bounds())["status"], "PASS")
+
+        moved = self._ow_probes(40, 2, tail="heading")
+        start = next(p for p in moved if p.get("kind") == "para-start")
+        end = next(p for p in moved if p.get("kind") == "para-end")
+        head = next(p for p in moved if p.get("kind") == "section-head")
+        self.assertEqual(end["page"], start["page"])
+        self.assertEqual(head["page"], start["page"] + 1)
+        self.assertEqual(gate_g4(moved, sample_bounds())["status"], "PASS")
 
     @unittest.skipUnless(shutil.which("pdftotext") and shutil.which("typst"), "needs typst and pdftotext")
     def test_publication_list_spacing_matches_line_pitch(self) -> None:
@@ -280,6 +304,10 @@ class GateFailureTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertEqual(result["gate"], "G2")
 
+    @unittest.skipUnless(
+        shutil.which("pdftotext") and shutil.which("pdfinfo"),
+        "needs pdftotext and pdfinfo",
+    )
     def test_g6_fails_on_break_fixture_pdf(self) -> None:
         data = CV_ROOT / "fixtures/cv.break-g6.json"
         work = Path(tempfile.mkdtemp())
