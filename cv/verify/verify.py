@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CV layout gates G1, G2, G3, G5, G6, G7, G8, G9. Writes verify.json; exit 1 on any FAIL."""
+"""CV layout gates G1–G4, G5–G9. Writes verify.json; exit 1 on any FAIL."""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,7 @@ from jsonschema import Draft202012Validator
 
 MM_TO_PT = 72.0 / 25.4
 PAGE_H_PT = 297 * MM_TO_PT
+MIN_OW_LINES = 2
 
 
 def load_json(p: Path):
@@ -132,6 +133,78 @@ def gate_g3(probes: list[dict]) -> dict:
     if bad:
         return {"gate": "G3", "status": "FAIL", "detail": "; ".join(bad)}
     return {"gate": "G3", "status": "PASS", "detail": "roles and section heads kept together"}
+
+
+def _probes_by_id(probes: list[dict], kind: str) -> tuple[dict, list[str]]:
+    found: dict = {}
+    dupes: list[str] = []
+    for p in probes:
+        if p.get("kind") != kind:
+            continue
+        pid = p.get("id")
+        if pid in found:
+            dupes.append(str(pid))
+        found[pid] = p
+    return found, dupes
+
+
+def line_metrics(probes: list[dict]) -> tuple[float, float] | None:
+    """Line pitch and one-line box, measured by the template. Typst `leading` is only the gap."""
+    for p in probes:
+        if p.get("kind") != "layout-bounds":
+            continue
+        pitch, box = p.get("line-pitch-pt"), p.get("line-box-pt")
+        if isinstance(pitch, (int, float)) and isinstance(box, (int, float)) and pitch > 0 and box > 0:
+            return float(pitch), float(box)
+    return None
+
+
+def lines_fitting(space: float, pitch: float, box: float) -> int:
+    """How many lines fit in `space`: one line is `box` tall, the next starts `pitch` later."""
+    dust = 1e-6
+    if space + dust < box:
+        return 0
+    return 1 + int((space - box) / pitch + dust)
+
+
+def gate_g4(probes: list[dict], bounds: dict) -> dict:
+    starts, start_dupes = _probes_by_id(probes, "para-start")
+    ends, end_dupes = _probes_by_id(probes, "para-end")
+    bad = [f"duplicate para id {pid}" for pid in dict.fromkeys(start_dupes + end_dupes)]
+    if bad:
+        return {"gate": "G4", "status": "FAIL", "detail": "; ".join(bad)}
+    for pid in ends:
+        if pid not in starts:
+            bad.append(f"missing para-start for {pid}")
+    top, bottom = bounds["top"], bounds["bottom"]
+    metrics = line_metrics(probes)
+    split = False
+    for pid, s in starts.items():
+        e = ends.get(pid)
+        if e is None:
+            bad.append(f"missing para-end for {pid}")
+            continue
+        sp, ep = s["page"], e["page"]
+        if sp == ep:
+            continue
+        split = True
+        if ep != sp + 1:
+            bad.append(f"{pid}: spans {ep - sp + 1} pages")
+            continue
+        if metrics is None:
+            continue
+        pitch, box = metrics
+        before = lines_fitting(bottom - s["y-pt"], pitch, box)
+        after = lines_fitting(e["y-pt"] - top, pitch, box)
+        if before < MIN_OW_LINES:
+            bad.append(f"{pid}: {before} line(s) before page break (<{MIN_OW_LINES})")
+        if after < MIN_OW_LINES:
+            bad.append(f"{pid}: {after} line(s) after page break (<{MIN_OW_LINES})")
+    if split and metrics is None:
+        bad.append("line pitch missing from layout probes")
+    if bad:
+        return {"gate": "G4", "status": "FAIL", "detail": "; ".join(bad)}
+    return {"gate": "G4", "status": "PASS", "detail": "no orphan/widow splits in probed blocks"}
 
 
 def gate_g5(probes: list[dict], pdf: Path) -> dict:
@@ -380,6 +453,7 @@ def main() -> int:
         gate_g1(probes, bounds),
         gate_g2(probes, bounds),
         gate_g3(probes),
+        gate_g4(probes, bounds),
     ]
     if args.pdf:
         pdf = args.pdf.resolve()

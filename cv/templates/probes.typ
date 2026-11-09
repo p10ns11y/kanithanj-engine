@@ -24,18 +24,24 @@
   ]
 ]
 
-#let layout-bounds() = cv-probe(
-  "layout-bounds",
-  extra: (
-    content-left-mm: 15,
-    content-right-mm: 195,
-    content-top-mm: 17,
-    content-bottom-mm: 280,
-    column-width-mm: 180,
-    page-width-mm: 210,
-    page-height-mm: 297,
-  ),
-)
+#let layout-bounds() = context {
+  let one = measure(width: column-width)[Agjpqy].height
+  let two = measure(width: column-width)[Agjpqy\ Agjpqy].height
+  cv-probe(
+    "layout-bounds",
+    extra: (
+      content-left-mm: 15,
+      content-right-mm: 195,
+      content-top-mm: 17,
+      content-bottom-mm: 280,
+      column-width-mm: 180,
+      page-width-mm: 210,
+      page-height-mm: 297,
+      line-pitch-pt: (two - one).pt(),
+      line-box-pt: one.pt(),
+    ),
+  )
+}
 
 #let box-width-probe(label, width) = [
   #hide[
@@ -52,3 +58,10 @@
 ]
 
 #let doc-end-probe(pages) = cv-probe("doc-end", extra: (pages: pages))
+
+#let para-span(id, body) = {
+  cv-probe("para-start", id: id)
+  body
+  // A bare block probe is pulled onto the next block. box() keeps the end on this paragraph.
+  box(cv-probe("para-end", id: id))
+}

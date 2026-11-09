@@ -73,6 +73,16 @@ python3 cv/verify/verify.py --data cv/fixtures/cv.synthetic.json \
   --layout cv/fixtures/layout.break-g1.json --report "$WORK/verify-g1.json" || true
 assert_gate_fail "$WORK/verify-g1.json" G1
 
+echo "== cv G3 layout fixture must fail"
+python3 cv/verify/verify.py --data cv/fixtures/cv.synthetic.json \
+  --layout cv/fixtures/layout.break-g3.json --report "$WORK/verify-g3.json" || true
+assert_gate_fail "$WORK/verify-g3.json" G3
+
+echo "== cv G4 layout fixture must fail"
+python3 cv/verify/verify.py --data cv/fixtures/cv.synthetic.json \
+  --layout cv/fixtures/layout.break-g4.json --report "$WORK/verify-g4.json" || true
+assert_gate_fail "$WORK/verify-g4.json" G4
+
 echo "== cv G2 must fail"
 expect_build_fail_no_pdf cv/fixtures/cv.break-g2.json "$WORK/g2.pdf"
 typst compile cv/templates/ledger/main.typ "$WORK/g2.pdf" --root cv --font-path cv/fonts --ignore-system-fonts \

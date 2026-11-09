@@ -1,0 +1,28 @@
+[
+  {
+    "kind": "layout-bounds",
+    "content-left-mm": 15,
+    "content-right-mm": 195,
+    "content-top-mm": 17,
+    "content-bottom-mm": 280,
+    "column-width-mm": 180,
+    "page-width-mm": 210,
+    "page-height-mm": 297,
+    "line-pitch-pt": 20.98,
+    "line-box-pt": 6.98
+  },
+  {
+    "kind": "para-start",
+    "id": "summary",
+    "page": 1,
+    "x-pt": 42.5,
+    "y-pt": 400.0
+  },
+  {
+    "kind": "para-end",
+    "id": "summary",
+    "page": 2,
+    "x-pt": 42.5,
+    "y-pt": 55.168976377952756
+  }
+]

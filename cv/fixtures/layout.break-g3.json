@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "layout-bounds",
+    "content-left-mm": 15,
+    "content-right-mm": 195,
+    "content-top-mm": 17,
+    "content-bottom-mm": 280,
+    "column-width-mm": 180,
+    "page-width-mm": 210,
+    "page-height-mm": 297
+  },
+  {
+    "kind": "role-start",
+    "id": "exp.acme.lead",
+    "page": 1,
+    "x-pt": 42.5,
+    "y-pt": 200.0
+  },
+  {
+    "kind": "role-end",
+    "id": "exp.acme.lead",
+    "page": 2,
+    "x-pt": 42.5,
+    "y-pt": 120.0
+  }
+]
