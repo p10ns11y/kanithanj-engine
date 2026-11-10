@@ -57,6 +57,53 @@ pub fn has_word(hay: &str, needle: &str) -> bool {
     })
 }
 
+/// Text from claim table rows (`| n | Claim | Source |`) and markdown list entries.
+/// Only the claim cell is scanned; the source/evidence cell is ignored so a URL
+/// cannot flip a vocab skill. Headings and preamble prose are also ignored.
+pub fn claim_entries(claims: &str) -> String {
+    let mut parts = Vec::new();
+    for line in claims.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if let Some((claim, _source)) = table_claim_row(t) {
+            // Scan the claim cell only. A URL or snippet in Source must not flip a skill.
+            parts.push(claim);
+            continue;
+        }
+        if let Some(item) = list_claim_item(t) {
+            parts.push(item);
+        }
+    }
+    parts.join(" ")
+}
+
+fn table_claim_row(line: &str) -> Option<(String, String)> {
+    if !line.starts_with('|') {
+        return None;
+    }
+    let cells: Vec<&str> = line.trim().trim_matches('|').split('|').map(str::trim).collect();
+    if cells.len() < 2 {
+        return None;
+    }
+    let _: u32 = cells[0].parse().ok()?;
+    let claim = cells[1];
+    if claim.is_empty() {
+        return None;
+    }
+    let source = cells.get(2).copied().unwrap_or("").to_string();
+    Some((claim.to_string(), source))
+}
+
+fn list_claim_item(line: &str) -> Option<String> {
+    if line.starts_with('|') {
+        return None;
+    }
+    static RE_LIST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[-*+]|\d+\.)\s+(.+)$").expect("list claim"));
+    RE_LIST.captures(line).map(|c| c[1].to_string())
+}
+
 /// (id, lowercase aliases, possessed).
 pub type Skill = (String, Vec<String>, bool);
 
@@ -146,7 +193,7 @@ pub fn lexicon(
         skills.push((id.clone(), al, false));
     }
     if let Some(claims) = claims {
-        let hay = format!(" {} ", claims.to_lowercase());
+        let hay = format!(" {} ", claim_entries(claims).to_lowercase());
         for (id, aliases, mine) in skills.iter_mut() {
             if aliases.iter().any(|a| has_word(&hay, a)) {
                 *mine = true;
@@ -420,10 +467,13 @@ enum SectionKind {
 
 static REQ_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(requirements?|qualifications?|what you bring|skills you(?:'ll| will) (?:need(?: to bring)?|bring)|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|you (?:have|are|will bring)|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(about you|requirements?|qualifications?|what you bring|skills you(?:'ll| will) (?:need(?: to bring)?|bring)|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
     )
     .expect("req heading")
 });
+/// `you have` / `you are` only at a heading or line start, not after a mid-paragraph period.
+static REQ_HEAD_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?im)^(?:#{0,3}\s*)?you (?:have|are|will bring)\b").expect("req line heading"));
 static NICE_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(nice[- ]to[- ]haves?|bonus points|preferred (?:qualifications|skills)|optional(?: skills)?|what would be a plus)\b",
@@ -517,14 +567,18 @@ fn split_description_sections(desc: &str) -> (String, String) {
 
 fn section_marks(desc: &str) -> Vec<(usize, SectionKind)> {
     let mut hits: Vec<(usize, usize, SectionKind)> = vec![];
-    for (re, kind) in
-        [(&*REQ_HEAD, SectionKind::Required), (&*NICE_HEAD, SectionKind::Nice), (&*SKIP_HEAD, SectionKind::Skip)]
-    {
+    for (re, kind) in [
+        (&*REQ_HEAD, SectionKind::Required),
+        (&*REQ_HEAD_LINE, SectionKind::Required),
+        (&*NICE_HEAD, SectionKind::Nice),
+        (&*SKIP_HEAD, SectionKind::Skip),
+    ] {
         for m in re.find_iter(desc) {
             hits.push((m.start(), m.end(), kind));
         }
     }
-    const ABOUT_STOP: &[&str] = &["the", "this", "our", "your", "a", "an", "role", "job", "position", "opportunity"];
+    const ABOUT_STOP: &[&str] =
+        &["the", "this", "our", "your", "you", "a", "an", "role", "job", "position", "opportunity"];
     for cap in ABOUT_NAME.captures_iter(desc) {
         let word = cap.get(1).map(|m| m.as_str().to_ascii_lowercase()).unwrap_or_default();
         if ABOUT_STOP.contains(&word.as_str()) {
@@ -653,29 +707,111 @@ static RE_JUNIOR: LazyLock<Regex> = LazyLock::new(|| {
 static RE_MID: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(mid[- ]level|midlevel|mid)\b|\bL4\b|\bII\b").expect("mid"));
 static RE_ENG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(engineer|developer|programmer)\b").expect("eng"));
+static RE_SENIORITY_RANGE: LazyLock<Regex> = LazyLock::new(|| {
+    const TOK: &str = r"(?:intern|junior|jr\.?|mid(?:[- ]level)?|senior|sr\.?|staff|principal|director)";
+    Regex::new(&format!(r"(?i)\b({tok}(?:\s*/\s*{tok})+)\b", tok = TOK)).expect("seniority range")
+});
 
-fn title_seniority(title: &str) -> Option<&'static str> {
-    let t = title.to_lowercase();
+fn normalize_seniority_token(raw: &str) -> Option<&'static str> {
+    let s = raw.trim().trim_end_matches('.').to_lowercase().replace('-', " ");
+    match s.as_str() {
+        "intern" => Some("intern"),
+        "junior" | "jr" => Some("junior"),
+        "mid" | "mid level" => Some("mid"),
+        "senior" | "sr" => Some("senior"),
+        "staff" => Some("staff"),
+        "principal" => Some("principal"),
+        "director" => Some("director"),
+        _ => None,
+    }
+}
+
+/// Closest band to the profile; ties pick the more junior title.
+fn closest_seniority_band(cands: &[&'static str], profile_label: &str) -> &'static str {
+    let p = seniority_level(profile_label).unwrap_or(2.5);
+    let mut best = cands[0];
+    let mut best_delta = f64::MAX;
+    for &c in cands {
+        let lvl = seniority_level(c).unwrap_or(2.5);
+        let delta = (lvl - p).abs();
+        let best_lvl = seniority_level(best).unwrap_or(2.5);
+        if delta < best_delta - 1e-9 || ((delta - best_delta).abs() < 1e-9 && lvl < best_lvl) {
+            best = c;
+            best_delta = delta;
+        }
+    }
+    best
+}
+
+fn resolve_range_span(span: &str, profile_label: &str) -> Option<&'static str> {
+    let mut bands: Vec<&'static str> = span.split('/').filter_map(normalize_seniority_token).collect();
+    bands.dedup();
+    (bands.len() >= 2).then(|| closest_seniority_band(&bands, profile_label))
+}
+
+/// Strip slash ranges and collect each range's profile-closest pick.
+fn range_picks_and_remainder(title: &str, profile_label: &str) -> (String, Vec<&'static str>) {
+    let mut picks = Vec::new();
+    let mut stripped = String::new();
+    let mut last = 0;
+    for cap in RE_SENIORITY_RANGE.captures_iter(title) {
+        let m = cap.get(0).expect("full match");
+        stripped.push_str(&title[last..m.start()]);
+        if let Some(span) = cap.get(1).and_then(|g| resolve_range_span(g.as_str(), profile_label)) {
+            picks.push(span);
+            stripped.push(' ');
+        } else {
+            stripped.push_str(&title[m.start()..m.end()]);
+        }
+        last = m.end();
+    }
+    stripped.push_str(&title[last..]);
+    (stripped, picks)
+}
+
+fn highest_specified_seniority(labels: &[&'static str]) -> Option<&'static str> {
+    labels.iter().copied().max_by(|a, b| {
+        let al = seniority_level(a).unwrap_or(-1.0);
+        let bl = seniority_level(b).unwrap_or(-1.0);
+        al.partial_cmp(&bl).unwrap_or(std::cmp::Ordering::Equal)
+    })
+}
+
+fn title_seniority_single(t: &str) -> Option<&'static str> {
     // Higher titles first so "Senior … Internal Tools" is not an intern.
-    if RE_STAFF.is_match(&t) {
+    if RE_STAFF.is_match(t) {
         Some("staff")
-    } else if RE_PRINCIPAL.is_match(&t) {
+    } else if RE_PRINCIPAL.is_match(t) {
         Some("principal")
-    } else if RE_DIRECTOR.is_match(&t) {
+    } else if RE_DIRECTOR.is_match(t) {
         Some("director")
-    } else if RE_SENIOR.is_match(&t) || RE_LEAD.is_match(&t) {
+    } else if RE_SENIOR.is_match(t) || RE_LEAD.is_match(t) {
         Some("senior")
-    } else if RE_INTERN.is_match(&t) {
+    } else if RE_INTERN.is_match(t) {
         Some("intern")
-    } else if RE_JUNIOR.is_match(&t) {
+    } else if RE_JUNIOR.is_match(t) {
         Some("junior")
-    } else if RE_MID.is_match(&t) {
+    } else if RE_MID.is_match(t) {
         Some("mid")
-    } else if RE_ENG.is_match(&t) {
+    } else if RE_ENG.is_match(t) {
         Some("unspecified")
     } else {
         None
     }
+}
+
+/// Slash ranges ("Senior / Staff", "Staff/Principal") pick the band closest to the profile
+/// (ties pick the more junior band). A higher standalone title elsewhere in the string wins
+/// over that range pick, so "Principal Engineer (Senior/Staff level)" is principal.
+fn title_seniority(title: &str, profile_label: &str) -> Option<&'static str> {
+    let t = title.to_lowercase();
+    let (remainder, mut labels) = range_picks_and_remainder(&t, profile_label);
+    if let Some(standalone) = title_seniority_single(&remainder) {
+        if standalone != "unspecified" || labels.is_empty() {
+            labels.push(standalone);
+        }
+    }
+    highest_specified_seniority(&labels)
 }
 
 fn min_years_required(text: &str) -> Option<f64> {
@@ -707,7 +843,7 @@ fn seniority_points(
     let Some(p_lvl) = seniority_level(&profile_label) else {
         return (None, format!("omitted: unknown profile seniority {profile_label}"), false, None);
     };
-    let Some(t_label) = title_seniority(title) else {
+    let Some(t_label) = title_seniority(title, &profile_label) else {
         return (None, "omitted: title has no engineering seniority signal".into(), false, None);
     };
     let t_lvl = seniority_level(t_label).unwrap_or(2.5);
@@ -882,12 +1018,39 @@ fn has_requirement_signal(title: &str, description: &str, ctx: &FitContext, fact
     false
 }
 
+/// Byte-radius window around a regex match, snapped to char boundaries so å/ä/ö cannot panic.
+fn char_window(s: &str, match_start: usize, match_end: usize, radius: usize) -> &str {
+    let start = s.floor_char_boundary(match_start.saturating_sub(radius));
+    let end = s.ceil_char_boundary(match_end.saturating_add(radius).min(s.len()));
+    &s[start..end]
+}
+
+/// Sentence (`.`, `!`, `?`, or newline) that contains `[match_start, match_end)`.
+fn sentence_containing(hay: &str, match_start: usize, match_end: usize) -> &str {
+    let mut start = 0;
+    for (i, c) in hay[..match_start].char_indices() {
+        if matches!(c, '.' | '!' | '?' | '\n') {
+            start = i + c.len_utf8();
+        }
+    }
+    let mut end = hay.len();
+    for (i, c) in hay[match_end..].char_indices() {
+        if matches!(c, '.' | '!' | '?' | '\n') {
+            end = match_end + i + c.len_utf8();
+            break;
+        }
+    }
+    hay[start..end].trim()
+}
+
 fn swedish_required(hay: &str) -> bool {
+    let hay = normalize_quotes(hay);
     static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)swedish|svenska").expect("swedish"));
-    for m in WORD.find_iter(hay) {
-        let start = m.start().saturating_sub(48);
-        let end = (m.end() + 48).min(hay.len());
-        let win = &hay[start..end];
+    for m in WORD.find_iter(&hay) {
+        // Slice on char boundaries first so a multibyte character at a former
+        // byte-radius edge cannot panic, then judge negation on this sentence.
+        let _ = char_window(&hay, m.start(), m.end(), 48);
+        let win = sentence_containing(&hay, m.start(), m.end());
         if swedish_window_negated(win) || swedish_window_nice(win) {
             continue;
         }
@@ -907,10 +1070,19 @@ fn swedish_window_negated(win: &str) -> bool {
         || win.contains("do not need")
         || win.contains("don't need")
         || win.contains("don’t need")
+        || win.contains("do not have to")
+        || win.contains("don't have to")
+        || win.contains("don’t have to")
+        || win.contains("need not")
+        || win.contains("inte ett krav")
+        || win.contains("inte krav")
+        || win.contains("inget krav")
+        || win.contains("behöver inte")
 }
 
 fn swedish_window_nice(win: &str) -> bool {
     win.contains("merit")
+        || win.contains("meriterande")
         || win.contains("plus")
         || win.contains("nice to have")
         || win.contains("nice-to-have")
@@ -1060,4 +1232,34 @@ fn fnv1a64(mut h: u64, bytes: &[u8]) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+#[cfg(test)]
+mod swedish_window_tests {
+    use super::*;
+
+    #[test]
+    fn swedish_window_does_not_panic_on_multibyte_at_every_offset() {
+        for ch in ['å', 'ä', 'ö', 'Å', 'Ä', 'Ö'] {
+            for pad in 0..=80 {
+                let fill = ch.to_string().repeat(pad);
+                let cases = [
+                    format!("{fill}fluent swedish is required"),
+                    format!("fluent swedish is required{fill}"),
+                    format!("{fill}krav på svenska"),
+                    format!("svenska är ett krav{fill}"),
+                    format!("{}swedish{}", ch, fill),
+                    format!("{}svenska{}", fill, ch),
+                ];
+                for hay in cases {
+                    let _ = swedish_required(&hay);
+                    let lower = hay.to_lowercase();
+                    if let Some(at) = lower.find("swedish").or_else(|| lower.find("svenska")) {
+                        let len = if lower[at..].starts_with("swedish") { "swedish".len() } else { "svenska".len() };
+                        let _ = char_window(&lower, at, at + len, 48);
+                    }
+                }
+            }
+        }
+    }
 }
