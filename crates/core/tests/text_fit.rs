@@ -507,12 +507,16 @@ fn curly_apostrophe_skills_heading_is_required() {
     assert_eq!(fit.components["confidence"], "normal", "{fit:?}");
 }
 
-fn seniority_fit(title: &str) -> kanithanj_core::select::text_fit::TextFit {
+fn seniority_fit_with(title: &str, facts: ProfileFacts) -> kanithanj_core::select::text_fit::TextFit {
     let desc = Some("Requirements: TypeScript, React.");
     let profile = read("profile.public.jsonl");
     let w = default_weights();
-    let base = FitContext { facts: facts(), remote: Some(true), ..FitContext::default() };
+    let base = FitContext { facts, remote: Some(true), ..FitContext::default() };
     compute_with(title, desc, Some(&profile), None, &w, &base).unwrap()
+}
+
+fn seniority_fit(title: &str) -> kanithanj_core::select::text_fit::TextFit {
+    seniority_fit_with(title, facts())
 }
 
 fn seniority_note_of(fit: &kanithanj_core::select::text_fit::TextFit) -> String {
@@ -566,11 +570,41 @@ fn mid_slash_senior_matches_senior_profile() {
 }
 
 #[test]
-fn selection_evidence_claims_mark_node_and_postgres_not_unproven_skills() {
-    let claims = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/selection/cv-claims.md"),
+fn claims_preamble_naming_node_and_postgres_claims_nothing() {
+    let preamble = "# Notes\n\nWe do not claim node, node.js, postgres or postgresql here.\nThis preamble mentions those words only as prose.\n";
+    let fit = compute(
+        "Product Engineer",
+        Some("Requirements: Node.js, PostgreSQL, TypeScript."),
+        Some(&read("profile.public.jsonl")),
+        Some(preamble),
+        &default_weights(),
     )
     .unwrap();
+    let has = fit.skills["required"]["has"].as_array().unwrap();
+    let lacks = fit.skills["required"]["lacks"].as_array().unwrap();
+    assert!(has.iter().any(|x| x == "skill:typescript"), "{fit:?}");
+    assert!(!has.iter().any(|x| x == "vocab:node"), "{fit:?}");
+    assert!(!has.iter().any(|x| x == "vocab:postgres"), "{fit:?}");
+    assert!(lacks.iter().any(|x| x == "vocab:node"), "{fit:?}");
+    assert!(lacks.iter().any(|x| x == "vocab:postgres"), "{fit:?}");
+}
+
+#[test]
+fn synthetic_claim_rows_mark_node_and_postgres() {
+    let claims = read("cv-claims-evidence.md");
+    let row_claims_node = claims.lines().any(|l| {
+        let t = l.trim();
+        t.starts_with('|') && t.contains("Node.js") && t.contains("example.test")
+    });
+    let row_claims_postgres = claims.lines().any(|l| {
+        let t = l.trim();
+        t.starts_with('|') && t.contains("PostgreSQL") && t.contains("example.test")
+    });
+    assert!(row_claims_node, "evidence row for Node.js is missing (deleting it should fail this test): {claims}");
+    assert!(
+        row_claims_postgres,
+        "evidence row for PostgreSQL is missing (deleting it should fail this test): {claims}"
+    );
     let fit = compute(
         "Product Engineer",
         Some("Requirements: Node.js, PostgreSQL, GraphQL, TypeScript."),
@@ -586,4 +620,53 @@ fn selection_evidence_claims_mark_node_and_postgres_not_unproven_skills() {
     assert!(has.iter().any(|x| x == "skill:typescript"), "{fit:?}");
     assert!(lacks.iter().any(|x| x == "vocab:graphql"), "{fit:?}");
     assert!(!has.iter().any(|x| x == "vocab:graphql"), "{fit:?}");
+}
+
+#[test]
+fn markdown_list_claim_entries_are_scanned() {
+    let claims = "- Shipped Kubernetes checks for the Acme sandbox cluster.\n";
+    let fit = compute(
+        "Product Engineer",
+        Some("Requirements: TypeScript, Kubernetes."),
+        Some(&read("profile.public.jsonl")),
+        Some(claims),
+        &default_weights(),
+    )
+    .unwrap();
+    let has = fit.skills["required"]["has"].as_array().unwrap();
+    assert!(has.iter().any(|x| x == "vocab:kubernetes"), "{fit:?}");
+}
+
+#[test]
+fn slash_range_tie_picks_the_more_junior_band() {
+    // mid=2 and staff=4 are equally far from senior=3; the tie picks mid.
+    let ranged = seniority_fit("Mid/Staff Software Engineer");
+    let mid = seniority_fit("Mid-level Software Engineer");
+    let note = seniority_note_of(&ranged);
+    assert!(note.contains("title mid"), "{note} {ranged:?}");
+    assert!(!note.contains("title staff"), "{note} {ranged:?}");
+    assert_eq!(ranged.score, mid.score, "ranged={ranged:?} mid={mid:?}");
+}
+
+#[test]
+fn senior_slash_staff_matches_staff_when_profile_is_staff() {
+    let mut staff_facts = facts();
+    staff_facts.seniority = Some("staff".into());
+    let ranged = seniority_fit_with("Senior / Staff Product Engineer", staff_facts.clone());
+    let staff = seniority_fit_with("Staff Product Engineer", staff_facts);
+    let note = seniority_note_of(&ranged);
+    assert!(note.contains("title staff"), "{note} {ranged:?}");
+    assert!(note.contains("profile staff"), "{note} {ranged:?}");
+    assert!(!note.contains("title senior"), "{note} {ranged:?}");
+    assert_eq!(ranged.score, staff.score, "ranged={ranged:?} staff={staff:?}");
+}
+
+#[test]
+fn highest_specified_title_wins_over_a_slash_range() {
+    let ranged = seniority_fit("Principal Engineer (Senior/Staff level)");
+    let principal = seniority_fit("Principal Engineer");
+    let note = seniority_note_of(&ranged);
+    assert!(note.contains("title principal"), "{note} {ranged:?}");
+    assert!(!note.contains("title senior"), "{note} {ranged:?}");
+    assert_eq!(ranged.score, principal.score, "ranged={ranged:?} principal={principal:?}");
 }

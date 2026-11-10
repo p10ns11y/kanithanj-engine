@@ -57,6 +57,54 @@ pub fn has_word(hay: &str, needle: &str) -> bool {
     })
 }
 
+/// Text from claim table rows (`| n | Claim | Source |`) and markdown list entries.
+/// Headings, preambles and other prose are ignored so they cannot flip vocab skills.
+pub fn claim_entries(claims: &str) -> String {
+    let mut parts = Vec::new();
+    for line in claims.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if let Some((claim, source)) = table_claim_row(t) {
+            parts.push(claim);
+            if !source.is_empty() {
+                parts.push(source);
+            }
+            continue;
+        }
+        if let Some(item) = list_claim_item(t) {
+            parts.push(item);
+        }
+    }
+    parts.join(" ")
+}
+
+fn table_claim_row(line: &str) -> Option<(String, String)> {
+    if !line.starts_with('|') {
+        return None;
+    }
+    let cells: Vec<&str> = line.trim().trim_matches('|').split('|').map(str::trim).collect();
+    if cells.len() < 2 {
+        return None;
+    }
+    let _: u32 = cells[0].parse().ok()?;
+    let claim = cells[1];
+    if claim.is_empty() {
+        return None;
+    }
+    let source = cells.get(2).copied().unwrap_or("").to_string();
+    Some((claim.to_string(), source))
+}
+
+fn list_claim_item(line: &str) -> Option<String> {
+    if line.starts_with('|') {
+        return None;
+    }
+    static RE_LIST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[-*+]|\d+\.)\s+(.+)$").expect("list claim"));
+    RE_LIST.captures(line).map(|c| c[1].to_string())
+}
+
 /// (id, lowercase aliases, possessed).
 pub type Skill = (String, Vec<String>, bool);
 
@@ -146,7 +194,7 @@ pub fn lexicon(
         skills.push((id.clone(), al, false));
     }
     if let Some(claims) = claims {
-        let hay = format!(" {} ", claims.to_lowercase());
+        let hay = format!(" {} ", claim_entries(claims).to_lowercase());
         for (id, aliases, mine) in skills.iter_mut() {
             if aliases.iter().any(|a| has_word(&hay, a)) {
                 *mine = true;
@@ -663,7 +711,7 @@ fn normalize_seniority_token(raw: &str) -> Option<&'static str> {
     match s.as_str() {
         "intern" => Some("intern"),
         "junior" | "jr" => Some("junior"),
-        "mid" | "mid level" | "midlevel" => Some("mid"),
+        "mid" | "mid level" => Some("mid"),
         "senior" | "sr" => Some("senior"),
         "staff" => Some("staff"),
         "principal" => Some("principal"),
@@ -689,14 +737,38 @@ fn closest_seniority_band(cands: &[&'static str], profile_label: &str) -> &'stat
     best
 }
 
-fn title_seniority_range(title: &str, profile_label: &str) -> Option<&'static str> {
-    let cap = RE_SENIORITY_RANGE.captures(title)?;
-    let mut bands: Vec<&'static str> = cap.get(1)?.as_str().split('/').filter_map(normalize_seniority_token).collect();
+fn resolve_range_span(span: &str, profile_label: &str) -> Option<&'static str> {
+    let mut bands: Vec<&'static str> = span.split('/').filter_map(normalize_seniority_token).collect();
     bands.dedup();
-    if bands.len() < 2 {
-        return None;
+    (bands.len() >= 2).then(|| closest_seniority_band(&bands, profile_label))
+}
+
+/// Strip slash ranges and collect each range's profile-closest pick.
+fn range_picks_and_remainder(title: &str, profile_label: &str) -> (String, Vec<&'static str>) {
+    let mut picks = Vec::new();
+    let mut stripped = String::new();
+    let mut last = 0;
+    for cap in RE_SENIORITY_RANGE.captures_iter(title) {
+        let m = cap.get(0).expect("full match");
+        stripped.push_str(&title[last..m.start()]);
+        if let Some(span) = cap.get(1).and_then(|g| resolve_range_span(g.as_str(), profile_label)) {
+            picks.push(span);
+            stripped.push(' ');
+        } else {
+            stripped.push_str(&title[m.start()..m.end()]);
+        }
+        last = m.end();
     }
-    Some(closest_seniority_band(&bands, profile_label))
+    stripped.push_str(&title[last..]);
+    (stripped, picks)
+}
+
+fn highest_specified_seniority(labels: &[&'static str]) -> Option<&'static str> {
+    labels.iter().copied().max_by(|a, b| {
+        let al = seniority_level(a).unwrap_or(-1.0);
+        let bl = seniority_level(b).unwrap_or(-1.0);
+        al.partial_cmp(&bl).unwrap_or(std::cmp::Ordering::Equal)
+    })
 }
 
 fn title_seniority_single(t: &str) -> Option<&'static str> {
@@ -722,11 +794,18 @@ fn title_seniority_single(t: &str) -> Option<&'static str> {
     }
 }
 
-/// Slash ranges ("Senior / Staff", "Staff/Principal") pick the band closest to the profile.
-/// Ties pick the more junior band, so a senior profile matches "Senior / Staff" as senior, not staff.
+/// Slash ranges ("Senior / Staff", "Staff/Principal") pick the band closest to the profile
+/// (ties pick the more junior band). A higher standalone title elsewhere in the string wins
+/// over that range pick, so "Principal Engineer (Senior/Staff level)" is principal.
 fn title_seniority(title: &str, profile_label: &str) -> Option<&'static str> {
     let t = title.to_lowercase();
-    title_seniority_range(&t, profile_label).or_else(|| title_seniority_single(&t))
+    let (remainder, mut labels) = range_picks_and_remainder(&t, profile_label);
+    if let Some(standalone) = title_seniority_single(&remainder) {
+        if standalone != "unspecified" || labels.is_empty() {
+            labels.push(standalone);
+        }
+    }
+    highest_specified_seniority(&labels)
 }
 
 fn min_years_required(text: &str) -> Option<f64> {
