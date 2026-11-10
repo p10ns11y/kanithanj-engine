@@ -74,7 +74,7 @@ pub fn role_fit_from_parts(
         let text = format!(" {title} {d} ").to_lowercase();
         static MARKER: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(
-                r"nice[- ]to[- ]have|bonus points|\bbonus\b|preferred qualifications|would be a plus|is a plus|\bplus if\b",
+                r"nice[- ]to[- ]haves?|bonus points|\bbonus\b|preferred qualifications|would be a plus|is a plus|\bplus if\b",
             )
             .expect("static regex")
         });
@@ -420,13 +420,13 @@ enum SectionKind {
 
 static REQ_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(requirements?|what you bring|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|you (?:have|are|will bring)|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(requirements?|qualifications?|what you bring|skills you(?:'ll| will) (?:need(?: to bring)?|bring)|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|you (?:have|are|will bring)|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
     )
     .expect("req heading")
 });
 static NICE_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(nice[- ]to[- ]have|bonus points|preferred (?:qualifications|skills)|optional(?: skills)?|what would be a plus)\b",
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(nice[- ]to[- ]haves?|bonus points|preferred (?:qualifications|skills)|optional(?: skills)?|what would be a plus)\b",
     )
     .expect("nice heading")
 });
@@ -446,12 +446,17 @@ static INFRA_SENTENCE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("infra sentence")
 });
 
+fn normalize_quotes(s: &str) -> String {
+    s.replace(['\u{2018}', '\u{2019}', '\u{02BC}'], "'").replace(['\u{201C}', '\u{201D}'], "\"")
+}
+
 fn text_fit_description_skills(title: &str, description: Option<&str>, skills: &[Skill]) -> (Value, String) {
     let empty = json!({"required": {"has": [], "lacks": []}, "nice": {"has": [], "lacks": []}});
     let Some(desc) = description.map(str::trim).filter(|d| !d.is_empty()) else {
         return (empty, String::new());
     };
-    let (req_text, nice_text) = split_description_sections(desc);
+    let desc = normalize_quotes(desc);
+    let (req_text, nice_text) = split_description_sections(&desc);
     let req_hay = format!(" {title} {req_text} ").to_lowercase();
     let nice_hay = format!(" {nice_text} ").to_lowercase();
     let split = |part: &str, other: Option<&str>| {

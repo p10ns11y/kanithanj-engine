@@ -484,3 +484,25 @@ fn payroll_firm_does_not_add_fintech_but_bank_word_does() {
     let bank = score(Some("Nordic Bank"));
     assert!(bank.components["domain"]["note"].as_str().unwrap_or("").contains("fintech"), "{bank:?}");
 }
+
+#[test]
+fn qualifications_and_nice_to_haves_are_section_headings() {
+    let desc = "WHO WE ARE\n\nWe build products.\n\nQUALIFICATIONS:\n\nWorking towards a proficiency of one or more programming languages such as Typescript, Node.js, or Python.\n\nNICE TO HAVES:\n\nReact.\n";
+    let fit =
+        compute("Software Engineer Intern", Some(desc), Some(&read("profile.public.jsonl")), None, &default_weights())
+            .unwrap();
+    assert!(fit.skills["required"]["has"].as_array().unwrap().iter().any(|x| x == "skill:typescript"), "{fit:?}");
+    assert_eq!(fit.skills["required"]["lacks"], serde_json::json!(["vocab:node"]), "{fit:?}");
+    assert_eq!(fit.skills["nice"]["has"], serde_json::json!(["skill:react"]), "{fit:?}");
+    assert!(!fit.skills["required"]["has"].as_array().unwrap().iter().any(|x| x == "skill:react"), "{fit:?}");
+    assert_eq!(fit.components["confidence"], "normal", "{fit:?}");
+}
+
+#[test]
+fn curly_apostrophe_skills_heading_is_required() {
+    let desc = format!("SKILLS YOU{}LL NEED TO BRING:\nTypeScript and React.\n", '\u{2019}');
+    let fit = compute("Product Engineer", Some(&desc), Some(&read("profile.public.jsonl")), None, &default_weights())
+        .unwrap();
+    assert_eq!(fit.skills["required"]["has"], serde_json::json!(["skill:typescript", "skill:react"]), "{fit:?}");
+    assert_eq!(fit.components["confidence"], "normal", "{fit:?}");
+}
