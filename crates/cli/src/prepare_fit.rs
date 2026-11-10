@@ -24,14 +24,34 @@ pub fn profile_path(home: &Path) -> Option<PathBuf> {
     first_file(&c)
 }
 
-/// Claims used for fit: files under the tracker home only (not `$KANITHANJ_CV_CLAIMS`, which is the CV-render env).
-pub fn claims_path(home: &Path) -> Option<PathBuf> {
-    first_file(&[
-        home.join("cv/cv-claims.md"),
-        home.join("cv/CLAIMS.md"),
-        home.join("cv-claims.md"),
-        home.join("CLAIMS.md"),
-    ])
+/// Claims used for text_fit (not `$KANITHANJ_CV_CLAIMS`, which is the CV-render env).
+///
+/// Resolution order (first existing file wins):
+/// 1. `--claims <path>` when provided
+/// 2. `$KANITHANJ_SELECT_CONFIG/cv-claims.md`, then `CLAIMS.md` (same config dir select uses)
+/// 3. Tracker home: `cv/cv-claims.md`, `cv/CLAIMS.md`, `cv-claims.md`, `CLAIMS.md`
+pub fn claims_path(home: &Path, explicit: Option<&Path>) -> Option<PathBuf> {
+    first_file(&claims_candidates(
+        home,
+        explicit,
+        std::env::var_os("KANITHANJ_SELECT_CONFIG").map(PathBuf::from).as_deref(),
+    ))
+}
+
+fn claims_candidates(home: &Path, explicit: Option<&Path>, select_config: Option<&Path>) -> Vec<PathBuf> {
+    let mut c = Vec::new();
+    if let Some(p) = explicit {
+        c.push(p.to_path_buf());
+    }
+    if let Some(d) = select_config {
+        c.push(d.join("cv-claims.md"));
+        c.push(d.join("CLAIMS.md"));
+    }
+    c.push(home.join("cv/cv-claims.md"));
+    c.push(home.join("cv/CLAIMS.md"));
+    c.push(home.join("cv-claims.md"));
+    c.push(home.join("CLAIMS.md"));
+    c
 }
 
 pub fn facts_path(home: &Path) -> Option<PathBuf> {
@@ -76,12 +96,12 @@ fn load_facts(home: &Path) -> Result<ProfileFacts, String> {
     }
 }
 
-pub fn compute_for_posting(home: &Path, p: &Posting) -> Result<TextFit, String> {
+pub fn compute_for_posting(home: &Path, p: &Posting, claims_file: Option<&Path>) -> Result<TextFit, String> {
     let profile = match profile_path(home) {
         Some(path) => Some(std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?),
         None => None,
     };
-    let claims = match claims_path(home) {
+    let claims = match claims_path(home, claims_file) {
         Some(path) => Some(std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?),
         None => None,
     };
@@ -99,10 +119,10 @@ pub fn generated_doc(posting_id: &str, fit: &TextFit) -> Value {
     scores_file_entry_with_digest(posting_id, fit, None)
 }
 
-pub fn inputs_digest(home: &Path, p: &Posting) -> Result<String, String> {
+pub fn inputs_digest(home: &Path, p: &Posting, claims_file: Option<&Path>) -> Result<String, String> {
     let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
     let profile = profile_path(home).map(|path| read(&path)).unwrap_or_default();
-    let claims = claims_path(home).map(|path| read(&path)).unwrap_or_default();
+    let claims = claims_path(home, claims_file).map(|path| read(&path)).unwrap_or_default();
     let facts = facts_path(home).map(|path| read(&path)).unwrap_or_default();
     let w = serde_json::to_string(&weights(home)?).map_err(|e| e.to_string())?;
     Ok(text_fit::inputs_digest(&[&profile, &claims, &facts, &w, &p.title, p.description.as_deref().unwrap_or("")]))
@@ -161,5 +181,33 @@ mod tests {
         assert_eq!(doc["scores"]["x"]["inputs_digest"], "abc");
         let doc = merge_generated(Some(json!({"scores": null})), "x", &sample_fit(), None).unwrap();
         assert_eq!(doc["scores"]["x"]["score"], 10.0);
+    }
+
+    #[test]
+    fn claims_path_prefers_explicit_then_select_config_then_home() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let cfg = tmp.path().join("cfg");
+        let explicit = tmp.path().join("explicit.md");
+        std::fs::create_dir_all(home.join("cv")).unwrap();
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::write(home.join("cv/cv-claims.md"), "home").unwrap();
+        std::fs::write(cfg.join("cv-claims.md"), "cfg").unwrap();
+        std::fs::write(&explicit, "explicit").unwrap();
+
+        let got = first_file(&claims_candidates(&home, Some(&explicit), Some(&cfg))).unwrap();
+        assert_eq!(got, explicit);
+
+        let got = first_file(&claims_candidates(&home, None, Some(&cfg))).unwrap();
+        assert_eq!(got, cfg.join("cv-claims.md"));
+
+        let got = first_file(&claims_candidates(&home, None, None)).unwrap();
+        assert_eq!(got, home.join("cv/cv-claims.md"));
+
+        let other = tmp.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("CLAIMS.md"), "cfg-claims").unwrap();
+        let got = first_file(&claims_candidates(&home, None, Some(&other))).unwrap();
+        assert_eq!(got, other.join("CLAIMS.md"));
     }
 }

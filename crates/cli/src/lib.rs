@@ -228,12 +228,18 @@ enum Cmd {
         run: String,
         #[arg(long)]
         id: String,
+        /// Claims markdown for text_fit. See `prepare_fit::claims_path` for resolution order.
+        #[arg(long)]
+        claims: Option<PathBuf>,
     },
     /// Prepare the application pack for the approved posting (alias: prepare).
     #[command(alias = "prepare")]
     Pack {
         #[arg(long)]
         run: String,
+        /// Claims markdown for text_fit. See `prepare_fit::claims_path` for resolution order.
+        #[arg(long)]
+        claims: Option<PathBuf>,
     },
     /// Record that you submitted (alias: submitted); --not-yet sets a follow-up.
     #[command(alias = "submitted")]
@@ -279,6 +285,9 @@ enum Cmd {
         scores: Option<PathBuf>,
         #[arg(long, default_value_t = 5)]
         top: usize,
+        /// Claims markdown for text_fit. See `prepare_fit::claims_path` for resolution order.
+        #[arg(long)]
+        claims: Option<PathBuf>,
     },
     /// Print the picked posting's apply URL. Read-only; you fill and submit yourself.
     Apply {
@@ -347,6 +356,8 @@ struct Ctx {
     log: PathBuf,
     run: Run,
     out: String,
+    /// Optional `--claims` override for text_fit (prepare / why / approve).
+    claims: Option<PathBuf>,
 }
 
 fn read_json(p: &Path) -> Result<Value, String> {
@@ -361,7 +372,15 @@ impl Ctx {
         }
         let log = home.join("runs").join(format!("{run_id}.jsonl"));
         let run = replay(run_id, &read_run(&log)?).map_err(|e| e.to_string())?;
-        Ok(Ctx { home: home.into(), now: now.into(), run_id: run_id.into(), log, run, out: String::new() })
+        Ok(Ctx {
+            home: home.into(),
+            now: now.into(),
+            run_id: run_id.into(),
+            log,
+            run,
+            out: String::new(),
+            claims: None,
+        })
     }
 
     fn ev(&self, step: &str, status: &str) -> EventBuilder {
@@ -660,14 +679,14 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
 }
 
 fn ensure_generated_fit(c: &Ctx, p: &Posting) -> Result<Option<Value>, String> {
-    let digest = prepare_fit::inputs_digest(&c.home, p)?;
+    let digest = prepare_fit::inputs_digest(&c.home, p, c.claims.as_deref())?;
     let doc = c.load("scores.generated.json")?;
     if let Some(row) = doc.as_ref().and_then(|d| d["scores"].get(&p.posting_id)).cloned() {
         if row["score"].as_f64().is_some() && row["inputs_digest"].as_str() == Some(digest.as_str()) {
             return Ok(Some(row));
         }
     }
-    let computed = prepare_fit::compute_for_posting(&c.home, p)?;
+    let computed = prepare_fit::compute_for_posting(&c.home, p, c.claims.as_deref())?;
     if computed.score.is_none() {
         return Ok(None);
     }
@@ -677,10 +696,10 @@ fn ensure_generated_fit(c: &Ctx, p: &Posting) -> Result<Option<Value>, String> {
 }
 
 fn prepare_text_fit(c: &Ctx, p: &Posting, rank: Option<(usize, usize)>) -> Result<(String, Value), String> {
-    let computed = prepare_fit::compute_for_posting(&c.home, p)?;
+    let computed = prepare_fit::compute_for_posting(&c.home, p, c.claims.as_deref())?;
     match computed.score {
         Some(score) => {
-            let digest = prepare_fit::inputs_digest(&c.home, p)?;
+            let digest = prepare_fit::inputs_digest(&c.home, p, c.claims.as_deref())?;
             let merged = prepare_fit::merge_generated(
                 c.load("scores.generated.json")?,
                 &p.posting_id,
@@ -1204,12 +1223,16 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Ingest { run, .. }
         | Cmd::Today { run, .. }
         | Cmd::Approve { run, .. }
-        | Cmd::Pack { run }
+        | Cmd::Pack { run, .. }
         | Cmd::Confirm { run, .. }
         | Cmd::Steer { run, .. }
         | Cmd::Status { run }
         | Cmd::Why { run, .. }
         | Cmd::Apply { run } => open(run)?,
+    };
+    c.claims = match &cli.cmd {
+        Cmd::Approve { claims, .. } | Cmd::Pack { claims, .. } | Cmd::Why { claims, .. } => claims.clone(),
+        _ => None,
     };
     match &cli.cmd {
         Cmd::Sweep { sources, .. } => cmd_sweep(&mut c, sources)?,
