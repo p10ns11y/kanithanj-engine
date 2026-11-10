@@ -279,12 +279,22 @@ pub fn compute_with(
     let family = match_family(title, &families);
     let fam_sk = family_skills(weights, family.as_deref());
     let (v, basis, sk) = role_fit_from_parts(title, description, family.as_deref(), &skills, &ids, &fam_sk);
-    let Some(role_fit) = v else {
-        let mut fit = unknown_fit("posting text names no scoreable skills and no title family");
-        fit.family = family;
-        fit.basis = basis;
-        fit.skills = sk;
-        return Ok(fit);
+    let role_fit = match v {
+        Some(v) => v,
+        None => {
+            let mut facts_probe = ctx.facts.clone();
+            if let Some(profile) = profile_jsonl {
+                facts_probe.merge_public_nodes(profile);
+            }
+            if !has_requirement_signal(title, description.unwrap_or(""), ctx, &facts_probe) {
+                let mut fit = unknown_fit("posting text names no scoreable skills and no title family");
+                fit.family = family;
+                fit.basis = basis;
+                fit.skills = sk;
+                return Ok(fit);
+            }
+            0.0
+        }
     };
 
     let mut facts = ctx.facts.clone();
@@ -300,10 +310,14 @@ pub fn compute_with(
 
     let desc_split = skill_lists(&sk);
     let used_description = !desc_split.0.is_empty() || !desc_split.1.is_empty();
+    let has_description = description.is_some_and(|d| !d.trim().is_empty());
+    let title_only = !has_description;
     let (skills_pts, skills_note) = if used_description {
         weighted_skills(&desc_split.0, &desc_split.1, &desc_split.2, &desc_split.3, skills_max, weights)
-    } else {
+    } else if family.is_some() && !fam_sk.is_empty() {
         ((skills_max * role_fit * family_scale).round(), format!("title family share {role_fit} scaled {family_scale}"))
+    } else {
+        (0.0, "posting names no scoreable skills".into())
     };
 
     let (sen_pts, sen_note, sen_known, sen_delta) = seniority_points(title, description.unwrap_or(""), &facts, sen_max);
@@ -320,7 +334,7 @@ pub fn compute_with(
     let raw = skills_pts + sen_pts.unwrap_or(0.0) + dom_pts.unwrap_or(0.0) - penalty_total;
     let mut score = raw.clamp(0.0, 100.0).round();
     let title_only_cap = weights["title_only_total_cap"].as_f64().unwrap_or(TITLE_ONLY_TOTAL_CAP);
-    let title_only_capped = !used_description && score > title_only_cap;
+    let title_only_capped = title_only && score > title_only_cap;
     if title_only_capped {
         score = title_only_cap;
     }
@@ -341,13 +355,13 @@ pub fn compute_with(
         "domain": component_json(dom_pts, dom_max, &dom_note, dom_known),
         "penalties": penalties.iter().map(|(why, n)| json!({"reason": why, "amount": n})).collect::<Vec<_>>(),
         "penalty_total": penalty_total,
-        "confidence": if used_description { "normal" } else { "low" },
-        "confidence_reason": if used_description {
-            Value::Null
-        } else {
+        "confidence": if title_only { "low" } else { "normal" },
+        "confidence_reason": if title_only {
             json!("title only; family skills inferred, no posting description")
+        } else {
+            Value::Null
         },
-        "title_only_cap": if used_description { Value::Null } else { json!(title_only_cap) },
+        "title_only_cap": if title_only { json!(title_only_cap) } else { Value::Null },
         "title_only_capped": title_only_capped,
     });
 
@@ -526,7 +540,9 @@ fn seniority_points(
     let Some(p_lvl) = seniority_level(&profile_label) else {
         return (None, format!("omitted: unknown profile seniority {profile_label}"), false, None);
     };
-    let t_label = title_seniority(title).unwrap_or("unspecified");
+    let Some(t_label) = title_seniority(title) else {
+        return (None, "omitted: title has no engineering seniority signal".into(), false, None);
+    };
     let t_lvl = seniority_level(t_label).unwrap_or(2.5);
     let delta = (p_lvl - t_lvl).abs();
     let pts = (max * (1.0 - (delta / SENIORITY_GAP).min(1.0))).round();
@@ -672,6 +688,31 @@ fn requirement_penalties(
     if sen_delta.is_some_and(|d| d >= 2.0) {
         out.push(("seniority mismatch of two or more levels".into(), gap_p));
     }
+}
+
+fn has_requirement_signal(title: &str, description: &str, ctx: &FitContext, facts: &ProfileFacts) -> bool {
+    let hay = format!("{title}\n{description}").to_lowercase();
+    if swedish_required(&hay) && !facts.languages.is_empty() && !facts.languages.contains("swedish") {
+        return true;
+    }
+    if clearance_required(&hay) && facts.clearance == Some(false) {
+        return true;
+    }
+    if phd_required(&hay)
+        && !facts.degrees.is_empty()
+        && !facts.degrees.iter().any(|d| d.contains("phd") || d.contains("doctor"))
+    {
+        return true;
+    }
+    if onsite_mismatch(description, ctx, facts) {
+        return true;
+    }
+    if let (Some(need), Some(have)) = (min_years_required(&hay), facts.years) {
+        if have + 0.001 < need {
+            return true;
+        }
+    }
+    false
 }
 
 fn swedish_required(hay: &str) -> bool {

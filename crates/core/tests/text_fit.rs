@@ -311,3 +311,23 @@ fn swedish_requirement_matches_fluency_phrasing_and_ignores_plus() {
     let not_needed = score_desc("Requirements: TypeScript, React. You are not required to speak Swedish.");
     assert!(!has_penalty(&not_needed, "swedish required"), "{not_needed:?}");
 }
+
+#[test]
+fn swedish_only_sales_role_is_explained_not_unknown() {
+    let ctx = FitContext { facts: facts(), remote: Some(true), firm: Some("Acme".into()), ..FitContext::default() };
+    let fit = compute_with(
+        "Account Executive",
+        Some("Native level in Swedish and fluent in English. Sell to private clinics."),
+        Some(&read("profile.public.jsonl")),
+        None,
+        &default_weights(),
+        &ctx,
+    )
+    .unwrap();
+    assert!(fit.score.is_some(), "should explain a language miss rather than Unknown: {fit:?}");
+    assert!(fit.score.unwrap() <= 25.0, "{fit:?}");
+    assert!(has_penalty(&fit, "swedish required"), "{fit:?}");
+    let md = components_markdown(&fit);
+    assert!(md.contains("- Skills:"), "{md}");
+    assert!(md.contains("- Total:"), "{md}");
+}

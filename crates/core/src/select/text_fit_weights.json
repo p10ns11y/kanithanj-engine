@@ -129,8 +129,7 @@
   "skill:javascript",
   "skill:python",
   "skill:rust",
-  "skill:node",
-  "vocab:node"
+  "skill:node"
  ],
  "penalties": {
   "required_core": 8,
