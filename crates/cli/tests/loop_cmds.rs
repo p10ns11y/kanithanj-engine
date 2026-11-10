@@ -372,6 +372,39 @@ fn prepare_pack_computes_text_fit_from_profile_when_ranked_score_absent() {
     assert_eq!(done["data"]["fit"]["kind"], "text_fit");
     let w = k(h, &["why", "--run", "run-tf", "--id", "legora"]).unwrap();
     assert!(w.contains("50") && (w.contains("text_fit") || w.contains("scores.generated")), "{w}");
+    let ranked: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(h.join("store/run-tf/ranked.json")).unwrap()).unwrap();
+    let row = ranked.as_array().unwrap().iter().find(|r| r["posting_id"] == "legora").unwrap();
+    assert!(row["score"].is_null(), "prepare must not write generated scores into ranked.json: {row}");
+    assert!(gen["scores"]["legora"]["inputs_digest"].as_str().is_some());
+    // ranked score stays null, so pack/why keep reading the generated breakdown
+    // (a second `prepare` cannot re-enter pack after confirm/needs_user).
+    assert!(t.contains("- Skills: 35/50"), "{t}");
+}
+
+#[test]
+fn approve_degrades_to_unknown_when_profile_is_unusable() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-bad");
+    std::fs::write(h.join("profile.public.jsonl"), r#"{"id":"x","type":"Skill","visibility":"private","label":"X"}"#)
+        .unwrap();
+    let out = k(h, &["approve", "--run", "run-bad", "--id", "legora"]).expect("approve must not fail hard");
+    assert!(out.contains("warning: fit score unknown"), "{out}");
+    assert!(out.contains("Unknown"), "{out}");
+    assert!(!h.join("store/run-bad/scores.generated.json").exists());
+}
+
+#[test]
+fn approve_skips_generated_write_when_ranked_score_exists() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-rs");
+    let fx = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/text-fit");
+    std::fs::copy(fx.join("profile.public.jsonl"), h.join("profile.public.jsonl")).unwrap();
+    let out = k(h, &["approve", "--run", "run-rs", "--id", "resend"]).unwrap();
+    assert!(out.contains("82"), "{out}");
+    assert!(!h.join("store/run-rs/scores.generated.json").exists());
 }
 
 #[test]
@@ -392,12 +425,12 @@ fn prepare_pack_text_fit_uses_posting_description_when_present() {
     std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).unwrap();
     k(h, &["prepare", "--run", "run-tf2"]).unwrap();
     let t = pack_text(h, "run-tf2");
-    assert!(t.contains("## Fit score\n\n- Known: 64 (text_fit), rank "), "{t}");
-    assert!(t.contains("- Skills: 43/50"), "{t}");
+    assert!(t.contains("## Fit score\n\n- Known: 67 (text_fit), rank "), "{t}");
+    assert!(t.contains("- Skills: 50/50"), "{t}");
     assert!(t.contains("- Penalties:"), "{t}");
     let ev = read_run(&h.join("runs/run-tf2.jsonl")).unwrap();
     let done = ev.iter().find(|e| e["step"] == "pack" && e["status"] == "done").unwrap();
-    assert_eq!(done["data"]["fit"]["score"], 64.0);
+    assert_eq!(done["data"]["fit"]["score"], 67.0);
     assert!(done["data"]["fit"]["basis"].as_str().unwrap().contains("description"), "{done}");
 }
 

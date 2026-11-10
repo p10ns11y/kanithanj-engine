@@ -631,7 +631,18 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
     let rank = rk.iter().position(|r| r["posting_id"] == id).map(|i| (i, rk.len(), &rk[i]));
     let traces = c.load("traces.json")?.unwrap_or(json!([]));
     let trace = traces.as_array().into_iter().flatten().find(|t| t["posting_id"] == id);
-    let generated = ensure_generated_fit(c, &p)?;
+    let ranked_has_score = rank.as_ref().and_then(|(_, _, r)| r["score"].as_f64()).is_some();
+    let generated = if ranked_has_score {
+        None
+    } else {
+        match ensure_generated_fit(c, &p) {
+            Ok(g) => g,
+            Err(e) => {
+                let _ = writeln!(c.out, "warning: fit score unknown ({e})");
+                None
+            }
+        }
+    };
     let reasons = why_reasons(&p, &prof, &c.now, rank, trace, generated.as_ref())?;
     let unknown = reasons.iter().filter(|r| r["known"] == false).count();
     let d = json!({"id": id, "reasons": reasons, "unknown": unknown, "basis": "det:why@1: posting row, hard-rule profile, rank/select trace; no invented claims"});
@@ -649,9 +660,10 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
 }
 
 fn ensure_generated_fit(c: &Ctx, p: &Posting) -> Result<Option<Value>, String> {
+    let digest = prepare_fit::inputs_digest(&c.home, p)?;
     let doc = c.load("scores.generated.json")?;
     if let Some(row) = doc.as_ref().and_then(|d| d["scores"].get(&p.posting_id)).cloned() {
-        if row["score"].as_f64().is_some() {
+        if row["score"].as_f64().is_some() && row["inputs_digest"].as_str() == Some(digest.as_str()) {
             return Ok(Some(row));
         }
     }
@@ -659,7 +671,7 @@ fn ensure_generated_fit(c: &Ctx, p: &Posting) -> Result<Option<Value>, String> {
     if computed.score.is_none() {
         return Ok(None);
     }
-    let merged = prepare_fit::merge_generated(doc, &p.posting_id, &computed);
+    let merged = prepare_fit::merge_generated(doc, &p.posting_id, &computed, Some(&digest))?;
     c.save("scores.generated.json", &merged)?;
     Ok(merged["scores"].get(&p.posting_id).cloned())
 }
@@ -668,18 +680,14 @@ fn prepare_text_fit(c: &Ctx, p: &Posting, rank: Option<(usize, usize)>) -> Resul
     let computed = prepare_fit::compute_for_posting(&c.home, p)?;
     match computed.score {
         Some(score) => {
-            let merged = prepare_fit::merge_generated(c.load("scores.generated.json")?, &p.posting_id, &computed);
+            let digest = prepare_fit::inputs_digest(&c.home, p)?;
+            let merged = prepare_fit::merge_generated(
+                c.load("scores.generated.json")?,
+                &p.posting_id,
+                &computed,
+                Some(&digest),
+            )?;
             c.save("scores.generated.json", &merged)?;
-            if let Some(mut ranked) = c.load("ranked.json")? {
-                if let Some(arr) = ranked.as_array_mut() {
-                    if let Some(r) = arr.iter_mut().find(|r| r["posting_id"] == p.posting_id) {
-                        r["score"] = json!(score);
-                        r["score_kind"] = json!(computed.kind);
-                        r["score_basis"] = json!(computed.basis);
-                    }
-                }
-                c.save("ranked.json", &ranked)?;
-            }
             let (mut text, mut fit) = pack_sections::fit_known(score, &computed.kind, rank);
             text.push_str(&components_markdown(&computed));
             fit["basis"] = json!(computed.basis);
