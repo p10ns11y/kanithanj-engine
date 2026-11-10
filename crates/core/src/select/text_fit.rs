@@ -468,7 +468,7 @@ enum SectionKind {
 
 static REQ_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(requirements?|qualifications?|what you bring|skills you(?:'ll| will) (?:need(?: to bring)?|bring)|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|you (?:have|are|will bring)|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(about you|requirements?|qualifications?|what you bring|skills you(?:'ll| will) (?:need(?: to bring)?|bring)|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|you (?:have|are|will bring)|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
     )
     .expect("req heading")
 });
@@ -572,7 +572,8 @@ fn section_marks(desc: &str) -> Vec<(usize, SectionKind)> {
             hits.push((m.start(), m.end(), kind));
         }
     }
-    const ABOUT_STOP: &[&str] = &["the", "this", "our", "your", "a", "an", "role", "job", "position", "opportunity"];
+    const ABOUT_STOP: &[&str] =
+        &["the", "this", "our", "your", "you", "a", "an", "role", "job", "position", "opportunity"];
     for cap in ABOUT_NAME.captures_iter(desc) {
         let word = cap.get(1).map(|m| m.as_str().to_ascii_lowercase()).unwrap_or_default();
         if ABOUT_STOP.contains(&word.as_str()) {

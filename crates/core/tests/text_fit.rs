@@ -452,6 +452,62 @@ fn about_us_infra_is_not_required_and_later_requirements_still_count() {
 }
 
 #[test]
+fn about_you_and_you_have_are_requirement_sections() {
+    let profile = read("profile.public.jsonl");
+    let w = default_weights();
+    let explicit =
+        compute("Product Engineer", Some("Requirements: TypeScript, React."), Some(&profile), None, &w).unwrap();
+    let about_you = compute(
+        "Product Engineer",
+        Some("About us\nOur platform runs on Kubernetes, Terraform and AWS.\n\nAbout you:\nTypeScript and React.\n"),
+        Some(&profile),
+        None,
+        &w,
+    )
+    .unwrap();
+    assert_eq!(
+        about_you.skills["required"]["has"],
+        serde_json::json!(["skill:typescript", "skill:react"]),
+        "{about_you:?}"
+    );
+    for id in ["vocab:kubernetes", "vocab:terraform", "vocab:aws"] {
+        let mentioned =
+            |side: &str| about_you.skills["required"][side].as_array().into_iter().flatten().any(|x| x == id);
+        assert!(!mentioned("has") && !mentioned("lacks"), "{id} from About us must stay skipped: {about_you:?}");
+    }
+    assert_eq!(about_you.components["confidence"], "normal", "{about_you:?}");
+    assert_eq!(about_you.components["title_only_capped"], false, "{about_you:?}");
+    assert_eq!(
+        about_you.score, explicit.score,
+        "About you skills must score like Requirements: about_you={about_you:?} explicit={explicit:?}"
+    );
+    assert!(about_you.score.expect("about you") > 50.0, "must not be title-only capped at 50: {about_you:?}");
+
+    let you_have = compute(
+        "Product Engineer",
+        Some("About us\nOur platform runs on Kubernetes.\n\nYou have:\nTypeScript and React.\n"),
+        Some(&profile),
+        None,
+        &w,
+    )
+    .unwrap();
+    assert_eq!(
+        you_have.skills["required"]["has"],
+        serde_json::json!(["skill:typescript", "skill:react"]),
+        "{you_have:?}"
+    );
+    let k8s = |side: &str| {
+        you_have.skills["required"][side].as_array().into_iter().flatten().any(|x| x == "vocab:kubernetes")
+    };
+    assert!(!k8s("has") && !k8s("lacks"), "About us Kubernetes must stay skipped: {you_have:?}");
+    assert_eq!(you_have.components["confidence"], "normal", "{you_have:?}");
+    assert_eq!(
+        you_have.score, explicit.score,
+        "You have skills must score like Requirements: you_have={you_have:?} explicit={explicit:?}"
+    );
+}
+
+#[test]
 fn boilerplate_description_is_low_confidence_and_capped() {
     let fit = compute(
         "Senior Product Engineer",
