@@ -34,18 +34,28 @@ pub fn cv_section(cv: Option<&CvRef>) -> String {
     }
 }
 
+/// A known score, with rank when the posting is in ranked.json.
+pub fn fit_known(score: f64, kind: &str, rank: Option<(usize, usize)>) -> (String, Value) {
+    let text = match rank {
+        Some((i, n)) => format!("## Fit score\n\n- Known: {score} ({kind}), rank {} of {n}\n", i + 1),
+        None => format!("## Fit score\n\n- Known: {score} ({kind})\n"),
+    };
+    (text, serde_json::json!({"known": true, "score": score, "kind": kind}))
+}
+
+/// An explicit unknown (never a guessed number).
+pub fn fit_unknown(why: &str) -> (String, Value) {
+    (format!("## Fit score\n\n- Unknown: {why}\n"), serde_json::json!({"known": false}))
+}
+
 /// `ranked` row for the posting (from ranked.json), if any.
 pub fn fit_section(row: Option<(usize, usize, &Value)>) -> (String, Value) {
     match row.and_then(|(i, n, r)| r["score"].as_f64().map(|s| (i, n, s, r))) {
         Some((i, n, s, r)) => {
             let kind = r["score_kind"].as_str().unwrap_or("unknown");
-            let text = format!("## Fit score\n\n- Known: {s} ({kind}), rank {} of {n}\n", i + 1);
-            (text, serde_json::json!({"known": true, "score": s, "kind": kind}))
+            fit_known(s, kind, Some((i, n)))
         }
-        None => (
-            "## Fit score\n\n- Unknown: no scores file or score for this posting\n".into(),
-            serde_json::json!({"known": false}),
-        ),
+        None => fit_unknown("no scores file or score for this posting"),
     }
 }
 

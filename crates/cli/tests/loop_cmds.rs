@@ -337,6 +337,54 @@ fn prepare_pack_marks_cv_fit_and_form_unknown_when_absent() {
 }
 
 #[test]
+fn prepare_pack_computes_text_fit_from_profile_when_ranked_score_absent() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-tf");
+    let fx = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/text-fit");
+    std::fs::copy(fx.join("profile.public.jsonl"), h.join("profile.public.jsonl")).unwrap();
+    k(h, &["approve", "--run", "run-tf", "--id", "legora"]).unwrap();
+    k(h, &["prepare", "--run", "run-tf"]).unwrap();
+    let t = pack_text(h, "run-tf");
+    // Legora title matches fullstack; family skills typescript+react are both in the fixture graph.
+    assert!(t.contains("## Fit score\n\n- Known: 100 (text_fit), rank "), "{t}");
+    let gen: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(h.join("store/run-tf/scores.generated.json")).unwrap()).unwrap();
+    assert_eq!(gen["scores"]["legora"]["score"], 100.0);
+    assert_eq!(gen["scores"]["legora"]["kind"], "text_fit");
+    let ev = read_run(&h.join("runs/run-tf.jsonl")).unwrap();
+    let done = ev.iter().find(|e| e["step"] == "pack" && e["status"] == "done").unwrap();
+    assert_eq!(done["data"]["fit"]["known"], true);
+    assert_eq!(done["data"]["fit"]["score"], 100.0);
+    assert_eq!(done["data"]["fit"]["kind"], "text_fit");
+}
+
+#[test]
+fn prepare_pack_text_fit_uses_posting_description_when_present() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-tf2");
+    let fx = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/text-fit");
+    std::fs::copy(fx.join("profile.public.jsonl"), h.join("profile.public.jsonl")).unwrap();
+    k(h, &["approve", "--run", "run-tf2", "--id", "legora"]).unwrap();
+    let path = h.join("store/run-tf2/survivors.json");
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for p in v.as_array_mut().unwrap() {
+        if p["posting_id"] == "legora" {
+            p["description"] = serde_json::json!("Requirements: TypeScript, React and Kubernetes.");
+        }
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    k(h, &["prepare", "--run", "run-tf2"]).unwrap();
+    let t = pack_text(h, "run-tf2");
+    assert!(t.contains("## Fit score\n\n- Known: 67 (text_fit), rank "), "{t}");
+    let ev = read_run(&h.join("runs/run-tf2.jsonl")).unwrap();
+    let done = ev.iter().find(|e| e["step"] == "pack" && e["status"] == "done").unwrap();
+    assert_eq!(done["data"]["fit"]["score"], 67.0);
+    assert!(done["data"]["fit"]["basis"].as_str().unwrap().contains("description"), "{done}");
+}
+
+#[test]
 fn prepare_pack_names_latest_cv_release_fit_score_and_form_fields() {
     let d = tempfile::tempdir().unwrap();
     let h = d.path();

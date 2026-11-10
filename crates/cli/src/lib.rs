@@ -29,6 +29,7 @@ pub mod cv_release;
 pub mod cv_stale;
 pub mod mcp;
 pub mod pack_sections;
+pub mod prepare_fit;
 
 #[derive(Parser)]
 #[command(
@@ -645,6 +646,31 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn prepare_text_fit(c: &Ctx, p: &Posting, rank: Option<(usize, usize)>) -> Result<(String, Value), String> {
+    let computed = prepare_fit::compute_for_posting(&c.home, p)?;
+    match computed.score {
+        Some(score) => {
+            c.save("scores.generated.json", &prepare_fit::generated_doc(&p.posting_id, &computed))?;
+            if let Some(mut ranked) = c.load("ranked.json")? {
+                if let Some(arr) = ranked.as_array_mut() {
+                    if let Some(r) = arr.iter_mut().find(|r| r["posting_id"] == p.posting_id) {
+                        r["score"] = json!(score);
+                        r["score_kind"] = json!(computed.kind);
+                        r["score_basis"] = json!(computed.basis);
+                    }
+                }
+                c.save("ranked.json", &ranked)?;
+            }
+            let (text, mut fit) = pack_sections::fit_known(score, &computed.kind, rank);
+            fit["basis"] = json!(computed.basis);
+            Ok((text, fit))
+        }
+        None => Ok(pack_sections::fit_unknown(
+            computed.unknown_reason.as_deref().unwrap_or("no scores file or score for this posting"),
+        )),
+    }
+}
+
 fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
     let Some(pid) = c.load("picked.json")?.and_then(|v| v["id"].as_str().map(String::from)) else {
         c.emit(c.ev("pack", "running").model("det:pack@1").data(json!({"id": null})))?;
@@ -667,7 +693,13 @@ fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
     let ranked = c.load("ranked.json")?.unwrap_or(json!([]));
     let rk = ranked.as_array().map_or(&[][..], Vec::as_slice);
     let row = rk.iter().position(|r| r["posting_id"] == pid.as_str()).map(|i| (i, rk.len(), &rk[i]));
-    let (fit_text, fit) = pack_sections::fit_section(row);
+    let (fit_text, fit) = match row.and_then(|(i, n, r)| r["score"].as_f64().map(|s| (i, n, s, r))) {
+        Some((i, n, s, r)) => {
+            let kind = r["score_kind"].as_str().unwrap_or("unknown");
+            pack_sections::fit_known(s, kind, Some((i, n)))
+        }
+        None => prepare_text_fit(c, &p, row.map(|(i, n, _)| (i, n)))?,
+    };
     let form_path = c.home.join("forms").join(format!("{pid}.json"));
     let form = if form_path.exists() { Some(read_json(&form_path)?) } else { None };
     let (form_text, n_fields) = pack_sections::form_section(&pid, form.as_ref());
