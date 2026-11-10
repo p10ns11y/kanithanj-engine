@@ -331,6 +331,25 @@ fn swedish_requirement_matches_fluency_phrasing_and_ignores_plus() {
 }
 
 #[test]
+fn swedish_optional_have_to_and_need_not_are_not_requirements() {
+    let curly = '\u{2019}';
+    let cases = [
+        "Requirements: TypeScript, React. You don't have to know Swedish.".to_string(),
+        "Requirements: TypeScript, React. You do not have to know Swedish.".to_string(),
+        "Requirements: TypeScript, React. You need not know Swedish.".to_string(),
+        "Requirements: TypeScript, React. Swedish isn't required.".to_string(),
+        format!("Requirements: TypeScript, React. You don{curly}t have to know Swedish."),
+        format!("Requirements: TypeScript, React. Swedish isn{curly}t required."),
+    ];
+    for desc in cases {
+        let fit = score_desc(&desc);
+        assert!(!has_penalty(&fit, "swedish required"), "optional Swedish must not penalize: {desc:?} {fit:?}");
+    }
+    let required = score_desc("Requirements: TypeScript, React. Fluency in Swedish.");
+    assert!(has_penalty(&required, "swedish required"), "{required:?}");
+}
+
+#[test]
 fn swedish_only_sales_role_is_explained_not_unknown() {
     let ctx = FitContext { facts: facts(), remote: Some(true), firm: Some("Acme".into()), ..FitContext::default() };
     let fit = compute_with(

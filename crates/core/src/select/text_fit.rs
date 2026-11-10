@@ -1013,8 +1013,9 @@ fn has_requirement_signal(title: &str, description: &str, ctx: &FitContext, fact
 }
 
 fn swedish_required(hay: &str) -> bool {
+    let hay = normalize_quotes(hay);
     static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)swedish|svenska").expect("swedish"));
-    for m in WORD.find_iter(hay) {
+    for m in WORD.find_iter(&hay) {
         let start = m.start().saturating_sub(48);
         let end = (m.end() + 48).min(hay.len());
         let win = &hay[start..end];
@@ -1037,6 +1038,10 @@ fn swedish_window_negated(win: &str) -> bool {
         || win.contains("do not need")
         || win.contains("don't need")
         || win.contains("don’t need")
+        || win.contains("do not have to")
+        || win.contains("don't have to")
+        || win.contains("don’t have to")
+        || win.contains("need not")
 }
 
 fn swedish_window_nice(win: &str) -> bool {
