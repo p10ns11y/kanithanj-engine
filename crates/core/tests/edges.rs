@@ -93,7 +93,11 @@ fn rules_edges() {
     let h = vec![hist("F", "Designer", "applied"), hist("F", "Writer", "in_flight")];
     assert_eq!(apply_hard_rules(&[p()], &two, &h, NOW).unwrap().drops[0].reason, DropReason::Duplicate);
     let other_family = vec![hist("F", "Designer", "rejected")];
-    assert_eq!(apply_hard_rules(&[p()], &Profile::default(), &other_family, NOW).unwrap().survivors.len(), 1);
+    let out = apply_hard_rules(&[p()], &Profile::default(), &other_family, NOW).unwrap();
+    assert!(out.survivors.is_empty(), "{out:?}");
+    assert_eq!(out.drops[0].reason, DropReason::SameFirmReject);
+    assert!(out.drops[0].detail.contains("Designer"), "{}", out.drops[0].detail);
+    assert!(out.drops[0].detail.contains("2026-10-10"), "{}", out.drops[0].detail);
     let edge = post("1", "F", "Engineer", "2026-09-28T12:00:00Z");
     assert_eq!(
         apply_hard_rules(&[edge], &Profile::default(), &[], NOW).unwrap().survivors.len(),

@@ -1,6 +1,7 @@
 //! Hard-rules lane (det): five exact, explainable rules, then daily cap and same-firm guard. Pure.
 use crate::sweep::{title_family, Posting};
 use crate::time::parse_ts;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -65,9 +66,60 @@ impl HistoryRow {
     }
 }
 
+/// Legal suffixes stripped from the end of a firm name. Whole tokens only, never the last token.
+const FIRM_SUFFIXES: &[&str] = &[
+    "ab",
+    "aktiebolag",
+    "inc",
+    "incorporated",
+    "ltd",
+    "limited",
+    "llc",
+    "llp",
+    "gmbh",
+    "corp",
+    "corporation",
+    "co",
+    "plc",
+    "oy",
+    "as",
+    "asa",
+    "sa",
+    "ag",
+    "bv",
+    "aps",
+];
+
 /// Firm identity across sources: "Epidemic Sound" (ledger) == "epidemic-sound" (job index slug).
+/// Case, whitespace, punctuation, and trailing legal suffixes (AB, Inc, Ltd, …) are ignored.
 pub fn firm_key(f: &str) -> String {
-    f.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    let mut toks: Vec<String> = f
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(|t| t.chars().flat_map(char::to_lowercase).collect())
+        .collect();
+    while toks.len() > 1 && toks.last().is_some_and(|t| FIRM_SUFFIXES.contains(&t.as_str())) {
+        toks.pop();
+    }
+    toks.concat()
+}
+
+/// Most recent rejection at this firm that still falls inside `window_days`.
+pub fn latest_firm_reject<'a>(
+    hist: &'a [HistoryRow],
+    firm: &str,
+    now: DateTime<Utc>,
+    window_days: i64,
+) -> Result<Option<&'a HistoryRow>, String> {
+    let key = firm_key(firm);
+    let mut latest: Option<(&'a HistoryRow, DateTime<Utc>)> = None;
+    for h in hist.iter().filter(|h| h.outcome == "rejected" && firm_key(&h.firm) == key) {
+        let at = parse_ts(&h.at)?;
+        if latest.as_ref().is_none_or(|(_, t)| at > *t) {
+            latest = Some((h, at));
+        }
+    }
+    Ok(latest.filter(|(_, t)| (now - *t).num_days() <= window_days).map(|(h, _)| h))
 }
 
 pub fn apply_hard_rules(
@@ -84,16 +136,11 @@ pub fn apply_hard_rules(
     }
     let mut ok: Vec<(i64, &Posting)> = vec![];
     for p in posts {
-        let (firm, fam) = (firm_key(&p.firm), title_family(&p.title));
-        let same = |h: &&HistoryRow| firm_key(&h.firm) == firm && title_family(&h.title) == fam;
+        let firm = firm_key(&p.firm);
+        let fam = title_family(&p.title);
+        let same_family = |h: &&HistoryRow| firm_key(&h.firm) == firm && title_family(&h.title) == fam;
         let pubd = p.published_at.as_deref().map(parse_ts).transpose()?;
-        let mut rejected = None;
-        for h in hist.iter().filter(same).filter(|h| h.outcome == "rejected") {
-            if (now - parse_ts(&h.at)?).num_days() <= prof.reject_window_days {
-                rejected = Some(h);
-                break;
-            }
-        }
+        let rejected = latest_firm_reject(hist, &p.firm, now, prof.reject_window_days)?;
         let drop = if p.work_permit.as_deref() == Some("no") {
             Some((DropReason::Ineligible, format!("work_permit=no for {}", p.country.as_deref().unwrap_or("?"))))
         } else if !p.open {
@@ -102,8 +149,11 @@ pub fn apply_hard_rules(
             Some((DropReason::Stale, format!("published_at older than {}d", prof.max_age_days)))
         } else if let Some(h) = rejected {
             let day = h.at.get(..10).unwrap_or(&h.at);
-            Some((DropReason::SameFirmReject, format!("rejected {day} within {}d", prof.reject_window_days)))
-        } else if hist.iter().filter(same).any(HistoryRow::active) {
+            Some((
+                DropReason::SameFirmReject,
+                format!("rejected {} on {day} within {}d", h.title, prof.reject_window_days),
+            ))
+        } else if hist.iter().filter(same_family).any(HistoryRow::active) {
             Some((DropReason::Duplicate, "already applied/in flight for firm+title family".into()))
         } else {
             None

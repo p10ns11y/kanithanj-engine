@@ -1,6 +1,7 @@
 //! Ported from prototype tests/test_rules.py (9 cases).
-use kanithanj_core::rules::{apply_hard_rules, DropReason, HistoryRow, Profile};
+use kanithanj_core::rules::{apply_hard_rules, firm_key, DropReason, HistoryRow, Profile};
 use kanithanj_core::sweep::Posting;
+use kanithanj_core::why::{decide, Verdict};
 
 const NOW: &str = "2026-10-19T12:00:00+00:00";
 
@@ -49,6 +50,69 @@ fn rule_stale() {
 fn rule_same_firm_reject() {
     let h = vec![hist("a", "Senior Engineer", "rejected", "2026-08-01T00:00:00Z")];
     assert_eq!(only_drop(post("1", "A", "Engineer"), h), DropReason::SameFirmReject);
+}
+
+#[test]
+fn firm_key_strips_case_whitespace_and_legal_suffixes() {
+    let want = firm_key("Acme");
+    for name in ["Acme AB", "acme", "  Acme  ", "Acme Inc.", "ACME Ltd", "Acme, Inc.", "Acme Limited"] {
+        assert_eq!(firm_key(name), want, "{name}");
+    }
+    assert_eq!(firm_key("Epidemic Sound AB"), firm_key("epidemic-sound"));
+    assert_ne!(firm_key("Acme Labs"), firm_key("Acme"), "Labs is part of the name, not a legal suffix");
+}
+
+#[test]
+fn same_firm_reject_matches_normalized_firm_not_title() {
+    let h = vec![hist("Acme AB", "AI Software Engineer", "rejected", "2026-08-20T00:00:00Z")];
+    let p = post("acme-fs-product", "Acme", "Fullstack Engineer - Product Engineering");
+    let out = apply_hard_rules(&[p], &prof(), &h, NOW).unwrap();
+    assert!(out.survivors.is_empty(), "{out:?}");
+    assert_eq!(out.drops[0].reason, DropReason::SameFirmReject);
+    assert!(out.drops[0].detail.contains("AI Software Engineer"), "{}", out.drops[0].detail);
+    assert!(out.drops[0].detail.contains("2026-08-20"), "{}", out.drops[0].detail);
+}
+
+#[test]
+fn same_firm_reject_cites_the_latest_rejection() {
+    let h = vec![
+        hist("Acme", "Engineer", "rejected", "2026-07-01T00:00:00Z"),
+        hist("Acme Inc.", "Staff Engineer", "rejected", "2026-09-20T00:00:00Z"),
+    ];
+    let p = post("1", "ACME Ltd", "Product Engineer");
+    let out = apply_hard_rules(&[p], &prof(), &h, NOW).unwrap();
+    assert_eq!(out.drops[0].reason, DropReason::SameFirmReject);
+    assert!(out.drops[0].detail.contains("Staff Engineer"), "{}", out.drops[0].detail);
+    assert!(out.drops[0].detail.contains("2026-09-20"), "{}", out.drops[0].detail);
+    assert!(!out.drops[0].detail.contains("2026-07-01"), "{}", out.drops[0].detail);
+}
+
+#[test]
+fn same_firm_reject_passes_when_latest_is_outside_the_window() {
+    let h = vec![
+        hist("Acme", "Engineer", "rejected", "2026-01-01T00:00:00Z"),
+        hist("Acme AB", "Staff Engineer", "rejected", "2026-06-01T00:00:00Z"),
+    ];
+    let out = apply_hard_rules(&[post("1", "Acme", "Product Engineer")], &prof(), &h, NOW).unwrap();
+    assert_eq!(out.survivors.len(), 1, "{out:?}");
+}
+
+#[test]
+fn same_firm_reject_does_not_match_a_different_firm() {
+    let h = vec![hist("Acme AB", "Engineer", "rejected", "2026-08-20T00:00:00Z")];
+    let out = apply_hard_rules(&[post("1", "Contoso", "Engineer")], &prof(), &h, NOW).unwrap();
+    assert_eq!(out.survivors.len(), 1, "{out:?}");
+}
+
+#[test]
+fn why_same_firm_reject_cites_title_and_date() {
+    let h = vec![hist("Acme AB", "AI Software Engineer", "rejected", "2026-08-20T00:00:00Z")];
+    let p = post("acme-fs-product", "Acme", "Fullstack Engineer - Product Engineering");
+    let rs = decide(&p, &prof(), &h, NOW).unwrap();
+    let r = rs.iter().find(|r| r.rule_id == "rules.same_firm_reject").unwrap();
+    assert_eq!(r.verdict, Verdict::Drop);
+    assert!(r.detail.contains("AI Software Engineer"), "{}", r.detail);
+    assert!(r.detail.contains("2026-08-20"), "{}", r.detail);
 }
 #[test]
 fn rule_duplicate() {
