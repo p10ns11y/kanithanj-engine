@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ROWS = REPO / "cv/fixtures/matrix/rows.json"
+REQUIRED_GATES = tuple(f"G{i}" for i in range(1, 12))
 
 
 def load_json(path: Path):
@@ -62,6 +63,60 @@ def privacy_problems(data: dict) -> list[str]:
     return bad
 
 
+def fixtures_root(repo: Path) -> Path:
+    return (repo / "cv/fixtures").resolve()
+
+
+def require_under(path: Path, root: Path, label: str) -> Path:
+    resolved = path.expanduser().resolve()
+    root = root.resolve()
+    if not resolved.is_relative_to(root):
+        raise SystemExit(f"{label} is not a fixture path: {resolved}")
+    return resolved
+
+
+def require_fixture_file(path: Path, root: Path, label: str) -> Path:
+    resolved = require_under(path, root, label)
+    if not resolved.is_file():
+        raise SystemExit(f"{label} is missing: {resolved}")
+    return resolved
+
+
+def assert_fixture_sources(repo: Path, rows_path: Path) -> dict:
+    """Refuse any claims or profile path that is not under cv/fixtures/."""
+    fixtures = fixtures_root(repo)
+    rows = require_fixture_file(rows_path, fixtures, "matrix rows")
+    spec = load_json(rows)
+    base = Path(spec["base"])
+    if not base.is_absolute():
+        base = repo / base
+    require_fixture_file(base, fixtures, "profile")
+    claims_env = os.environ.get("KANITHANJ_CV_CLAIMS")
+    if claims_env:
+        require_fixture_file(Path(claims_env), fixtures, "claims")
+    else:
+        require_fixture_file(repo / "cv/fixtures/cv-claims.md", fixtures, "claims")
+    cv_data = os.environ.get("CV_DATA")
+    if cv_data:
+        require_fixture_file(Path(cv_data), fixtures, "profile")
+    return spec
+
+
+def require_all_gates(report: Path, row_id: str) -> list[str]:
+    if not report.is_file():
+        return [f"{row_id}: verify report missing"]
+    checks = json.loads(report.read_text()).get("checks") or []
+    by_gate = {c.get("gate"): c for c in checks}
+    bad = []
+    for g in REQUIRED_GATES:
+        c = by_gate.get(g)
+        if c is None:
+            bad.append(f"{g} missing")
+        elif c.get("status") != "PASS":
+            bad.append(f"{g} {c.get('status')}")
+    return bad
+
+
 def kanithanj_cmd() -> list[str]:
     env = os.environ.get("KANITHANJ_BIN")
     if env:
@@ -70,8 +125,11 @@ def kanithanj_cmd() -> list[str]:
 
 
 def materialize(repo: Path, rows_path: Path, dest: Path) -> list[dict]:
-    spec = load_json(rows_path)
-    base = load_json(repo / spec["base"])
+    spec = assert_fixture_sources(repo, rows_path)
+    base_path = Path(spec["base"])
+    if not base_path.is_absolute():
+        base_path = repo / base_path
+    base = load_json(base_path)
     dest.mkdir(parents=True, exist_ok=True)
     written = []
     for row in spec["rows"]:
@@ -119,11 +177,13 @@ def run_demo(repo: Path, rows_path: Path, out: Path) -> int:
         built_report = pdf.parent / "verify.json"
         if built_report.is_file():
             report.write_text(built_report.read_text())
-        checks = json.loads(report.read_text())["checks"] if report.is_file() else []
-        bad = [c["gate"] for c in checks if c["status"] != "PASS"]
-        pages = next((c["detail"] for c in checks if c["gate"] == "G5"), "?")
-        status = "PASS" if not bad else "FAIL " + ",".join(bad)
-        if bad:
+        gate_problems = require_all_gates(report, row["id"])
+        pages = "?"
+        if report.is_file():
+            checks = json.loads(report.read_text())["checks"]
+            pages = next((c["detail"] for c in checks if c["gate"] == "G5"), "?")
+        status = "PASS" if not gate_problems else "FAIL " + ",".join(gate_problems)
+        if gate_problems:
             failed += 1
         print(f"{row['city']:<12} {row['role']:<48} {pages:<6} {status}")
         subprocess.run(

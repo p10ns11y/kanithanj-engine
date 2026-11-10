@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
 
-from matrix import apply_row, load_json, privacy_problems
+from matrix import apply_row, assert_fixture_sources, load_json, privacy_problems, require_all_gates
 
 REPO = Path(__file__).resolve().parents[2]
 ROWS = REPO / "cv/fixtures/matrix/rows.json"
@@ -56,6 +58,56 @@ class MatrixTests(unittest.TestCase):
             }
         }
         self.assertTrue(any("url is not example.com" in p for p in privacy_problems(data)))
+
+    def test_fixture_guard_accepts_repo_fixtures(self) -> None:
+        saved = {k: os.environ.pop(k) for k in ("KANITHANJ_CV_CLAIMS", "CV_DATA") if k in os.environ}
+        try:
+            assert_fixture_sources(REPO, ROWS)
+        finally:
+            os.environ.update(saved)
+
+    def test_fixture_guard_rejects_claims_outside_fixtures(self) -> None:
+        saved = {k: os.environ.get(k) for k in ("KANITHANJ_CV_CLAIMS", "CV_DATA")}
+        os.environ.pop("CV_DATA", None)
+        with tempfile.NamedTemporaryFile(prefix="claims-", suffix=".md") as fh:
+            os.environ["KANITHANJ_CV_CLAIMS"] = fh.name
+            try:
+                with self.assertRaises(SystemExit) as ctx:
+                    assert_fixture_sources(REPO, ROWS)
+                self.assertIn("claims", str(ctx.exception))
+            finally:
+                for key, value in saved.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+
+    def test_fixture_guard_rejects_profile_outside_fixtures(self) -> None:
+        saved = {k: os.environ.pop(k) for k in ("KANITHANJ_CV_CLAIMS", "CV_DATA") if k in os.environ}
+        try:
+            with tempfile.TemporaryDirectory() as raw:
+                repo = Path(raw)
+                fixtures = repo / "cv/fixtures"
+                fixtures.mkdir(parents=True)
+                (fixtures / "cv-claims.md").write_text("claimed\n")
+                outside = repo / "secret-profile.json"
+                outside.write_text("{}\n")
+                rows = fixtures / "matrix"
+                rows.mkdir()
+                rows_path = rows / "rows.json"
+                rows_path.write_text(json.dumps({"base": str(outside), "rows": []}) + "\n")
+                with self.assertRaises(SystemExit) as ctx:
+                    assert_fixture_sources(repo, rows_path)
+                self.assertIn("profile", str(ctx.exception))
+        finally:
+            os.environ.update(saved)
+
+    def test_all_gates_required(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            report = Path(raw) / "verify.json"
+            report.write_text(json.dumps({"checks": [{"gate": "G1", "status": "PASS"}]}) + "\n")
+            bad = require_all_gates(report, "row")
+            self.assertTrue(any("G11" in item for item in bad))
 
 
 if __name__ == "__main__":
