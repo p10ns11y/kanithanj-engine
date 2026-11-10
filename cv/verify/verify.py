@@ -43,7 +43,13 @@ def check_font_warnings(stderr: str) -> None:
             raise RuntimeError(f"font not pinned: {line.strip()}")
 
 
-def typst_query(typ: Path, cv_root: Path, data_rel: str, w: str) -> list[dict]:
+def typst_extra_inputs(template: str) -> list[str]:
+    if template == "compact-modern":
+        return ["--input", "tokens=compact-modern/tokens.typ"]
+    return []
+
+
+def typst_query(typ: Path, cv_root: Path, data_rel: str, w: str, template: str = "ledger") -> list[dict]:
     r = run(
         [
             "typst",
@@ -58,6 +64,7 @@ def typst_query(typ: Path, cv_root: Path, data_rel: str, w: str) -> list[dict]:
             f"data={data_rel}",
             "--input",
             f"w={w}",
+            *typst_extra_inputs(template),
             *font_args(cv_root),
         ],
         cwd=cv_root.parent,
@@ -688,7 +695,7 @@ def main() -> int:
     if args.layout and args.layout.is_file():
         probes = load_json(args.layout)
     else:
-        probes = typst_query(typ, cv_root, data_rel, args.w)
+        probes = typst_query(typ, cv_root, data_rel, args.w, args.template)
         layout_out = args.report.parent / "layout-map.json"
         save_json(layout_out, probes)
 

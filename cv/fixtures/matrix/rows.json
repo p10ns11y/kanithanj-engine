@@ -2,6 +2,7 @@
   "schema": 1,
   "base": "cv/fixtures/cv.release.json",
   "template": "ledger",
+  "templates": ["ledger", "editorial", "compact-modern"],
   "w": "SI",
   "persona": "Alex Example",
   "rows": [

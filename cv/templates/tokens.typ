@@ -1,4 +1,4 @@
-// Shared CV design tokens (Ledger, Editorial, Compact).
+// Shared CV design tokens (Ledger, Editorial, Compact Modern).
 #let scale = (
   xs: 9pt,
   sm: 10pt,
