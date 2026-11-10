@@ -108,3 +108,63 @@ jobs:
       - run: npm ci
       # Runs beforeBuildCommand (build:web), then a release build of the shell binary; bundle stays off.
       - run: npx tauri build --no-bundle --ci
+
+  cv-matrix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
+      - run: |
+          curl -fsSL https://github.com/typst/typst/releases/download/v0.13.1/typst-x86_64-unknown-linux-musl.tar.xz \
+            | tar -xJ -C /tmp
+          sudo mv /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r contract/check/requirements.txt
+      - run: cargo build -p kanithanj-cli --release
+      - env:
+          KANITHANJ_BIN: ./target/release/kanithanj
+          KANITHANJ_CV_CLAIMS: cv/fixtures/cv-claims.md
+        run: bash cv/scripts/demo-city-matrix.sh cv-matrix-out
+      - run: |
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          out = Path("cv-matrix-out")
+          ids = [
+              "stockholm-forward-deployed-engineer",
+              "berlin-staff-software-engineer",
+              "london-software-engineer-identity",
+              "remote-eu-senior-software-engineer",
+          ]
+          needed = [f"G{i}" for i in range(1, 12)]
+          bad = []
+          for row_id in ids:
+              pdf = out / f"{row_id}.pdf"
+              png = out / f"{row_id}-p-1.png"
+              report = out / f"{row_id}.verify.json"
+              if not pdf.is_file() or pdf.stat().st_size == 0:
+                  bad.append(f"{row_id}: empty PDF")
+              if not png.is_file() or png.stat().st_size == 0:
+                  bad.append(f"{row_id}: empty PNG")
+              checks = {}
+              if report.is_file():
+                  checks = {c["gate"]: c["status"] for c in json.loads(report.read_text())["checks"]}
+              for gate in needed:
+                  if checks.get(gate) != "PASS":
+                      bad.append(f"{row_id}: {gate} {checks.get(gate, 'missing')}")
+          if bad:
+              print("\n".join(bad), file=sys.stderr)
+              sys.exit(1)
+          print(f"ok: {len(ids)} PDFs and PNG previews, G1-G11 PASS")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cv-city-matrix
+          path: |
+            cv-matrix-out/*.pdf
+            cv-matrix-out/*-p-1.png
+          if-no-files-found: error
