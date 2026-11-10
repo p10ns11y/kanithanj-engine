@@ -41,3 +41,35 @@ CI runs `demo-city-matrix.sh` and uploads the PDFs plus page-1 PNGs as the `cv-c
 |:---------:|:------:|:------:|:---------:|
 | ![Stockholm](docs/img/cv-matrix/stockholm.png) | ![Berlin](docs/img/cv-matrix/berlin.png) | ![London](docs/img/cv-matrix/london.png) | ![Remote EU](docs/img/cv-matrix/remote-eu.png) |
 | Forward Deployed Engineer | Staff Software Engineer | Software Engineer, Identity and Access Management | Senior Software Engineer |
+
+## Job ingest
+
+Public board APIs are the main source. A career page with no Ashby, Greenhouse, Lever or Workable board can be scraped as a fallback. Raw markdown is the evidence; any JSON extract is a hint only and never feeds fit, eligibility, or the same-firm reject rule.
+
+```mermaid
+flowchart LR
+  classDef ats fill:#0c4a6e,stroke:#38bdf8,color:#f0f9ff
+  classDef page fill:#713f12,stroke:#fbbf24,color:#fffbeb
+  classDef ev fill:#14532d,stroke:#4ade80,color:#f0fdf4
+  classDef hint fill:#4a044e,stroke:#e879f9,color:#fdf4ff
+  classDef score fill:#1e1b4b,stroke:#c4b5fd,color:#f5f3ff
+
+  U[Career page URL] --> Q{Known ATS board?}
+  Q -->|Ashby / Greenhouse / Lever / Workable| A[Board API pull]
+  Q -->|no| F[Firecrawl scrape]
+  A --> P[Posting title, location, description]
+  F --> M[Raw markdown]
+  M --> E[Evidence file + sha256]
+  M --> P
+  F --> H[extract_hint]
+  P --> S[Fit, eligibility, reject rule]
+  H -.->|never| S
+
+  class A,Q ats
+  class U,F page
+  class M,E ev
+  class H hint
+  class P,S score
+```
+
+See [docs/SELECTION.md](docs/SELECTION.md) for the scrape fallback spec.

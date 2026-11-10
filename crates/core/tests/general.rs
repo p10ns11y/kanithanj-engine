@@ -52,6 +52,9 @@ fn post(firm: &str) -> Posting {
         description: None,
         published_at_source: None,
         remote_from_se: None,
+        evidence_path: None,
+        evidence_sha256: None,
+        extract_hint: None,
     }
 }
 fn cfg() -> Value {

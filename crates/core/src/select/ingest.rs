@@ -2,9 +2,12 @@
 //! Reliability is measured where the pull shows it; hire-rate yield is copied from source_rank.csv and labelled an estimate.
 use crate::sweep::{normalise_url, sha256_hex, Posting};
 use chrono::{DateTime, Duration, SecondsFormat};
+use regex::Regex;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::OnceLock;
 
 /// Minimal RFC 4180 CSV: quoted cells, doubled quotes, commas inside quotes. Header row gives keys.
 pub fn parse_csv(text: &str) -> Result<Vec<BTreeMap<String, String>>, String> {
@@ -129,6 +132,9 @@ pub fn ingest(pull: &Value, source_rank_csv: &str) -> Result<IngestReport, Strin
             description: r["desc"].as_str().map(strip_html).filter(|d| !d.is_empty()),
             published_at_source: None,
             remote_from_se: None,
+            evidence_path: None,
+            evidence_sha256: None,
+            extract_hint: None,
         });
     }
     out.failed_boards = boards.iter().filter(|(_, v)| v.as_bool() == Some(false)).map(|(k, _)| k.clone()).collect();
@@ -174,4 +180,258 @@ pub fn strip_html(s: &str) -> String {
         }
     }
     out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Firecrawl v2 scrape endpoint. The HTTP call itself is supplied by [`ScrapeTransport`].
+pub const FIRECRAWL_SCRAPE_URL: &str = "https://api.firecrawl.dev/v2/scrape";
+/// Posted `source` for a career-page scrape (lower reliability than an ATS board API).
+pub const FIRECRAWL_SOURCE: &str = "firecrawl:scrape";
+pub const FIRECRAWL_SOURCE_NAME: &str = "Firecrawl scrape (career pages)";
+
+/// Fixed extract prompt. It asks only for visible title, location and description.
+/// It does not mention a resume, profile, claims, history, or who may apply.
+pub const EXTRACT_PROMPT: &str = "Extract only fields visibly written on this public job posting: title, location, and description. Copy wording as written. If a field is not stated, omit it. Do not infer who may apply, work authorization, visa, or country eligibility.";
+
+/// POST body sent to Firecrawl: the public posting URL, markdown plus JSON formats, and the fixed prompt.
+pub fn scrape_request_body(url: &str) -> Value {
+    json!({
+        "url": url,
+        "formats": [
+            "markdown",
+            {
+                "type": "json",
+                "prompt": EXTRACT_PROMPT
+            }
+        ]
+    })
+}
+
+/// HTTP POST used by scrape ingest. Tests inject a mock; the CLI supplies a live client.
+pub trait ScrapeTransport {
+    fn post_scrape(&self, endpoint: &str, api_key: &str, body: &Value) -> Result<Value, String>;
+}
+
+/// Accept a non-empty `FIRECRAWL_API_KEY` value. Missing or blank fails; there is no keyless path.
+pub fn require_firecrawl_key(raw: Option<&str>) -> Result<String, String> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(k) => Ok(k.to_string()),
+        None => Err("FIRECRAWL_API_KEY is not set; scrape fallback needs a key (no keyless path)".into()),
+    }
+}
+
+/// If `url` is an Ashby, Greenhouse, Lever or Workable board, return that board name.
+pub fn ats_board_of(url: &str) -> Option<&'static str> {
+    let host = url::Url::parse(url.trim()).ok()?.host_str()?.trim_start_matches("www.").to_ascii_lowercase();
+    const MARKERS: &[(&str, &str)] = &[
+        ("ashbyhq.com", "ashby"),
+        ("greenhouse.io", "greenhouse"),
+        ("lever.co", "lever"),
+        ("workable.com", "workable"),
+    ];
+    for (marker, name) in MARKERS {
+        if host == *marker || host.ends_with(&format!(".{marker}")) {
+            return Some(name);
+        }
+    }
+    None
+}
+
+/// First host label after stripping `www.`, `jobs.`, `careers.` and `apply.`.
+pub fn firm_from_url(url: &str) -> Result<String, String> {
+    let u = url::Url::parse(url.trim()).map_err(|e| format!("url: {e}"))?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("url must be http(s)".into());
+    }
+    let host = u.host_str().ok_or("url: no host")?;
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    let host = host.strip_prefix("jobs.").unwrap_or(host);
+    let host = host.strip_prefix("careers.").unwrap_or(host);
+    let host = host.strip_prefix("apply.").unwrap_or(host);
+    let label = host.split('.').next().unwrap_or_default();
+    if label.is_empty() {
+        return Err("url: no firm label in host".into());
+    }
+    Ok(label.to_string())
+}
+
+/// Title (first useful ATX heading) and a labeled location line, both taken from markdown.
+pub fn fields_from_markdown(md: &str) -> Result<(String, Option<String>), String> {
+    let title = first_heading(md).ok_or_else(|| "markdown: no title heading found".to_string())?;
+    Ok((title, labeled_location(md)))
+}
+
+/// Scrape one career page that has no known ATS API.
+///
+/// `api_key` must already be the env value (see [`require_firecrawl_key`]). It is sent only as a bearer
+/// token to `transport` and is never written to the evidence file or the posting record.
+pub fn ingest_scrape(
+    url: &str,
+    firm: Option<&str>,
+    fetched_at: &str,
+    evidence_dir: &Path,
+    api_key: &str,
+    transport: &dyn ScrapeTransport,
+) -> Result<IngestReport, String> {
+    let url = url.trim();
+    if let Some(name) = ats_board_of(url) {
+        return Err(format!("URL is a known {name} board; use the ATS pull ingest, not Firecrawl scrape"));
+    }
+    require_firecrawl_key(Some(api_key))?;
+    let parsed = url::Url::parse(url).map_err(|e| format!("url: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("url must be http(s)".into());
+    }
+    let firm = match firm.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(f) => f.to_string(),
+        None => firm_from_url(url)?,
+    };
+    let body = scrape_request_body(url);
+    let resp = transport.post_scrape(FIRECRAWL_SCRAPE_URL, api_key, &body).map_err(|e| redact_secret(&e, api_key))?;
+    if resp.get("success") == Some(&Value::Bool(false)) {
+        let err = resp["error"].as_str().unwrap_or("unknown error");
+        return Err(redact_secret(&format!("firecrawl: scrape failed: {err}"), api_key));
+    }
+    let markdown = scrape_markdown(&resp)?;
+    let (title, location) = fields_from_markdown(markdown)?;
+    let extract_hint = scrape_extract_hint(&resp);
+    std::fs::create_dir_all(evidence_dir).map_err(|e| format!("{}: {e}", evidence_dir.display()))?;
+    let evidence_sha256 = sha256_hex(markdown);
+    let evidence_path = evidence_dir.join(format!("{evidence_sha256}.md"));
+    std::fs::write(&evidence_path, markdown).map_err(|e| format!("{}: {e}", evidence_path.display()))?;
+    let nurl = normalise_url(url);
+    let tail: String = sha256_hex(&nurl).chars().take(10).collect();
+    let loc = location.clone().unwrap_or_default();
+    let remote = location.as_deref().filter(|l| l.to_lowercase().contains("remote")).map(|_| true);
+    let content_hash = sha256_hex(&format!("{firm}|{title}|{loc}|{url}"));
+    let posting = Posting {
+        posting_id: format!("{firm}-{tail}"),
+        url: nurl,
+        firm,
+        title: title.clone(),
+        source: FIRECRAWL_SOURCE.into(),
+        fetched_at: fetched_at.into(),
+        content_hash,
+        open: true,
+        published_at: None,
+        location,
+        country: None,
+        remote,
+        work_permit: None,
+        description: Some(markdown.to_string()),
+        published_at_source: None,
+        remote_from_se: None,
+        evidence_path: Some(evidence_path.to_string_lossy().into_owned()),
+        evidence_sha256: Some(evidence_sha256),
+        extract_hint,
+    };
+    Ok(IngestReport { postings: vec![posting], sources: vec![firecrawl_source_stat()], ..IngestReport::default() })
+}
+
+pub fn firecrawl_source_stat() -> SourceStat {
+    SourceStat {
+        name: FIRECRAWL_SOURCE_NAME.into(),
+        kind: "scrape".into(),
+        tier: "unofficial".into(),
+        boards_ok: 1,
+        boards_total: 1,
+        roles: 1,
+        reliability: None,
+        reliability_basis: "lower than ATS: one career-page scrape, not a public board API".into(),
+        yield_estimate: "n/a".into(),
+        yield_is_estimate: false,
+        yield_basis: "page scrape fallback; JSON extract is a hint only".into(),
+    }
+}
+
+fn scrape_markdown(resp: &Value) -> Result<&str, String> {
+    resp["data"]["markdown"]
+        .as_str()
+        .or_else(|| resp["markdown"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "firecrawl: scrape returned no markdown".into())
+}
+
+fn scrape_extract_hint(resp: &Value) -> Option<Value> {
+    for v in [&resp["data"]["json"], &resp["json"]] {
+        if v.is_object() {
+            return Some(v.clone());
+        }
+    }
+    None
+}
+
+fn redact_secret(msg: &str, secret: &str) -> String {
+    if secret.len() < 8 {
+        msg.to_string()
+    } else {
+        msg.replace(secret, "[redacted]")
+    }
+}
+
+fn strip_md_inline(s: &str) -> String {
+    static LINK: OnceLock<Regex> = OnceLock::new();
+    static STAR: OnceLock<Regex> = OnceLock::new();
+    static UND: OnceLock<Regex> = OnceLock::new();
+    let s = LINK.get_or_init(|| Regex::new(r"\[([^\]]+)\]\([^)]*\)").expect("link regex")).replace_all(s, "$1");
+    let s = STAR.get_or_init(|| Regex::new(r"\*{1,2}([^*]+)\*{1,2}").expect("star regex")).replace_all(&s, "$1");
+    let s = UND.get_or_init(|| Regex::new(r"_{1,2}([^_]+)_{1,2}").expect("underscore regex")).replace_all(&s, "$1");
+    s.trim().to_string()
+}
+
+fn first_heading(md: &str) -> Option<String> {
+    const SKIP: &[&str] =
+        &["about", "careers", "jobs", "home", "privacy", "menu", "navigation", "skip to content", "cookies", "cookie"];
+    for line in md.lines() {
+        let t = line.trim();
+        if !t.starts_with('#') {
+            continue;
+        }
+        let text = strip_md_inline(t.trim_start_matches('#').trim());
+        if text.chars().filter(|c| c.is_alphabetic()).count() < 3 {
+            continue;
+        }
+        if SKIP.iter().any(|s| text.eq_ignore_ascii_case(s)) {
+            continue;
+        }
+        return Some(text);
+    }
+    None
+}
+
+fn labeled_location(md: &str) -> Option<String> {
+    static LINE: OnceLock<Regex> = OnceLock::new();
+    let line_re = LINE.get_or_init(|| {
+        Regex::new(r"(?i)^\s*(?:[-*]\s+)?(?:\*{1,2}|_{1,2})?locations?(?:\*{1,2}|_{1,2})?\s*[:|]\s*(.+?)\s*$")
+            .expect("location line regex")
+    });
+    for line in md.lines() {
+        if let Some(c) = line_re.captures(line) {
+            let v = strip_md_inline(c.get(1)?.as_str());
+            if !v.is_empty() {
+                return Some(v);
+            }
+        }
+    }
+    let mut after = false;
+    for line in md.lines() {
+        let t = line.trim();
+        if after {
+            if t.is_empty() {
+                continue;
+            }
+            if t.starts_with('#') {
+                break;
+            }
+            let v = strip_md_inline(t.trim_start_matches(['-', '*']).trim());
+            if !v.is_empty() {
+                return Some(v);
+            }
+        }
+        if t.starts_with('#') {
+            let h = strip_md_inline(t.trim_start_matches('#').trim());
+            after = h.eq_ignore_ascii_case("location") || h.eq_ignore_ascii_case("locations");
+        }
+    }
+    None
 }
