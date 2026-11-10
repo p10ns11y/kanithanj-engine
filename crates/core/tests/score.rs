@@ -67,6 +67,9 @@ fn post(firm: &str, title: &str, loc: &str, remote: Option<bool>, days_old: i64)
         description: None,
         published_at_source: None,
         remote_from_se: None,
+        evidence_path: None,
+        evidence_sha256: None,
+        extract_hint: None,
     }
 }
 fn factor<'a>(t: &'a Value, name: &str) -> &'a Value {

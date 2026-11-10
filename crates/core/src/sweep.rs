@@ -35,6 +35,15 @@ pub struct Posting {
     /// stated (a remote posting whose title or location names EMEA/Europe/EU counts as yes; otherwise unknown).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_from_se: Option<bool>,
+    /// Raw markdown saved during a Firecrawl scrape fallback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence_path: Option<String>,
+    /// SHA-256 (hex) of that markdown file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence_sha256: Option<String>,
+    /// Firecrawl JSON extract. Hint only: never used for fit, eligibility, or the same-firm reject rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extract_hint: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -269,6 +278,9 @@ pub fn sweep(docs: &[(Source, Value)], fetched_at: &str, permit: &BTreeMap<Strin
                 description: None,
                 published_at_source: None,
                 remote_from_se: None,
+                evidence_path: None,
+                evidence_sha256: None,
+                extract_hint: None,
             });
         }
     }
@@ -360,6 +372,9 @@ fn board_row(r: &Value, fetched_at: &str) -> Result<Posting, String> {
         work_permit: Some("unknown".into()),
         description: txt("description").or_else(|| txt("text")),
         remote_from_se: None,
+        evidence_path: None,
+        evidence_sha256: None,
+        extract_hint: None,
     })
 }
 

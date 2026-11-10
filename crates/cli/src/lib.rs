@@ -6,7 +6,7 @@ use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
-use kanithanj_core::select::ingest::ingest;
+use kanithanj_core::select::ingest::{ingest, ingest_scrape};
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::select::text_fit::components_markdown;
 use kanithanj_core::session::Session;
@@ -19,6 +19,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+
+pub mod firecrawl;
 
 pub mod a2a;
 pub mod acp;
@@ -127,14 +129,23 @@ enum Cmd {
         #[arg(long)]
         sources: PathBuf,
     },
-    /// Ingest a public job-board pull (pull.py shape): normalise, dedupe, open check, source reliability.
+    /// Ingest a public job-board pull (pull.py shape), or scrape one career page with no ATS API.
     Ingest {
         #[arg(long)]
         run: String,
+        #[arg(long, required_unless_present = "url")]
+        pull: Option<PathBuf>,
+        #[arg(long, required_unless_present = "url")]
+        source_rank: Option<PathBuf>,
+        /// Public career-page URL with no Ashby, Greenhouse, Lever or Workable board.
+        #[arg(long, conflicts_with = "pull", requires = "evidence_dir")]
+        url: Option<String>,
+        /// Firm name when it cannot be taken from the URL host.
         #[arg(long)]
-        pull: PathBuf,
+        firm: Option<String>,
+        /// Directory for the raw markdown evidence file.
         #[arg(long)]
-        source_rank: PathBuf,
+        evidence_dir: Option<PathBuf>,
     },
     /// Gate, score and explain the ingested postings. --private is a box path (work rights, history); config is public.
     Select {
@@ -481,6 +492,20 @@ fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: &Path) -> Result<(), String> {
         r.duplicates.len(),
         r.failed_boards.join(", ")
     );
+    Ok(())
+}
+
+fn cmd_ingest_scrape(c: &mut Ctx, url: &str, firm: Option<&str>, evidence_dir: &Path) -> Result<(), String> {
+    c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "firecrawl:scrape", "url": url})))?;
+    let key = std::env::var("FIRECRAWL_API_KEY").unwrap_or_default();
+    let r = ingest_scrape(url, firm, &c.now, evidence_dir, &key, &crate::firecrawl::CurlScrape)?;
+    let d = json!({"accepted": r.postings.len(), "source": "firecrawl:scrape", "duplicates": r.duplicates.len()});
+    c.emit(c.ev("find", "done").model("det:ingest@1").data(d))?;
+    c.save("sources.json", &json!(r.sources))?;
+    c.save("duplicates.json", &json!(r.duplicates))?;
+    c.save("postings.json", &json!(r.postings))?;
+    let ev = r.postings.first().and_then(|p| p.evidence_path.as_deref()).unwrap_or("-");
+    let _ = writeln!(c.out, "{} posting from firecrawl:scrape, evidence: {ev}", r.postings.len());
     Ok(())
 }
 
@@ -1289,7 +1314,18 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Select { config, private, top, general, .. } => {
             cmd_select(&mut c, config, private, *top, general.as_deref())?
         }
-        Cmd::Ingest { pull, source_rank, .. } => cmd_ingest(&mut c, pull, source_rank)?,
+        Cmd::Ingest { pull, source_rank, url, firm, evidence_dir, .. } => match (pull, url) {
+            (Some(pull), None) => {
+                cmd_ingest(&mut c, pull, source_rank.as_ref().ok_or("ingest: --source-rank is required with --pull")?)?
+            }
+            (None, Some(url)) => cmd_ingest_scrape(
+                &mut c,
+                url,
+                firm.as_deref(),
+                evidence_dir.as_ref().ok_or("ingest: --evidence-dir is required with --url")?,
+            )?,
+            _ => return Err("ingest: pass --pull and --source-rank, or --url and --evidence-dir".into()),
+        },
         Cmd::Today { .. } => dispatch_today(&mut c, &cli.cmd)?,
         Cmd::Approve { id, .. } => cmd_approve(&mut c, id)?,
         Cmd::Pack { .. } => cmd_pack(&mut c)?,

@@ -16,3 +16,4 @@ HN Who's Hiring,listing,crowd_sourced,monthly; founder emails,medium est,direct 
 Wellfound/WTTJ,listing,verified_commercial,startup-heavy,medium est,estimate
 Crunchbase/Dealroom,funding data,verified_commercial,good; paywall,n/a,growth signal
 LinkedIn headcount insights,company data,verified_commercial,premium needed,n/a,growth/alumni signal (not pulled)
+Firecrawl scrape (career pages),fallback,unofficial,no ATS API; markdown is evidence; JSON extract is a hint only,n/a,lower than ATS board APIs
