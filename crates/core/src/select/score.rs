@@ -1,6 +1,7 @@
 //! Score lane (det): hard gates, then weighted factors, then a meets-criteria %, with a per-factor trace.
 //! Factor weights and thresholds come from weights.json; values flagged `estimate` come from hand estimates.
 use super::ingest::parse_csv;
+use super::text_fit::role_fit_from_parts;
 use crate::sweep::{title_family, Posting};
 use crate::time::parse_ts;
 use regex::Regex;
@@ -511,43 +512,8 @@ impl Scorer {
     /// that are in his public profile. Nice-to-have skills are listed but do not lower the value.
     /// Otherwise: share of the title family's profile nodes he has.
     fn role_fit(&self, p: &Posting, family: Option<&str>) -> (Option<f64>, String, Value) {
-        let empty = json!({"required": {"has": [], "lacks": []}, "nice": {"has": [], "lacks": []}});
-        if let Some(d) = p.description.as_deref() {
-            let text = format!(" {} {} ", p.title, d).to_lowercase();
-            let marker = Regex::new(r"nice[- ]to[- ]have|bonus points|\bbonus\b|preferred qualifications|would be a plus|is a plus|\bplus if\b").expect("static regex");
-            let cut = marker.find(&text).map_or(text.len(), |m| m.start());
-            let (req, nice) = (format!("{} ", &text[..cut]), format!(" {}", &text[cut..]));
-            let split = |part: &str, other: Option<&str>| {
-                let (mut has, mut lacks) = (vec![], vec![]);
-                for (id, aliases, mine) in &self.cfg.skills {
-                    let hit = |t: &str| aliases.iter().any(|a| has_word(t, a));
-                    if hit(part) && !other.is_some_and(hit) {
-                        if *mine {
-                            has.push(id.clone())
-                        } else {
-                            lacks.push(id.clone())
-                        }
-                    }
-                }
-                (has, lacks)
-            };
-            let (rh, rl) = split(&req, None);
-            let (nh, nl) = split(&nice, Some(&req));
-            if !(rh.is_empty() && rl.is_empty()) {
-                let v = rh.len() as f64 / (rh.len() + rl.len()) as f64;
-                let basis = format!("description: required has {rh:?}, lacks {rl:?}; nice has {nh:?}, lacks {nl:?} (public graph + skill_vocab)");
-                let sk = json!({"required": {"has": rh, "lacks": rl}, "nice": {"has": nh, "lacks": nl}});
-                return (Some(v), basis, sk);
-            }
-        }
-        let w = &self.cfg.weights;
-        let fam: Vec<String> = family
-            .and_then(|f| w["family_skills"][f].as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-            .unwrap_or_default();
-        let v = (!fam.is_empty())
-            .then(|| fam.iter().filter(|s| self.cfg.profile_ids.contains(*s)).count() as f64 / fam.len() as f64);
-        (v, format!("title family {family:?} -> profile nodes {fam:?} (public graph)"), empty)
+        let fam = super::text_fit::family_skills(&self.cfg.weights, family);
+        role_fit_from_parts(&p.title, p.description.as_deref(), family, &self.cfg.skills, &self.cfg.profile_ids, &fam)
     }
 
     fn history(&self, p: &Posting, now: &str) -> Result<(bool, String), String> {

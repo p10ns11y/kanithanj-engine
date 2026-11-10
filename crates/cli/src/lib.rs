@@ -8,6 +8,7 @@ use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
 use kanithanj_core::select::ingest::ingest;
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
+use kanithanj_core::select::text_fit::components_markdown;
 use kanithanj_core::session::Session;
 use kanithanj_core::sweep::{load_postings, sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
@@ -29,6 +30,7 @@ pub mod cv_release;
 pub mod cv_stale;
 pub mod mcp;
 pub mod pack_sections;
+pub mod prepare_fit;
 
 #[derive(Parser)]
 #[command(
@@ -629,7 +631,19 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
     let rank = rk.iter().position(|r| r["posting_id"] == id).map(|i| (i, rk.len(), &rk[i]));
     let traces = c.load("traces.json")?.unwrap_or(json!([]));
     let trace = traces.as_array().into_iter().flatten().find(|t| t["posting_id"] == id);
-    let reasons = why_reasons(&p, &prof, &c.now, rank, trace)?;
+    let ranked_has_score = rank.as_ref().and_then(|(_, _, r)| r["score"].as_f64()).is_some();
+    let generated = if ranked_has_score {
+        None
+    } else {
+        match ensure_generated_fit(c, &p) {
+            Ok(g) => g,
+            Err(e) => {
+                let _ = writeln!(c.out, "warning: fit score unknown ({e})");
+                None
+            }
+        }
+    };
+    let reasons = why_reasons(&p, &prof, &c.now, rank, trace, generated.as_ref())?;
     let unknown = reasons.iter().filter(|r| r["known"] == false).count();
     let d = json!({"id": id, "reasons": reasons, "unknown": unknown, "basis": "det:why@1: posting row, hard-rule profile, rank/select trace; no invented claims"});
     c.emit(c.ev("why", "done").model("det:why@1").data(d))?;
@@ -643,6 +657,47 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
             writeln!(c.out, "  - {}: {v}  [{}]", r["claim"].as_str().unwrap_or(""), r["basis"].as_str().unwrap_or(""));
     }
     Ok(())
+}
+
+fn ensure_generated_fit(c: &Ctx, p: &Posting) -> Result<Option<Value>, String> {
+    let digest = prepare_fit::inputs_digest(&c.home, p)?;
+    let doc = c.load("scores.generated.json")?;
+    if let Some(row) = doc.as_ref().and_then(|d| d["scores"].get(&p.posting_id)).cloned() {
+        if row["score"].as_f64().is_some() && row["inputs_digest"].as_str() == Some(digest.as_str()) {
+            return Ok(Some(row));
+        }
+    }
+    let computed = prepare_fit::compute_for_posting(&c.home, p)?;
+    if computed.score.is_none() {
+        return Ok(None);
+    }
+    let merged = prepare_fit::merge_generated(doc, &p.posting_id, &computed, Some(&digest))?;
+    c.save("scores.generated.json", &merged)?;
+    Ok(merged["scores"].get(&p.posting_id).cloned())
+}
+
+fn prepare_text_fit(c: &Ctx, p: &Posting, rank: Option<(usize, usize)>) -> Result<(String, Value), String> {
+    let computed = prepare_fit::compute_for_posting(&c.home, p)?;
+    match computed.score {
+        Some(score) => {
+            let digest = prepare_fit::inputs_digest(&c.home, p)?;
+            let merged = prepare_fit::merge_generated(
+                c.load("scores.generated.json")?,
+                &p.posting_id,
+                &computed,
+                Some(&digest),
+            )?;
+            c.save("scores.generated.json", &merged)?;
+            let (mut text, mut fit) = pack_sections::fit_known(score, &computed.kind, rank);
+            text.push_str(&components_markdown(&computed));
+            fit["basis"] = json!(computed.basis);
+            fit["components"] = computed.components.clone();
+            Ok((text, fit))
+        }
+        None => Ok(pack_sections::fit_unknown(
+            computed.unknown_reason.as_deref().unwrap_or("no scores file or score for this posting"),
+        )),
+    }
 }
 
 fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
@@ -667,7 +722,13 @@ fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
     let ranked = c.load("ranked.json")?.unwrap_or(json!([]));
     let rk = ranked.as_array().map_or(&[][..], Vec::as_slice);
     let row = rk.iter().position(|r| r["posting_id"] == pid.as_str()).map(|i| (i, rk.len(), &rk[i]));
-    let (fit_text, fit) = pack_sections::fit_section(row);
+    let (fit_text, fit) = match row.and_then(|(i, n, r)| r["score"].as_f64().map(|s| (i, n, s, r))) {
+        Some((i, n, s, r)) => {
+            let kind = r["score_kind"].as_str().unwrap_or("unknown");
+            pack_sections::fit_known(s, kind, Some((i, n)))
+        }
+        None => prepare_text_fit(c, &p, row.map(|(i, n, _)| (i, n)))?,
+    };
     let form_path = c.home.join("forms").join(format!("{pid}.json"));
     let form = if form_path.exists() { Some(read_json(&form_path)?) } else { None };
     let (form_text, n_fields) = pack_sections::form_section(&pid, form.as_ref());
@@ -723,6 +784,15 @@ fn cmd_status(c: &mut Ctx) -> Result<(), String> {
     Ok(())
 }
 
+fn generated_score_line(c: &Ctx, id: &str) -> Result<Option<String>, String> {
+    let Some(d) = c.load("scores.generated.json")? else { return Ok(None) };
+    let row = &d["scores"][id];
+    match row["score"].as_f64() {
+        Some(s) => Ok(Some(format!("score {s} ({})", row["kind"].as_str().unwrap_or("text_fit")))),
+        None => Ok(None),
+    }
+}
+
 fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
     let traces = c.load("traces.json")?.unwrap_or(json!([]));
     let all = traces.as_array().map_or(&[][..], Vec::as_slice);
@@ -734,7 +804,7 @@ fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
     if let Some((i, r)) = ranked.as_array().into_iter().flatten().enumerate().find(|(_, r)| r["posting_id"] == id) {
         let score = match r["score"].as_f64() {
             Some(s) => format!("score {s} ({})", r["score_kind"].as_str().unwrap_or("unknown")),
-            None => "score unknown".into(),
+            None => generated_score_line(c, id)?.unwrap_or_else(|| "score unknown".into()),
         };
         let _ = writeln!(
             c.out,
@@ -745,6 +815,10 @@ fn cmd_why(c: &mut Ctx, id: &str) -> Result<(), String> {
         return Ok(());
     }
     if survivors(c)?.iter().any(|p| p.posting_id == id) {
+        if let Some(line) = generated_score_line(c, id)? {
+            let _ = writeln!(c.out, "{id}: passed the hard rules; {line} [store/<run>/scores.generated.json]");
+            return Ok(());
+        }
         let _ = writeln!(c.out, "{id}: passed the hard rules; not ranked (no scores given)");
         return Ok(());
     }
