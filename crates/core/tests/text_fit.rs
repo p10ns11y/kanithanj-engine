@@ -45,17 +45,18 @@ fn description_overlap_is_required_has_over_required_mentioned() {
     let fit =
         compute(&p.title, p.description.as_deref(), Some(&read("profile.public.jsonl")), None, &default_weights())
             .unwrap();
-    // TS + React possessed (core), Kubernetes lacked (peripheral); Go is nice-to-have.
-    // Skills 40/50 + inferred product domain 25 − peripheral miss 4 = 61. Seniority omitted (no facts).
-    assert_eq!(fit.score, Some(61.0), "{fit:?}");
+    // TS + React possessed (required-section core); Kubernetes lacked (penalty only); Go is nice-to-have.
+    // Skills 46/50 + inferred product domain 25 − required-core miss 8 = 63. Seniority omitted (no facts).
+    assert_eq!(fit.score, Some(63.0), "{fit:?}");
     assert_eq!(fit.kind, "text_fit");
     assert_eq!(fit.unknown_reason, None);
     assert_eq!(fit.skills["required"]["has"], serde_json::json!(["skill:typescript", "skill:react"]));
     assert_eq!(fit.skills["required"]["lacks"], serde_json::json!(["vocab:kubernetes"]));
     assert_eq!(fit.skills["nice"]["lacks"], serde_json::json!(["vocab:go"]));
     assert!(fit.basis.contains("description"), "{}", fit.basis);
-    assert_eq!(fit.components["skills"]["score"], 40.0);
-    assert_eq!(fit.components["penalty_total"], 4.0);
+    assert_eq!(fit.components["skills"]["score"], 46.0);
+    assert_eq!(fit.components["penalty_total"], 8.0);
+    assert_eq!(fit.components["skills"]["known"], true);
 }
 
 #[test]
@@ -250,11 +251,20 @@ fn ts_react_and_k8s_uses_weighted_core_peripheral_not_unweighted_two_thirds() {
         &default_weights(),
     )
     .unwrap();
-    assert_ne!(fit.score, Some(67.0), "old unweighted 2/3 must not return: {fit:?}");
-    // required core TS+React (3+3) and peripheral k8s (1) => 6/7 of 50 = 43, plus a peripheral miss penalty.
-    assert_eq!(fit.components["skills"]["score"], 43.0, "{fit:?}");
-    assert!(fit.components["skills"]["note"].as_str().unwrap_or("").contains("core vs peripheral"), "{fit:?}");
-    assert_eq!(fit.components["penalty_total"], 4.0, "{fit:?}");
+    // Possessed required skills score 50; the lacked required skill is a core penalty of 8, not
+    // another cut in the ratio. Domain 25. Total 67 — same number as old unweighted 2/3 of 100,
+    // but the components show skills 50 + domain 25 − required-core 8.
+    assert_eq!(fit.score, Some(67.0), "{fit:?}");
+    assert_eq!(fit.components["skills"]["score"], 50.0, "{fit:?}");
+    assert_ne!(fit.components["skills"]["score"], 67.0);
+    assert!(fit.components["skills"]["note"].as_str().unwrap_or("").contains("required-section core"), "{fit:?}");
+    assert_eq!(fit.components["penalty_total"], 8.0, "{fit:?}");
+    assert_eq!(fit.components["domain"]["score"], 25.0, "{fit:?}");
+    let pens = fit.components["penalties"].as_array().cloned().unwrap_or_default();
+    assert!(
+        pens.iter().any(|p| p["reason"] == "lacked required core vocab:kubernetes" && p["amount"] == 8.0),
+        "{fit:?}"
+    );
     assert_eq!(fit.skills["required"]["has"], serde_json::json!(["skill:typescript", "skill:react"]));
     assert_eq!(fit.skills["required"]["lacks"], serde_json::json!(["vocab:kubernetes"]));
 }
@@ -310,6 +320,14 @@ fn swedish_requirement_matches_fluency_phrasing_and_ignores_plus() {
     assert!(!has_penalty(&plus, "swedish required"), "{plus:?}");
     let not_needed = score_desc("Requirements: TypeScript, React. You are not required to speak Swedish.");
     assert!(!has_penalty(&not_needed, "swedish required"), "{not_needed:?}");
+    let no_req = score_desc("Requirements: TypeScript, React. No Swedish required.");
+    assert!(!has_penalty(&no_req, "swedish required"), "{no_req:?}");
+    let meriting = score_desc("Requirements: TypeScript, React. Swedish language skills are meriting.");
+    assert!(!has_penalty(&meriting, "swedish required"), "{meriting:?}");
+    let merit = score_desc("Requirements: TypeScript, React. Swedish is a merit.");
+    assert!(!has_penalty(&merit, "swedish required"), "{merit:?}");
+    let nice = score_desc("Requirements: TypeScript, React. Nice to have: Swedish language.");
+    assert!(!has_penalty(&nice, "swedish required"), "{nice:?}");
 }
 
 #[test]
@@ -330,4 +348,139 @@ fn swedish_only_sales_role_is_explained_not_unknown() {
     let md = components_markdown(&fit);
     assert!(md.contains("- Skills:"), "{md}");
     assert!(md.contains("- Total:"), "{md}");
+}
+
+#[test]
+fn intern_is_a_word_and_senior_wins_over_internal_or_international() {
+    let desc = Some("Requirements: TypeScript, React.");
+    let profile = read("profile.public.jsonl");
+    let w = default_weights();
+    let base = FitContext { facts: facts(), remote: Some(true), ..FitContext::default() };
+    let score_for = |title: &str| compute_with(title, desc, Some(&profile), None, &w, &base).unwrap();
+    let internal = score_for("Senior Software Engineer, Internal Tools");
+    let international = score_for("Senior Frontend Engineer, International Markets");
+    let senior = score_for("Senior Software Engineer");
+    let intern = score_for("Software Engineer Intern");
+    let note = |fit: &kanithanj_core::select::text_fit::TextFit| {
+        fit.components["seniority"]["note"].as_str().unwrap_or("").to_string()
+    };
+    assert!(note(&internal).contains("title senior"), "{internal:?}");
+    assert!(!note(&internal).contains("title intern"), "{internal:?}");
+    assert!(note(&international).contains("title senior"), "{international:?}");
+    assert!(!note(&international).contains("title intern"), "{international:?}");
+    assert!(note(&intern).contains("title intern"), "{intern:?}");
+    let si = internal.score.expect("internal");
+    let so = senior.score.expect("senior");
+    let i = intern.score.expect("intern");
+    assert_eq!(si, so, "Internal Tools must score as senior, not intern: internal={internal:?} senior={senior:?}");
+    assert!(so > i, "senior {so} should beat intern {i}; senior={senior:?} intern={intern:?}");
+}
+
+#[test]
+fn title_seniority_reads_lead_and_level_numerals() {
+    let desc = Some("Requirements: TypeScript, React.");
+    let profile = read("profile.public.jsonl");
+    let w = default_weights();
+    let base = FitContext { facts: facts(), remote: Some(true), ..FitContext::default() };
+    let note = |title: &str| {
+        compute_with(title, desc, Some(&profile), None, &w, &base).unwrap().components["seniority"]["note"]
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    };
+    for title in ["Tech Lead", "Lead Software Engineer", "Software Engineer L5", "Software Engineer III"] {
+        let n = note(title);
+        assert!(n.contains("title senior"), "{title}: {n}");
+    }
+}
+
+#[test]
+fn about_us_infra_is_not_required_and_later_requirements_still_count() {
+    let profile = read("profile.public.jsonl");
+    let w = default_weights();
+    let about = compute(
+        "Product Engineer",
+        Some("About Acme: our platform runs on Kubernetes, Terraform and AWS, with PostgreSQL. Requirements: TypeScript, React."),
+        Some(&profile),
+        None,
+        &w,
+    )
+    .unwrap();
+    let plain =
+        compute("Product Engineer", Some("Requirements: TypeScript, React."), Some(&profile), None, &w).unwrap();
+    assert_eq!(about.skills["required"]["has"], serde_json::json!(["skill:typescript", "skill:react"]));
+    assert_eq!(about.skills["required"]["lacks"], serde_json::json!([]));
+    assert_eq!(about.score, plain.score, "about-us infra must not change the score: about={about:?} plain={plain:?}");
+    let bonus = compute(
+        "Product Engineer",
+        Some("We offer an annual bonus and equity. Requirements: TypeScript, React, Java, Kotlin, Kubernetes."),
+        Some(&profile),
+        None,
+        &w,
+    )
+    .unwrap();
+    assert_eq!(bonus.skills["required"]["has"], serde_json::json!(["skill:typescript", "skill:react"]));
+    for id in ["vocab:java", "vocab:kotlin", "vocab:kubernetes"] {
+        assert!(
+            bonus.skills["required"]["lacks"].as_array().unwrap().iter().any(|x| x == id),
+            "later requirements must still count ({id}): {bonus:?}"
+        );
+    }
+    assert!(
+        bonus.score.expect("bonus") < plain.score.expect("plain"),
+        "lacked later requirements should lower the score: bonus={bonus:?} plain={plain:?}"
+    );
+}
+
+#[test]
+fn boilerplate_description_is_low_confidence_and_capped() {
+    let fit = compute(
+        "Senior Product Engineer",
+        Some("Join a kind team building great products for customers."),
+        Some(&read("profile.public.jsonl")),
+        None,
+        &default_weights(),
+    )
+    .unwrap();
+    let s = fit.score.expect("boilerplate should still use the title family");
+    assert!(s <= 50.0, "boilerplate description must not escape the title-only cap, got {s} {fit:?}");
+    assert_eq!(fit.components["confidence"], "low", "{fit:?}");
+    assert!(fit.basis.contains("low-confidence"), "{}", fit.basis);
+    assert!(fit.basis.contains("no scoreable skills in the description"), "{}", fit.basis);
+    let reason = fit.components["confidence_reason"].as_str().unwrap_or("");
+    assert!(reason.contains("no scoreable skills in the description"), "{reason}");
+    assert_eq!(fit.components["confidence_reason"], reason);
+}
+
+#[test]
+fn go_and_english_does_not_count_as_go() {
+    let fit = compute(
+        "Product Engineer",
+        Some("Requirements: TypeScript, React. We go and ship weekly in go-to-market reviews."),
+        Some(&read("profile.public.jsonl")),
+        None,
+        &default_weights(),
+    )
+    .unwrap();
+    let has_go =
+        |side: &str, key: &str| fit.skills[side][key].as_array().into_iter().flatten().any(|x| x == "vocab:go");
+    assert!(!has_go("required", "has") && !has_go("required", "lacks"), "{fit:?}");
+    assert!(!has_go("nice", "has") && !has_go("nice", "lacks"), "{fit:?}");
+}
+
+#[test]
+fn payroll_firm_does_not_add_fintech_but_bank_word_does() {
+    let profile = read("profile.public.jsonl");
+    let w = default_weights();
+    let desc = Some("Requirements: TypeScript and React.");
+    let score = |firm: Option<&str>| {
+        let ctx =
+            FitContext { facts: facts(), remote: Some(true), firm: firm.map(String::from), ..FitContext::default() };
+        compute_with("Product Engineer", desc, Some(&profile), None, &w, &ctx).unwrap()
+    };
+    let plain = score(None);
+    let payroll = score(Some("Payroll Inc"));
+    assert_eq!(plain.score, payroll.score, "Payroll must not match pay/bank: plain={plain:?} payroll={payroll:?}");
+    let bank = score(Some("Nordic Bank"));
+    assert!(bank.components["domain"]["note"].as_str().unwrap_or("").contains("fintech"), "{bank:?}");
 }

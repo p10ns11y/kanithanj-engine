@@ -5,6 +5,7 @@
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 /// Label written on generated scores and in PACK.md.
 pub const KIND: &str = "text_fit";
@@ -71,11 +72,13 @@ pub fn role_fit_from_parts(
     let empty = json!({"required": {"has": [], "lacks": []}, "nice": {"has": [], "lacks": []}});
     if let Some(d) = description {
         let text = format!(" {title} {d} ").to_lowercase();
-        let marker = Regex::new(
-            r"nice[- ]to[- ]have|bonus points|\bbonus\b|preferred qualifications|would be a plus|is a plus|\bplus if\b",
-        )
-        .expect("static regex");
-        let cut = marker.find(&text).map_or(text.len(), |m| m.start());
+        static MARKER: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(
+                r"nice[- ]to[- ]have|bonus points|\bbonus\b|preferred qualifications|would be a plus|is a plus|\bplus if\b",
+            )
+            .expect("static regex")
+        });
+        let cut = MARKER.find(&text).map_or(text.len(), |m| m.start());
         let (req, nice) = (format!("{} ", &text[..cut]), format!(" {}", &text[cut..]));
         let split = |part: &str, other: Option<&str>| {
             let (mut has, mut lacks) = (vec![], vec![]);
@@ -278,22 +281,33 @@ pub fn compute_with(
     let families = families_from_weights(weights)?;
     let family = match_family(title, &families);
     let fam_sk = family_skills(weights, family.as_deref());
-    let (v, basis, sk) = role_fit_from_parts(title, description, family.as_deref(), &skills, &ids, &fam_sk);
-    let role_fit = match v {
-        Some(v) => v,
-        None => {
-            let mut facts_probe = ctx.facts.clone();
-            if let Some(profile) = profile_jsonl {
-                facts_probe.merge_public_nodes(profile);
+    let (sk_desc, basis_desc) = text_fit_description_skills(title, description, &skills);
+    let desc_split = skill_lists(&sk_desc);
+    let used_description =
+        !desc_split.0.is_empty() || !desc_split.1.is_empty() || !desc_split.2.is_empty() || !desc_split.3.is_empty();
+
+    let (v, basis_rf, sk_rf) = role_fit_from_parts(title, description, family.as_deref(), &skills, &ids, &fam_sk);
+    let (role_fit, mut basis, sk) = if used_description {
+        let n = desc_split.0.len() + desc_split.1.len();
+        let rf = if n == 0 { 0.0 } else { desc_split.0.len() as f64 / n as f64 };
+        (rf, basis_desc, sk_desc)
+    } else {
+        match v {
+            Some(v) => (v, basis_rf, sk_rf),
+            None => {
+                let mut facts_probe = ctx.facts.clone();
+                if let Some(profile) = profile_jsonl {
+                    facts_probe.merge_public_nodes(profile);
+                }
+                if !has_requirement_signal(title, description.unwrap_or(""), ctx, &facts_probe) {
+                    let mut fit = unknown_fit("posting text names no scoreable skills and no title family");
+                    fit.family = family;
+                    fit.basis = basis_rf;
+                    fit.skills = sk_rf;
+                    return Ok(fit);
+                }
+                (0.0, basis_rf, sk_desc)
             }
-            if !has_requirement_signal(title, description.unwrap_or(""), ctx, &facts_probe) {
-                let mut fit = unknown_fit("posting text names no scoreable skills and no title family");
-                fit.family = family;
-                fit.basis = basis;
-                fit.skills = sk;
-                return Ok(fit);
-            }
-            0.0
         }
     };
 
@@ -308,10 +322,7 @@ pub fn compute_with(
     let dom_max = f64_key(weights, &["component_max", "domain"], 25.0);
     let family_scale = weights["title_family_skill_scale"].as_f64().unwrap_or(TITLE_FAMILY_SKILL_SCALE);
 
-    let desc_split = skill_lists(&sk);
-    let used_description = !desc_split.0.is_empty() || !desc_split.1.is_empty();
-    let has_description = description.is_some_and(|d| !d.trim().is_empty());
-    let title_only = !has_description;
+    let title_only = !used_description;
     let (skills_pts, skills_note) = if used_description {
         weighted_skills(&desc_split.0, &desc_split.1, &desc_split.2, &desc_split.3, skills_max, weights)
     } else if family.is_some() && !fam_sk.is_empty() {
@@ -339,25 +350,26 @@ pub fn compute_with(
         score = title_only_cap;
     }
 
-    let mut basis = basis;
     basis.push_str(&format!(
         "; breakdown skills {skills_pts}/{skills_max}, seniority {}, domain {}, penalties -{penalty_total}",
         sen_pts.map(|n| n.to_string()).unwrap_or_else(|| "omitted".into()),
         dom_pts.map(|n| n.to_string()).unwrap_or_else(|| "omitted".into()),
     ));
-    if !used_description {
-        basis.push_str(&format!("; low-confidence: title only (no posting description), cap {title_only_cap}"));
+    if title_only {
+        basis.push_str(&format!(
+            "; low-confidence: title only (no scoreable skills in the description), cap {title_only_cap}"
+        ));
     }
 
     let components = json!({
-        "skills": {"score": skills_pts, "max": skills_max, "note": skills_note},
+        "skills": {"score": skills_pts, "max": skills_max, "note": skills_note, "known": true},
         "seniority": component_json(sen_pts, sen_max, &sen_note, sen_known),
         "domain": component_json(dom_pts, dom_max, &dom_note, dom_known),
         "penalties": penalties.iter().map(|(why, n)| json!({"reason": why, "amount": n})).collect::<Vec<_>>(),
         "penalty_total": penalty_total,
         "confidence": if title_only { "low" } else { "normal" },
         "confidence_reason": if title_only {
-            json!("title only; family skills inferred, no posting description")
+            json!("title only; family skills inferred, no scoreable skills in the description")
         } else {
             Value::Null
         },
@@ -398,20 +410,150 @@ fn f64_key(weights: &Value, path: &[&str], default: f64) -> f64 {
     v.as_f64().unwrap_or(default)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SectionKind {
+    Required,
+    Nice,
+    Skip,
+    Intro,
+}
+
+static REQ_HEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(requirements?|what you bring|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|you (?:have|are|will bring)|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
+    )
+    .expect("req heading")
+});
+static NICE_HEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(nice[- ]to[- ]have|bonus points|preferred (?:qualifications|skills)|optional(?: skills)?|what would be a plus)\b",
+    )
+    .expect("nice heading")
+});
+static SKIP_HEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(about us|about the company|about the team|who we are|what we do|our (?:stack|tech(?:nology)?(?: stack)?|platform|infrastructure)|benefits|what we offer|perks|compensation|we offer)\b",
+    )
+    .expect("skip heading")
+});
+static ABOUT_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?about ([a-z0-9][a-z0-9&-]*)\b").expect("about name")
+});
+static INFRA_SENTENCE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|[.\n])\s*(?:hosted on|we run on|our platform runs on|runs on|our (?:stack|infrastructure) (?:includes|is|runs))\b[^.]*\.?",
+    )
+    .expect("infra sentence")
+});
+
+fn text_fit_description_skills(title: &str, description: Option<&str>, skills: &[Skill]) -> (Value, String) {
+    let empty = json!({"required": {"has": [], "lacks": []}, "nice": {"has": [], "lacks": []}});
+    let Some(desc) = description.map(str::trim).filter(|d| !d.is_empty()) else {
+        return (empty, String::new());
+    };
+    let (req_text, nice_text) = split_description_sections(desc);
+    let req_hay = format!(" {title} {req_text} ").to_lowercase();
+    let nice_hay = format!(" {nice_text} ").to_lowercase();
+    let split = |part: &str, other: Option<&str>| {
+        let (mut has, mut lacks) = (vec![], vec![]);
+        for (id, aliases, mine) in skills {
+            let hit = |t: &str| aliases.iter().any(|a| has_word(t, a));
+            if hit(part) && !other.is_some_and(hit) {
+                if *mine {
+                    has.push(id.clone());
+                } else {
+                    lacks.push(id.clone());
+                }
+            }
+        }
+        (has, lacks)
+    };
+    let (rh, rl) = split(&req_hay, None);
+    let (nh, nl) = split(&nice_hay, Some(&req_hay));
+    let basis = format!(
+        "description: required has {rh:?}, lacks {rl:?}; nice has {nh:?}, lacks {nl:?} (section-aware text_fit)"
+    );
+    let sk = json!({"required": {"has": rh, "lacks": rl}, "nice": {"has": nh, "lacks": nl}});
+    (sk, basis)
+}
+
+fn split_description_sections(desc: &str) -> (String, String) {
+    let marks = section_marks(desc);
+    let any_required = marks.iter().any(|(_, k)| *k == SectionKind::Required);
+    let mut req = String::new();
+    let mut nice = String::new();
+    for i in 0..marks.len() {
+        let start = marks[i].0;
+        let end = if i + 1 < marks.len() { marks[i + 1].0 } else { desc.len() };
+        let text = desc[start..end].trim();
+        if text.is_empty() {
+            continue;
+        }
+        match marks[i].1 {
+            SectionKind::Required => {
+                req.push_str(&strip_infra_sentences(text));
+                req.push(' ');
+            }
+            SectionKind::Nice => {
+                nice.push_str(text);
+                nice.push(' ');
+            }
+            SectionKind::Skip => {}
+            SectionKind::Intro => {
+                if !any_required {
+                    req.push_str(&strip_infra_sentences(text));
+                    req.push(' ');
+                }
+            }
+        }
+    }
+    (req, nice)
+}
+
+fn section_marks(desc: &str) -> Vec<(usize, SectionKind)> {
+    let mut hits: Vec<(usize, usize, SectionKind)> = vec![];
+    for (re, kind) in
+        [(&*REQ_HEAD, SectionKind::Required), (&*NICE_HEAD, SectionKind::Nice), (&*SKIP_HEAD, SectionKind::Skip)]
+    {
+        for m in re.find_iter(desc) {
+            hits.push((m.start(), m.end(), kind));
+        }
+    }
+    const ABOUT_STOP: &[&str] = &["the", "this", "our", "your", "a", "an", "role", "job", "position", "opportunity"];
+    for cap in ABOUT_NAME.captures_iter(desc) {
+        let word = cap.get(1).map(|m| m.as_str().to_ascii_lowercase()).unwrap_or_default();
+        if ABOUT_STOP.contains(&word.as_str()) {
+            continue;
+        }
+        let m = cap.get(0).unwrap();
+        hits.push((m.start(), m.end(), SectionKind::Skip));
+    }
+    hits.sort_by_key(|h| (h.0, std::cmp::Reverse(h.1)));
+    let mut out = vec![(0, SectionKind::Intro)];
+    let mut last = usize::MAX;
+    for (start, _end, kind) in hits {
+        if last != usize::MAX && start < last.saturating_add(3) {
+            continue;
+        }
+        if start == 0 {
+            out[0] = (0, kind);
+        } else {
+            out.push((start, kind));
+        }
+        last = start;
+    }
+    out
+}
+
+fn strip_infra_sentences(text: &str) -> String {
+    INFRA_SENTENCE.replace_all(text, " ").into_owned()
+}
+
 fn skill_lists(sk: &Value) -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) {
     let arr = |side: &str, key: &str| {
         sk[side][key].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
     };
     (arr("required", "has"), arr("required", "lacks"), arr("nice", "has"), arr("nice", "lacks"))
-}
-
-fn is_core(id: &str, weights: &Value) -> bool {
-    if let Some(list) = weights["core_skills"].as_array() {
-        if list.iter().any(|x| x.as_str() == Some(id)) {
-            return true;
-        }
-    }
-    id.starts_with("skill:") || id.starts_with("niche:")
 }
 
 fn weighted_skills(
@@ -423,28 +565,26 @@ fn weighted_skills(
     weights: &Value,
 ) -> (f64, String) {
     let w_req_c = f64_key(weights, &["skill_weights", "required_core"], 3.0);
-    let w_req_p = f64_key(weights, &["skill_weights", "required_peripheral"], 1.0);
-    let w_nice_c = f64_key(weights, &["skill_weights", "nice_core"], 1.0);
     let w_nice_p = f64_key(weights, &["skill_weights", "nice_peripheral"], 0.5);
     let mut has_w = 0.0;
     let mut all_w = 0.0;
-    let mut add = |ids: &[String], core_w: f64, peri_w: f64, possessed: bool| {
-        for id in ids {
-            let w = if is_core(id, weights) { core_w } else { peri_w };
+    let mut add = |ids: &[String], w: f64, possessed: bool| {
+        for _id in ids {
             all_w += w;
             if possessed {
                 has_w += w;
             }
         }
     };
-    add(req_has, w_req_c, w_req_p, true);
-    add(req_lacks, w_req_c, w_req_p, false);
-    add(nice_has, w_nice_c, w_nice_p, true);
-    add(nice_lacks, w_nice_c, w_nice_p, false);
+    // Required skills in the JD are core. Lacked required skills are penalized separately
+    // and excluded from this ratio so they are not counted twice.
+    add(req_has, w_req_c, true);
+    add(nice_has, w_nice_p, true);
+    add(nice_lacks, w_nice_p, false);
     let ratio = if all_w > 0.0 { has_w / all_w } else { 0.0 };
     let pts = (max * ratio).round();
     let note = format!(
-        "required has {}, lacks {}; nice has {}, lacks {} (core vs peripheral weighted)",
+        "required has {}, lacks {}; nice has {}, lacks {} (required-section core weighted)",
         req_has.join(", "),
         req_lacks.join(", "),
         nice_has.join(", "),
@@ -455,10 +595,8 @@ fn weighted_skills(
 
 fn skill_penalties(req_lacks: &[String], weights: &Value, out: &mut Vec<(String, f64)>) {
     let core_p = f64_key(weights, &["penalties", "required_core"], 8.0);
-    let peri_p = f64_key(weights, &["penalties", "required_peripheral"], 4.0);
     for id in req_lacks {
-        let (n, kind) = if is_core(id, weights) { (core_p, "core") } else { (peri_p, "peripheral") };
-        out.push((format!("lacked required {kind} {id}"), n));
+        out.push((format!("lacked required core {id}"), core_p));
     }
 }
 
@@ -490,24 +628,45 @@ fn years_to_seniority(years: f64) -> &'static str {
     }
 }
 
+static RE_STAFF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bstaff\b|\bL6\b").expect("staff"));
+static RE_PRINCIPAL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(principal|distinguished)\b|\bL7\b").expect("principal"));
+static RE_DIRECTOR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(director|vice president|vp|head of engineering|cto)\b").expect("director"));
+static RE_SENIOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(senior|mid[- ]senior)\b|\bsr\.?(\s|$)|\bL5\b|\bIII\b|\bIV\b").expect("senior")
+});
+static RE_LEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\btech(?:nical)? lead\b|\blead (?:software |product |frontend |front-end |backend |full[- ]stack )?(?:engineer|developer|programmer)\b|\bengineering lead\b")
+        .expect("lead")
+});
+static RE_INTERN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(intern|internship|apprentice)\b").expect("intern"));
+static RE_JUNIOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\bjunior\b|\bjr\.?(\s|$)|\b(entry[- ]level|early career|graduate)\b|\bL[123]\b").expect("junior")
+});
+static RE_MID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(mid[- ]level|midlevel|mid)\b|\bL4\b|\bII\b").expect("mid"));
+static RE_ENG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(engineer|developer|programmer)\b").expect("eng"));
+
 fn title_seniority(title: &str) -> Option<&'static str> {
     let t = title.to_lowercase();
-    let hit = |pats: &[&str]| pats.iter().any(|p| t.contains(p));
-    if hit(&["intern", "internship", "apprentice"]) {
-        Some("intern")
-    } else if hit(&["junior", "jr.", "jr ", "entry-level", "entry level", "early career", "graduate"]) {
-        Some("junior")
-    } else if hit(&["staff "]) || t.contains("staff engineer") || t.starts_with("staff") {
+    // Higher titles first so "Senior … Internal Tools" is not an intern.
+    if RE_STAFF.is_match(&t) {
         Some("staff")
-    } else if hit(&["principal", "distinguished"]) {
+    } else if RE_PRINCIPAL.is_match(&t) {
         Some("principal")
-    } else if hit(&["director", "vice president", "vp of", "head of engineering", " cto", "cto "]) || t == "cto" {
+    } else if RE_DIRECTOR.is_match(&t) {
         Some("director")
-    } else if hit(&["senior", "sr.", "sr "]) || t.starts_with("sr ") {
+    } else if RE_SENIOR.is_match(&t) || RE_LEAD.is_match(&t) {
         Some("senior")
-    } else if hit(&["mid-level", "mid level", "midlevel"]) {
+    } else if RE_INTERN.is_match(&t) {
+        Some("intern")
+    } else if RE_JUNIOR.is_match(&t) {
+        Some("junior")
+    } else if RE_MID.is_match(&t) {
         Some("mid")
-    } else if hit(&["engineer", "developer", "programmer"]) {
+    } else if RE_ENG.is_match(&t) {
         Some("unspecified")
     } else {
         None
@@ -515,9 +674,12 @@ fn title_seniority(title: &str) -> Option<&'static str> {
 }
 
 fn min_years_required(text: &str) -> Option<f64> {
-    let re = Regex::new(r"(?i)(?:at least|minimum(?: of)?)\s+(\d+)\s*\+?\s*years|(\d+)\s*\+\s*years|(\d+)\s+years\s+of\s+(?:experience|professional|relevant)").expect("years regex");
+    static YEARS_RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:at least|minimum(?: of)?)\s+(\d+)\s*\+?\s*years|(\d+)\s*\+\s*years|(\d+)\s+years\s+of\s+(?:experience|professional|relevant)")
+            .expect("years regex")
+    });
     let mut best: Option<f64> = None;
-    for cap in re.captures_iter(text) {
+    for cap in YEARS_RE.captures_iter(text) {
         let n = cap.get(1).or(cap.get(2)).or(cap.get(3)).and_then(|m| m.as_str().parse::<f64>().ok());
         if let Some(n) = n {
             // bare "N years of experience" can appear in many places; keep the maximum stated floor
@@ -589,10 +751,10 @@ fn posting_domains(title: &str, description: &str, ctx: &FitContext, family: Opt
     }
     if let Some(firm) = ctx.firm.as_deref() {
         let f = firm.to_lowercase();
-        if f.contains("health") && !out.iter().any(|(n, _)| n == "health") {
+        if has_word(&f, "health") && !out.iter().any(|(n, _)| n == "health") {
             out.push(("health".into(), 1.0));
         }
-        if (f.contains("bank") || f.contains("pay")) && !out.iter().any(|(n, _)| n == "fintech") {
+        if (has_word(&f, "bank") || has_word(&f, "pay")) && !out.iter().any(|(n, _)| n == "fintech") {
             out.push(("fintech".into(), 1.0));
         }
     }
@@ -716,32 +878,39 @@ fn has_requirement_signal(title: &str, description: &str, ctx: &FitContext, fact
 }
 
 fn swedish_required(hay: &str) -> bool {
-    if hay.contains("not required to speak swedish")
-        || hay.contains("do not need to speak swedish")
-        || hay.contains("swedish language skills are a plus")
-        || hay.contains("swedish is a plus")
-        || hay.contains("swedish skills are a plus")
-    {
-        return false;
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)swedish|svenska").expect("swedish"));
+    for m in WORD.find_iter(hay) {
+        let start = m.start().saturating_sub(48);
+        let end = (m.end() + 48).min(hay.len());
+        let win = &hay[start..end];
+        if swedish_window_negated(win) || swedish_window_nice(win) {
+            continue;
+        }
+        return true;
     }
-    let pats = [
-        "fluent swedish",
-        "swedish fluency",
-        "fluency in swedish",
-        "fluency in both swedish",
-        "native level in swedish",
-        "native-level fluency in swedish",
-        "native-level in swedish",
-        "swedish required",
-        "required: swedish",
-        "excellent swedish",
-        "swedish language",
-        "speak swedish",
-        "native swedish",
-        "mandatory swedish",
-        "svenska",
-    ];
-    pats.iter().any(|p| hay.contains(p))
+    false
+}
+
+fn swedish_window_negated(win: &str) -> bool {
+    win.contains("no swedish")
+        || win.contains("no svenska")
+        || win.contains("not required")
+        || win.contains("isn't required")
+        || win.contains("isn’t required")
+        || win.contains("is not required")
+        || win.contains("without swedish")
+        || win.contains("do not need")
+        || win.contains("don't need")
+        || win.contains("don’t need")
+}
+
+fn swedish_window_nice(win: &str) -> bool {
+    win.contains("merit")
+        || win.contains("plus")
+        || win.contains("nice to have")
+        || win.contains("nice-to-have")
+        || win.contains("bonus")
+        || win.contains("advantage")
 }
 
 fn clearance_required(hay: &str) -> bool {
@@ -822,15 +991,6 @@ pub fn components_markdown(fit: &TextFit) -> String {
         }
     };
     let mut s = line("skills", "Skills");
-    // skills component always has a score when we have a total
-    if c["skills"]["score"].is_number() && c["skills"].get("known").is_none() {
-        s = format!(
-            "- Skills: {}/{} — {}\n",
-            fmt_num(&c["skills"]["score"]),
-            fmt_num(&c["skills"]["max"]),
-            c["skills"]["note"].as_str().unwrap_or("")
-        );
-    }
     s.push_str(&line("seniority", "Seniority"));
     s.push_str(&line("domain", "Domain"));
     let pens = c["penalties"].as_array();
@@ -848,7 +1008,10 @@ pub fn components_markdown(fit: &TextFit) -> String {
         s.push_str(&format!("- Confidence: low — {}\n", c["confidence_reason"].as_str().unwrap_or("title only")));
     }
     if c["title_only_capped"] == true {
-        s.push_str(&format!("- Title-only cap: {} (no posting description)\n", fmt_num(&c["title_only_cap"])));
+        s.push_str(&format!(
+            "- Title-only cap: {} (no scoreable skills in the description)\n",
+            fmt_num(&c["title_only_cap"])
+        ));
     }
     if let Some(total) = fit.score {
         s.push_str(&format!("- Total: {total} (skills + seniority + domain − penalties, clamped 0–100)\n"));
@@ -857,6 +1020,10 @@ pub fn components_markdown(fit: &TextFit) -> String {
 }
 
 pub fn scores_file_entry(posting_id: &str, fit: &TextFit) -> Value {
+    scores_file_entry_with_digest(posting_id, fit, None)
+}
+
+pub fn scores_file_entry_with_digest(posting_id: &str, fit: &TextFit, digest: Option<&str>) -> Value {
     json!({
         "note": "Generated by prepare from posting text plus the public profile and claims.",
         "scores": {
@@ -865,7 +1032,27 @@ pub fn scores_file_entry(posting_id: &str, fit: &TextFit) -> Value {
                 "kind": fit.kind,
                 "basis": fit.basis,
                 "components": fit.components,
+                "inputs_digest": digest,
             }
         }
     })
+}
+
+/// Stable fingerprint of the inputs that produced a generated score (not a cryptographic hash).
+pub fn inputs_digest(parts: &[&str]) -> String {
+    let mut h = 0xcbf29ce484222325u64;
+    for (i, part) in parts.iter().enumerate() {
+        h = fnv1a64(h, &(i as u64).to_le_bytes());
+        h = fnv1a64(h, part.as_bytes());
+        h = fnv1a64(h, &[0xff]);
+    }
+    format!("{h:016x}")
+}
+
+fn fnv1a64(mut h: u64, bytes: &[u8]) -> u64 {
+    for b in bytes {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
 }
