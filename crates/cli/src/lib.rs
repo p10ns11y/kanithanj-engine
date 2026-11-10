@@ -806,9 +806,19 @@ fn cmd_status(c: &mut Ctx) -> Result<(), String> {
 fn generated_score_line(c: &Ctx, id: &str) -> Result<Option<String>, String> {
     let Some(d) = c.load("scores.generated.json")? else { return Ok(None) };
     let row = &d["scores"][id];
-    match row["score"].as_f64() {
-        Some(s) => Ok(Some(format!("score {s} ({})", row["kind"].as_str().unwrap_or("text_fit")))),
-        None => Ok(None),
+    let Some(stored) = row["score"].as_f64() else { return Ok(None) };
+    let stored_kind = row["kind"].as_str().unwrap_or("text_fit");
+    let Some(p) = survivors(c)?.into_iter().find(|p| p.posting_id == id) else {
+        return Ok(Some(format!("score stale (stored {stored} ({stored_kind}); posting not available to refresh)")));
+    };
+    let digest = prepare_fit::inputs_digest(&c.home, &p, c.claims.as_deref())?;
+    if row["inputs_digest"].as_str() == Some(digest.as_str()) {
+        return Ok(Some(format!("score {stored} ({stored_kind})")));
+    }
+    let computed = prepare_fit::compute_for_posting(&c.home, &p, c.claims.as_deref())?;
+    match computed.score {
+        Some(fresh) => Ok(Some(format!("score {fresh} ({})", computed.kind))),
+        None => Ok(Some(format!("score stale (stored {stored} ({stored_kind}); current inputs produce no score)"))),
     }
 }
 

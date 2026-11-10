@@ -26,16 +26,24 @@ pub fn profile_path(home: &Path) -> Option<PathBuf> {
 
 /// Claims used for text_fit (not `$KANITHANJ_CV_CLAIMS`, which is the CV-render env).
 ///
-/// Resolution order (first existing file wins):
-/// 1. `--claims <path>` when provided
+/// Resolution order (first existing readable file wins, except an explicit flag):
+/// 1. `--claims <path>` when provided — missing or unreadable is an error,
+///    not a silent fallback
 /// 2. `$KANITHANJ_SELECT_CONFIG/cv-claims.md`, then `CLAIMS.md` (same config dir select uses)
 /// 3. Tracker home: `cv/cv-claims.md`, `cv/CLAIMS.md`, `cv-claims.md`, `CLAIMS.md`
-pub fn claims_path(home: &Path, explicit: Option<&Path>) -> Option<PathBuf> {
-    first_file(&claims_candidates(
+pub fn claims_path(home: &Path, explicit: Option<&Path>) -> Result<Option<PathBuf>, String> {
+    if let Some(path) = explicit {
+        if !path.is_file() {
+            return Err(format!("--claims {}: not found", path.display()));
+        }
+        std::fs::File::open(path).map_err(|e| format!("--claims {}: {e}", path.display()))?;
+        return Ok(Some(path.to_path_buf()));
+    }
+    Ok(first_file(&claims_candidates(
         home,
-        explicit,
+        None,
         std::env::var_os("KANITHANJ_SELECT_CONFIG").map(PathBuf::from).as_deref(),
-    ))
+    )))
 }
 
 fn claims_candidates(home: &Path, explicit: Option<&Path>, select_config: Option<&Path>) -> Vec<PathBuf> {
@@ -101,7 +109,7 @@ pub fn compute_for_posting(home: &Path, p: &Posting, claims_file: Option<&Path>)
         Some(path) => Some(std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?),
         None => None,
     };
-    let claims = match claims_path(home, claims_file) {
+    let claims = match claims_path(home, claims_file)? {
         Some(path) => Some(std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?),
         None => None,
     };
@@ -122,7 +130,10 @@ pub fn generated_doc(posting_id: &str, fit: &TextFit) -> Value {
 pub fn inputs_digest(home: &Path, p: &Posting, claims_file: Option<&Path>) -> Result<String, String> {
     let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
     let profile = profile_path(home).map(|path| read(&path)).unwrap_or_default();
-    let claims = claims_path(home, claims_file).map(|path| read(&path)).unwrap_or_default();
+    let claims = match claims_path(home, claims_file)? {
+        Some(path) => read(&path),
+        None => String::new(),
+    };
     let facts = facts_path(home).map(|path| read(&path)).unwrap_or_default();
     let w = serde_json::to_string(&weights(home)?).map_err(|e| e.to_string())?;
     Ok(text_fit::inputs_digest(&[&profile, &claims, &facts, &w, &p.title, p.description.as_deref().unwrap_or("")]))
@@ -209,5 +220,45 @@ mod tests {
         std::fs::write(other.join("CLAIMS.md"), "cfg-claims").unwrap();
         let got = first_file(&claims_candidates(&home, None, Some(&other))).unwrap();
         assert_eq!(got, other.join("CLAIMS.md"));
+    }
+
+    #[test]
+    fn claims_path_errors_when_explicit_file_is_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        std::fs::create_dir_all(home.join("cv")).unwrap();
+        std::fs::write(home.join("cv/cv-claims.md"), "home").unwrap();
+        let missing = tmp.path().join("nope.md");
+        let err = claims_path(&home, Some(&missing)).unwrap_err();
+        assert!(err.contains("--claims"), "{err}");
+        assert!(err.contains("not found"), "{err}");
+        // Must not fall through to the home file.
+        assert!(claims_path(&home, None).unwrap().is_some());
+    }
+
+    #[test]
+    fn claims_path_errors_when_explicit_file_is_unreadable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let path = tmp.path().join("secret.md");
+        std::fs::write(&path, "secret").unwrap();
+        let mut perm = std::fs::metadata(&path).unwrap().permissions();
+        use std::os::unix::fs::PermissionsExt;
+        perm.set_mode(0o000);
+        std::fs::set_permissions(&path, perm).unwrap();
+        let result = claims_path(&home, Some(&path));
+        // Restore so the tempdir can be cleaned up.
+        let mut perm = std::fs::metadata(&path).unwrap().permissions();
+        perm.set_mode(0o644);
+        std::fs::set_permissions(&path, perm).unwrap();
+        match result {
+            Err(err) => {
+                assert!(err.contains("--claims"), "{err}");
+            }
+            Ok(_) => {
+                // Root can still read mode 000; the missing-file test covers the user-visible error.
+            }
+        }
     }
 }

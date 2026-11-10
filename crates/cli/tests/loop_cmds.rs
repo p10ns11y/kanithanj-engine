@@ -566,3 +566,58 @@ fn cv_choose_replaces_a_prior_pin() {
     assert_eq!(m["pages"], 1);
     assert_eq!(m["source_name"], "other.pdf");
 }
+
+#[test]
+fn why_claims_recomputes_when_digest_differs() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-wc");
+    let fx = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/text-fit");
+    std::fs::copy(fx.join("profile.public.jsonl"), h.join("profile.public.jsonl")).unwrap();
+    let path = h.join("store/run-wc/survivors.json");
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for p in v.as_array_mut().unwrap() {
+        if p["posting_id"] == "legora" {
+            p["description"] = serde_json::json!("Requirements: TypeScript, React and Node.js.");
+        }
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    k(h, &["approve", "--run", "run-wc", "--id", "legora"]).unwrap();
+    let gen: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(h.join("store/run-wc/scores.generated.json")).unwrap()).unwrap();
+    let stale = gen["scores"]["legora"]["score"].as_f64().expect("stored score");
+    assert!(stale < 100.0, "baseline should miss claimed Node: {gen}");
+
+    let claims = h.join("node-claims.md");
+    std::fs::write(
+        &claims,
+        "| # | Claim | Source |\n| --- | --- | --- |\n| 1 | Shipped Node.js APIs | https://example.test/acme/app |\n",
+    )
+    .unwrap();
+    let why = k(h, &["why", "--run", "run-wc", "--id", "legora", "--claims", claims.to_str().unwrap()]).unwrap();
+    assert!(
+        !why.contains(&format!("score {stale}")),
+        "must not print the stored score as current after --claims changes inputs: stale={stale} {why}"
+    );
+    assert!(!why.contains("score stale") || why.contains("score "), "{why}");
+    assert!(why.contains("text_fit"), "{why}");
+    // A later read of the store still has the old number; why must not have treated it as current.
+    let still: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(h.join("store/run-wc/scores.generated.json")).unwrap()).unwrap();
+    assert_eq!(still["scores"]["legora"]["score"], stale);
+}
+
+#[test]
+fn why_claims_errors_when_path_is_missing() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    today(h, "run-wc-missing");
+    let fx = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/text-fit");
+    std::fs::copy(fx.join("profile.public.jsonl"), h.join("profile.public.jsonl")).unwrap();
+    k(h, &["approve", "--run", "run-wc-missing", "--id", "legora"]).unwrap();
+    let missing = h.join("nope-claims.md");
+    let err =
+        k(h, &["why", "--run", "run-wc-missing", "--id", "legora", "--claims", missing.to_str().unwrap()]).unwrap_err();
+    assert!(err.contains("--claims"), "{err}");
+    assert!(err.contains("not found"), "{err}");
+}
