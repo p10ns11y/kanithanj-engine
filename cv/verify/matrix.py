@@ -13,10 +13,22 @@ from urllib.parse import urlparse
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ROWS = REPO / "cv/fixtures/matrix/rows.json"
 REQUIRED_GATES = tuple(f"G{i}" for i in range(1, 12))
+DEFAULT_TEMPLATES = ("ledger", "editorial", "compact-modern")
 
 
 def load_json(path: Path):
     return json.loads(path.read_text())
+
+
+def templates_for(spec: dict) -> list[str]:
+    listed = spec.get("templates")
+    if isinstance(listed, list) and listed:
+        return [str(t) for t in listed]
+    return [str(spec.get("template", "ledger"))]
+
+
+def matrix_row_id(row_id: str, template: str) -> str:
+    return f"{row_id}--{template}"
 
 
 def apply_row(base: dict, row: dict) -> dict:
@@ -151,48 +163,65 @@ def run_demo(repo: Path, rows_path: Path, out: Path) -> int:
     work = out / "data"
     items = materialize(repo, rows_path, work)
     cmd = kanithanj_cmd()
-    template = items[0]["spec"].get("template", "ledger")
+    templates = templates_for(items[0]["spec"])
     w = items[0]["spec"].get("w", "SI")
     env = os.environ.copy()
     env.setdefault("KANITHANJ_CV_CLAIMS", str(repo / "cv/fixtures/cv-claims.md"))
-    print(f"{'City':<12} {'Role':<48} {'Pages':<6} Checks")
-    print("-" * 88)
+    print(f"{'Template':<14} {'City':<12} {'Role':<40} {'Pages':<6} Checks")
+    print("-" * 98)
     failed = 0
-    for item in items:
-        row = item["row"]
-        pdf = out / f"{row['id']}.pdf"
-        report = out / f"{row['id']}.verify.json"
-        build = subprocess.run(
-            cmd + ["cv", "build", "--data", str(item["data"]), "--template", template, "--output", str(pdf), "--w", w],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            env=env,
-        )
-        if build.returncode != 0:
-            failed += 1
-            err = (build.stderr or build.stdout).strip().splitlines()
-            print(f"{row['city']:<12} {row['role']:<48} {'FAIL':<6} build: {err[-1] if err else 'error'}")
-            continue
-        built_report = pdf.parent / "verify.json"
-        if built_report.is_file():
-            report.write_text(built_report.read_text())
-        gate_problems = require_all_gates(report, row["id"])
-        pages = "?"
-        if report.is_file():
-            checks = json.loads(report.read_text())["checks"]
-            pages = next((c["detail"] for c in checks if c["gate"] == "G5"), "?")
-        status = "PASS" if not gate_problems else "FAIL " + ",".join(gate_problems)
-        if gate_problems:
-            failed += 1
-        print(f"{row['city']:<12} {row['role']:<48} {pages:<6} {status}")
-        subprocess.run(
-            ["pdftoppm", "-png", "-r", "110", "-f", "1", "-l", "1", str(pdf), str(out / f"{row['id']}-p")],
-            check=False,
-        )
+    for template in templates:
+        for item in items:
+            row = item["row"]
+            matrix_id = matrix_row_id(row["id"], template)
+            pdf = out / f"{matrix_id}.pdf"
+            report = out / f"{matrix_id}.verify.json"
+            build = subprocess.run(
+                cmd
+                + [
+                    "cv",
+                    "build",
+                    "--data",
+                    str(item["data"]),
+                    "--template",
+                    template,
+                    "--output",
+                    str(pdf),
+                    "--w",
+                    w,
+                ],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            if build.returncode != 0:
+                failed += 1
+                err = (build.stderr or build.stdout).strip().splitlines()
+                print(
+                    f"{template:<14} {row['city']:<12} {row['role']:<40} {'FAIL':<6} "
+                    f"build: {err[-1] if err else 'error'}"
+                )
+                continue
+            built_report = pdf.parent / "verify.json"
+            if built_report.is_file():
+                report.write_text(built_report.read_text())
+            gate_problems = require_all_gates(report, matrix_id)
+            pages = "?"
+            if report.is_file():
+                checks = json.loads(report.read_text())["checks"]
+                pages = next((c["detail"] for c in checks if c["gate"] == "G5"), "?")
+            status = "PASS" if not gate_problems else "FAIL " + ",".join(gate_problems)
+            if gate_problems:
+                failed += 1
+            print(f"{template:<14} {row['city']:<12} {row['role']:<40} {pages:<6} {status}")
+            subprocess.run(
+                ["pdftoppm", "-png", "-r", "110", "-f", "1", "-l", "1", str(pdf), str(out / f"{matrix_id}-p")],
+                check=False,
+            )
     print()
     print(f"PDFs and page-1 PNGs: {out}")
-    print("Each row uses the Alex Example persona with a public role title and city line.")
+    print(f"Templates: {', '.join(templates)}. Alex Example persona, public role titles.")
     return 1 if failed else 0
 
 

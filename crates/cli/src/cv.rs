@@ -172,6 +172,9 @@ fn build_and_verify(
     if let Some(e) = epoch {
         typst.env("SOURCE_DATE_EPOCH", e.to_string());
     }
+    if template == "compact-modern" {
+        typst.arg("--input").arg("tokens=compact-modern/tokens.typ");
+    }
     if let Err(e) = run_typst(&mut typst) {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("typst compile failed: {e}"));

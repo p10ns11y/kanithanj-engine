@@ -134,12 +134,10 @@ jobs:
           import json, sys
           from pathlib import Path
           out = Path("cv-matrix-out")
-          ids = [
-              "stockholm-forward-deployed-engineer",
-              "berlin-staff-software-engineer",
-              "london-software-engineer-identity",
-              "remote-eu-senior-software-engineer",
-          ]
+          rows = json.loads((Path("cv/fixtures/matrix/rows.json")).read_text())
+          templates = rows.get("templates") or [rows.get("template", "ledger")]
+          city_ids = [r["id"] for r in rows["rows"]]
+          ids = [f"{rid}--{tpl}" for tpl in templates for rid in city_ids]
           needed = [f"G{i}" for i in range(1, 12)]
           bad = []
           for row_id in ids:

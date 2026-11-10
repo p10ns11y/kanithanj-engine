@@ -15,6 +15,12 @@ ROWS = REPO / "cv/fixtures/matrix/rows.json"
 
 
 class MatrixTests(unittest.TestCase):
+    def test_three_release_templates(self) -> None:
+        from matrix import DEFAULT_TEMPLATES, templates_for
+
+        spec = load_json(ROWS)
+        self.assertEqual(templates_for(spec), list(DEFAULT_TEMPLATES))
+
     def test_four_public_cities_and_roles(self) -> None:
         spec = load_json(ROWS)
         cities = [r["city"] for r in spec["rows"]]
