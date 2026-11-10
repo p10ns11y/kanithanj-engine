@@ -892,7 +892,7 @@ fn cmd_why_rules(c: &mut Ctx, id: &str, i: &WhyIn) -> Result<(), String> {
         None => Profile::default(),
     };
     let hist: Vec<HistoryRow> = match &i.history {
-        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
+        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| format!("{}: {e}", h.display()))?,
         None => vec![],
     };
     let scores = i.scores.as_deref().map(read_json).transpose()?;

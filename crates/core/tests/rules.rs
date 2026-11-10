@@ -55,10 +55,21 @@ fn rule_same_firm_reject() {
 #[test]
 fn firm_key_strips_case_whitespace_and_legal_suffixes() {
     let want = firm_key("Acme");
-    for name in ["Acme AB", "acme", "  Acme  ", "Acme Inc.", "ACME Ltd", "Acme, Inc.", "Acme Limited"] {
+    for name in [
+        "Acme AB",
+        "acme",
+        "  Acme  ",
+        "Acme Inc.",
+        "ACME Ltd",
+        "Acme, Inc.",
+        "Acme Limited",
+        "Acme AB (publ)",
+        "Acme A/S",
+        "Acme S.A.",
+    ] {
         assert_eq!(firm_key(name), want, "{name}");
     }
-    assert_eq!(firm_key("Epidemic Sound AB"), firm_key("epidemic-sound"));
+    assert_eq!(firm_key("Acme Labs AB"), firm_key("acme-labs"));
     assert_ne!(firm_key("Acme Labs"), firm_key("Acme"), "Labs is part of the name, not a legal suffix");
 }
 
@@ -102,6 +113,18 @@ fn same_firm_reject_does_not_match_a_different_firm() {
     let h = vec![hist("Acme AB", "Engineer", "rejected", "2026-08-20T00:00:00Z")];
     let out = apply_hard_rules(&[post("1", "Contoso", "Engineer")], &prof(), &h, NOW).unwrap();
     assert_eq!(out.survivors.len(), 1, "{out:?}");
+}
+
+#[test]
+fn same_firm_reject_matches_listed_and_dotted_suffixes() {
+    for firm in ["Acme AB (publ)", "Acme A/S", "Acme S.A."] {
+        let h = vec![hist(firm, "Designer", "rejected", "2026-08-20T00:00:00Z")];
+        let out = apply_hard_rules(&[post("1", "Acme", "Engineer")], &prof(), &h, NOW).unwrap();
+        assert!(out.survivors.is_empty(), "{firm} {out:?}");
+        assert_eq!(out.drops[0].reason, DropReason::SameFirmReject, "{firm}");
+        assert!(out.drops[0].detail.contains("Designer"), "{}", out.drops[0].detail);
+        assert!(out.drops[0].detail.contains("2026-08-20"), "{}", out.drops[0].detail);
+    }
 }
 
 #[test]

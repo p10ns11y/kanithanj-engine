@@ -88,16 +88,39 @@ const FIRM_SUFFIXES: &[&str] = &[
     "ag",
     "bv",
     "aps",
+    "publ",
 ];
 
-/// Firm identity across sources: "Epidemic Sound" (ledger) == "epidemic-sound" (job index slug).
+/// Join "A/S" / "S.A." style splits so suffix matching sees `as` and `sa`.
+fn collapse_single_letter_runs(toks: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(toks.len());
+    let mut run = String::new();
+    for t in toks {
+        if t.chars().count() == 1 && t.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+            run.push_str(&t);
+        } else {
+            if !run.is_empty() {
+                out.push(std::mem::take(&mut run));
+            }
+            out.push(t);
+        }
+    }
+    if !run.is_empty() {
+        out.push(run);
+    }
+    out
+}
+
+/// Firm identity across sources: "Acme Labs" (ledger) == "acme-labs" (job index slug).
 /// Case, whitespace, punctuation, and trailing legal suffixes (AB, Inc, Ltd, …) are ignored.
+/// Single-letter runs such as A/S or S.A. are joined before suffix stripping.
 pub fn firm_key(f: &str) -> String {
-    let mut toks: Vec<String> = f
+    let toks: Vec<String> = f
         .split(|c: char| !c.is_alphanumeric())
         .filter(|t| !t.is_empty())
         .map(|t| t.chars().flat_map(char::to_lowercase).collect())
         .collect();
+    let mut toks = collapse_single_letter_runs(toks);
     while toks.len() > 1 && toks.last().is_some_and(|t| FIRM_SUFFIXES.contains(&t.as_str())) {
         toks.pop();
     }
