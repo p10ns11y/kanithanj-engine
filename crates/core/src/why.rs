@@ -196,15 +196,10 @@ pub fn decide(p: &Posting, prof: &Profile, hist: &[HistoryRow], clock: &str) -> 
         ),
         None => r("rules.fresh", Drop, Some(DropReason::Stale), "no published_at".into()),
     });
-    let (firm, fam) = (firm_key(&p.firm), title_family(&p.title));
+    let firm = firm_key(&p.firm);
+    let fam = title_family(&p.title);
     let same = |h: &&HistoryRow| firm_key(&h.firm) == firm && title_family(&h.title) == fam;
-    let mut rej = None;
-    for h in hist.iter().filter(same).filter(|h| h.outcome == "rejected") {
-        if (now - parse_ts(&h.at)?).num_days() <= prof.reject_window_days {
-            rej = Some(h);
-            break;
-        }
-    }
+    let rej = crate::rules::latest_firm_reject(hist, &p.firm, now, prof.reject_window_days)?;
     out.push(match rej {
         Some(h) => r(
             "rules.same_firm_reject",
@@ -218,7 +213,7 @@ pub fn decide(p: &Posting, prof: &Profile, hist: &[HistoryRow], clock: &str) -> 
                 prof.reject_window_days
             ),
         ),
-        None => r("rules.same_firm_reject", Pass, None, "no recent reject for this firm + title family".into()),
+        None => r("rules.same_firm_reject", Pass, None, "no recent reject for this firm".into()),
     });
     out.push(match hist.iter().filter(same).find(|h| matches!(h.outcome.as_str(), "applied" | "in_flight")) {
         Some(h) => r(

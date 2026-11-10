@@ -41,6 +41,8 @@ flowchart TD
     P --> E["select-eval: score past applications, compare with real outcomes"]
 ```
 
+The history gate in this select lane still matches a case-folded firm name plus role family. The `today` hard-rules lane (`same_firm_reject`) is separate: it matches by normalised firm name alone within the reject window, and the skip reason cites the latest rejection's title and date.
+
 ## Inputs and where they live
 
 | Input | In the repo | On the box only (loaded at runtime) |

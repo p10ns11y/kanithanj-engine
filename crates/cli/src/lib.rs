@@ -361,8 +361,8 @@ struct Ctx {
 }
 
 fn read_json(p: &Path) -> Result<Value, String> {
-    serde_json::from_str(&std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?)
-        .map_err(|e| e.to_string())
+    let raw = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    serde_json::from_str(&raw).map_err(|e| format!("{}: {e}", p.display()))
 }
 
 impl Ctx {
@@ -453,6 +453,7 @@ fn cmd_sweep(c: &mut Ctx, sources: &Path) -> Result<(), String> {
 
 struct TodayOpts<'a> {
     history: Option<&'a Path>,
+    history_source: &'static str,
     postings: Option<&'a Path>,
     scores: Option<&'a Path>,
     top: usize,
@@ -579,14 +580,17 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
         }
         None => load_postings(&c.load("postings.json")?.unwrap_or(json!([])), &c.now)?.0,
     };
-    c.emit(c.ev("pick", "running").model("det:rules@1").data(json!({"candidates_in": posts.len()})))?;
     let prof_v = read_json(profile)?;
     let prof: Profile = serde_json::from_value(prof_v.clone()).map_err(|e| e.to_string())?;
     c.save("profile.json", &prof_v)?;
     let hist: Vec<HistoryRow> = match history {
-        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
+        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| format!("{}: {e}", h.display()))?,
         None => vec![],
     };
+    c.emit(c.ev("pick", "running").model("det:rules@1").data(json!({
+        "candidates_in": posts.len(),
+        "history_source": t.history_source
+    })))?;
     // With scores, rank every passing posting first and cap after, so the cap keeps the best, not the newest.
     let uncapped = Profile { daily_cap: usize::MAX, ..prof.clone() };
     let mut o = apply_hard_rules(&posts, if t.scores.is_some() { &uncapped } else { &prof }, &hist, &c.now)?;
@@ -874,6 +878,33 @@ fn in_dir(x: &Option<PathBuf>, dd: Option<&Path>, name: &str) -> Option<PathBuf>
     x.clone().or_else(|| dd.map(|d| d.join(name)).filter(|p| p.exists()))
 }
 
+fn history_file_present(p: &Path) -> bool {
+    p.symlink_metadata().is_ok()
+}
+
+/// `--history`, then `<data-dir>/history.json`, then `<home>/history.json`.
+/// A present but unreadable file is left to the caller so it errors instead of looking like no history.
+fn resolve_history_file(
+    explicit: &Option<PathBuf>,
+    data_dir: Option<&Path>,
+    home: &Path,
+) -> Option<(PathBuf, &'static str)> {
+    if let Some(p) = explicit {
+        return Some((p.clone(), "flag"));
+    }
+    if let Some(d) = data_dir {
+        let p = d.join("history.json");
+        if history_file_present(&p) {
+            return Some((p, "data-dir"));
+        }
+    }
+    let p = home.join("history.json");
+    if history_file_present(&p) {
+        return Some((p, "home"));
+    }
+    None
+}
+
 struct WhyIn {
     postings: PathBuf,
     profile: Option<PathBuf>,
@@ -890,7 +921,7 @@ fn cmd_why_rules(c: &mut Ctx, id: &str, i: &WhyIn) -> Result<(), String> {
         None => Profile::default(),
     };
     let hist: Vec<HistoryRow> = match &i.history {
-        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| e.to_string())?,
+        Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| format!("{}: {e}", h.display()))?,
         None => vec![],
     };
     let scores = i.scores.as_deref().map(read_json).transpose()?;
@@ -1000,7 +1031,11 @@ fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, Strin
     let mut c = Ctx::open(home, now, run)?;
     cmd_sweep(&mut c, &f.join("sources.json"))?;
     let h = f.join("history.json");
-    cmd_today(&mut c, &f.join("profile.json"), &TodayOpts { history: Some(&h), postings: None, scores: None, top: 5 })?;
+    cmd_today(
+        &mut c,
+        &f.join("profile.json"),
+        &TodayOpts { history: Some(&h), history_source: "flag", postings: None, scores: None, top: 5 },
+    )?;
     let top = survivors(&c)?.first().map(|p| p.posting_id.clone()).ok_or("no survivors")?;
     cmd_steer(&mut c, "skip firms that rejected me in 90 days", "pick")?;
     cmd_approve(&mut c, &top)?;
@@ -1074,9 +1109,14 @@ fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
     // $KANITHANJ_DATA_DIR applies only when no explicit --profile is given (explicit files never mix).
     let dd = if data_dir.is_some() || profile.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
     let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
-    let (h, ps, sc) = (pick(history, "history.json"), pick(postings, "postings.json"), pick(scores, "scores.json"));
+    let hist = resolve_history_file(history, dd.as_deref(), &c.home);
+    let (h, source) = match &hist {
+        Some((p, s)) => (Some(p.as_path()), *s),
+        None => (None, "none"),
+    };
+    let (ps, sc) = (pick(postings, "postings.json"), pick(scores, "scores.json"));
     let prof = pick(profile, "profile.json").ok_or("today: --profile or --data-dir needed")?;
-    let o = TodayOpts { history: h.as_deref(), postings: ps.as_deref(), scores: sc.as_deref(), top: *top };
+    let o = TodayOpts { history: h, history_source: source, postings: ps.as_deref(), scores: sc.as_deref(), top: *top };
     cmd_today(c, &prof, &o)
 }
 
@@ -1092,7 +1132,7 @@ fn dispatch_why(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
             let i = WhyIn {
                 postings: ps,
                 profile: pick(profile, "profile.json"),
-                history: pick(history, "history.json"),
+                history: resolve_history_file(history, dd.as_deref(), &c.home).map(|(p, _)| p),
                 scores: pick(scores, "scores.json"),
                 top: *top,
             };
