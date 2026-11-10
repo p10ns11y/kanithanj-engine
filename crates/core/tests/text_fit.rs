@@ -350,6 +350,32 @@ fn swedish_optional_have_to_and_need_not_are_not_requirements() {
 }
 
 #[test]
+fn swedish_negation_is_tied_to_its_sentence() {
+    let split = score_desc("Requirements: TypeScript, React. You do not have to relocate. Fluent Swedish is a must.");
+    assert!(
+        has_penalty(&split, "swedish required"),
+        "negation in an earlier sentence must not cancel a later Swedish requirement: {split:?}"
+    );
+    let same = score_desc("Requirements: TypeScript, React. You don't have to know Swedish.");
+    assert!(!has_penalty(&same, "swedish required"), "{same:?}");
+}
+
+#[test]
+fn swedish_language_negation_and_meriterande_are_not_requirements() {
+    for desc in [
+        "Requirements: TypeScript, React. Svenska är inte ett krav.",
+        "Requirements: TypeScript, React. Svenska är inget krav.",
+        "Requirements: TypeScript, React. Svenska är meriterande.",
+        "Requirements: TypeScript, React. Du behöver inte kunna svenska.",
+    ] {
+        let fit = score_desc(desc);
+        assert!(!has_penalty(&fit, "swedish required"), "optional Swedish must not penalize: {desc:?} {fit:?}");
+    }
+    let required = score_desc("Requirements: TypeScript, React. Flytande svenska är ett krav.");
+    assert!(has_penalty(&required, "swedish required"), "{required:?}");
+}
+
+#[test]
 fn swedish_only_sales_role_is_explained_not_unknown() {
     let ctx = FitContext { facts: facts(), remote: Some(true), firm: Some("Acme".into()), ..FitContext::default() };
     let fit = compute_with(
@@ -505,6 +531,29 @@ fn about_you_and_you_have_are_requirement_sections() {
         you_have.score, explicit.score,
         "You have skills must score like Requirements: you_have={you_have:?} explicit={explicit:?}"
     );
+}
+
+#[test]
+fn you_are_mid_paragraph_does_not_open_a_requirements_section() {
+    let profile = read("profile.public.jsonl");
+    let w = default_weights();
+    let fit = compute(
+        "Product Engineer",
+        Some("About us\nWe run Kubernetes. You are joining a great team on AWS.\n\nRequirements: TypeScript and React.\n"),
+        Some(&profile),
+        None,
+        &w,
+    )
+    .unwrap();
+    assert_eq!(fit.skills["required"]["has"], serde_json::json!(["skill:typescript", "skill:react"]), "{fit:?}");
+    for id in ["vocab:kubernetes", "vocab:aws"] {
+        let mentioned = |side: &str| fit.skills["required"][side].as_array().into_iter().flatten().any(|x| x == id);
+        assert!(
+            !mentioned("has") && !mentioned("lacks"),
+            "{id} from mid-paragraph About us must stay skipped: {fit:?}"
+        );
+    }
+    assert_eq!(fit.components["confidence"], "normal", "{fit:?}");
 }
 
 #[test]
@@ -710,6 +759,27 @@ fn markdown_list_claim_entries_are_scanned() {
     .unwrap();
     let has = fit.skills["required"]["has"].as_array().unwrap();
     assert!(has.iter().any(|x| x == "vocab:kubernetes"), "{fit:?}");
+}
+
+#[test]
+fn claim_source_cell_does_not_flip_a_skill() {
+    let claims = "| # | Claim | Source |\n| --- | --- | --- |\n| 1 | Built a dashboard | https://example.test/postgres-notes |\n";
+    let fit = compute(
+        "Product Engineer",
+        Some("Requirements: TypeScript, PostgreSQL."),
+        Some(&read("profile.public.jsonl")),
+        Some(claims),
+        &default_weights(),
+    )
+    .unwrap();
+    let has = fit.skills["required"]["has"].as_array().unwrap();
+    let lacks = fit.skills["required"]["lacks"].as_array().unwrap();
+    assert!(has.iter().any(|x| x == "skill:typescript"), "{fit:?}");
+    assert!(
+        lacks.iter().any(|x| x == "vocab:postgres"),
+        "a URL in the source cell must not mark postgres as possessed: {fit:?}"
+    );
+    assert!(!has.iter().any(|x| x == "vocab:postgres"), "{fit:?}");
 }
 
 #[test]

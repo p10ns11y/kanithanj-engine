@@ -58,7 +58,8 @@ pub fn has_word(hay: &str, needle: &str) -> bool {
 }
 
 /// Text from claim table rows (`| n | Claim | Source |`) and markdown list entries.
-/// Headings, preambles and other prose are ignored so they cannot flip vocab skills.
+/// Only the claim cell is scanned; the source/evidence cell is ignored so a URL
+/// cannot flip a vocab skill. Headings and preamble prose are also ignored.
 pub fn claim_entries(claims: &str) -> String {
     let mut parts = Vec::new();
     for line in claims.lines() {
@@ -66,11 +67,9 @@ pub fn claim_entries(claims: &str) -> String {
         if t.is_empty() {
             continue;
         }
-        if let Some((claim, source)) = table_claim_row(t) {
+        if let Some((claim, _source)) = table_claim_row(t) {
+            // Scan the claim cell only. A URL or snippet in Source must not flip a skill.
             parts.push(claim);
-            if !source.is_empty() {
-                parts.push(source);
-            }
             continue;
         }
         if let Some(item) = list_claim_item(t) {
@@ -468,10 +467,13 @@ enum SectionKind {
 
 static REQ_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(about you|requirements?|qualifications?|what you bring|skills you(?:'ll| will) (?:need(?: to bring)?|bring)|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|you (?:have|are|will bring)|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
+        r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(about you|requirements?|qualifications?|what you bring|skills you(?:'ll| will) (?:need(?: to bring)?|bring)|what we(?:'re| are) (?:looking for|need)|must[- ]haves?|minimum qualifications|what you(?:'ll| will) need|your (?:qualifications|profile|experience)|the ideal candidate|what we expect|who you are)\b",
     )
     .expect("req heading")
 });
+/// `you have` / `you are` only at a heading or line start, not after a mid-paragraph period.
+static REQ_HEAD_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?im)^(?:#{0,3}\s*)?you (?:have|are|will bring)\b").expect("req line heading"));
 static NICE_HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?im)(?:^|[.\n])\s*(?:#{0,3}\s*)?(nice[- ]to[- ]haves?|bonus points|preferred (?:qualifications|skills)|optional(?: skills)?|what would be a plus)\b",
@@ -565,9 +567,12 @@ fn split_description_sections(desc: &str) -> (String, String) {
 
 fn section_marks(desc: &str) -> Vec<(usize, SectionKind)> {
     let mut hits: Vec<(usize, usize, SectionKind)> = vec![];
-    for (re, kind) in
-        [(&*REQ_HEAD, SectionKind::Required), (&*NICE_HEAD, SectionKind::Nice), (&*SKIP_HEAD, SectionKind::Skip)]
-    {
+    for (re, kind) in [
+        (&*REQ_HEAD, SectionKind::Required),
+        (&*REQ_HEAD_LINE, SectionKind::Required),
+        (&*NICE_HEAD, SectionKind::Nice),
+        (&*SKIP_HEAD, SectionKind::Skip),
+    ] {
         for m in re.find_iter(desc) {
             hits.push((m.start(), m.end(), kind));
         }
@@ -1013,13 +1018,39 @@ fn has_requirement_signal(title: &str, description: &str, ctx: &FitContext, fact
     false
 }
 
+/// Byte-radius window around a regex match, snapped to char boundaries so å/ä/ö cannot panic.
+fn char_window(s: &str, match_start: usize, match_end: usize, radius: usize) -> &str {
+    let start = s.floor_char_boundary(match_start.saturating_sub(radius));
+    let end = s.ceil_char_boundary(match_end.saturating_add(radius).min(s.len()));
+    &s[start..end]
+}
+
+/// Sentence (`.`, `!`, `?`, or newline) that contains `[match_start, match_end)`.
+fn sentence_containing(hay: &str, match_start: usize, match_end: usize) -> &str {
+    let mut start = 0;
+    for (i, c) in hay[..match_start].char_indices() {
+        if matches!(c, '.' | '!' | '?' | '\n') {
+            start = i + c.len_utf8();
+        }
+    }
+    let mut end = hay.len();
+    for (i, c) in hay[match_end..].char_indices() {
+        if matches!(c, '.' | '!' | '?' | '\n') {
+            end = match_end + i + c.len_utf8();
+            break;
+        }
+    }
+    hay[start..end].trim()
+}
+
 fn swedish_required(hay: &str) -> bool {
     let hay = normalize_quotes(hay);
     static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)swedish|svenska").expect("swedish"));
     for m in WORD.find_iter(&hay) {
-        let start = m.start().saturating_sub(48);
-        let end = (m.end() + 48).min(hay.len());
-        let win = &hay[start..end];
+        // Slice on char boundaries first so a multibyte character at a former
+        // byte-radius edge cannot panic, then judge negation on this sentence.
+        let _ = char_window(&hay, m.start(), m.end(), 48);
+        let win = sentence_containing(&hay, m.start(), m.end());
         if swedish_window_negated(win) || swedish_window_nice(win) {
             continue;
         }
@@ -1043,10 +1074,15 @@ fn swedish_window_negated(win: &str) -> bool {
         || win.contains("don't have to")
         || win.contains("don’t have to")
         || win.contains("need not")
+        || win.contains("inte ett krav")
+        || win.contains("inte krav")
+        || win.contains("inget krav")
+        || win.contains("behöver inte")
 }
 
 fn swedish_window_nice(win: &str) -> bool {
     win.contains("merit")
+        || win.contains("meriterande")
         || win.contains("plus")
         || win.contains("nice to have")
         || win.contains("nice-to-have")
@@ -1196,4 +1232,34 @@ fn fnv1a64(mut h: u64, bytes: &[u8]) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+#[cfg(test)]
+mod swedish_window_tests {
+    use super::*;
+
+    #[test]
+    fn swedish_window_does_not_panic_on_multibyte_at_every_offset() {
+        for ch in ['å', 'ä', 'ö', 'Å', 'Ä', 'Ö'] {
+            for pad in 0..=80 {
+                let fill = ch.to_string().repeat(pad);
+                let cases = [
+                    format!("{fill}fluent swedish is required"),
+                    format!("fluent swedish is required{fill}"),
+                    format!("{fill}krav på svenska"),
+                    format!("svenska är ett krav{fill}"),
+                    format!("{}swedish{}", ch, fill),
+                    format!("{}svenska{}", fill, ch),
+                ];
+                for hay in cases {
+                    let _ = swedish_required(&hay);
+                    let lower = hay.to_lowercase();
+                    if let Some(at) = lower.find("swedish").or_else(|| lower.find("svenska")) {
+                        let len = if lower[at..].starts_with("swedish") { "swedish".len() } else { "svenska".len() };
+                        let _ = char_window(&lower, at, at + len, 48);
+                    }
+                }
+            }
+        }
+    }
 }
