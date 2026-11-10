@@ -675,9 +675,22 @@ fn requirement_penalties(
 }
 
 fn swedish_required(hay: &str) -> bool {
+    if hay.contains("not required to speak swedish")
+        || hay.contains("do not need to speak swedish")
+        || hay.contains("swedish language skills are a plus")
+        || hay.contains("swedish is a plus")
+        || hay.contains("swedish skills are a plus")
+    {
+        return false;
+    }
     let pats = [
         "fluent swedish",
         "swedish fluency",
+        "fluency in swedish",
+        "fluency in both swedish",
+        "native level in swedish",
+        "native-level fluency in swedish",
+        "native-level in swedish",
         "swedish required",
         "required: swedish",
         "excellent swedish",

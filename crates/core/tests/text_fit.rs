@@ -278,3 +278,36 @@ fn unrelated_stack_stays_low_but_explains_components() {
     assert!(md.contains("Penalties:") || md.contains("lacked"), "{md}");
     assert!(fit.components["penalties"].as_array().map(|a| !a.is_empty()).unwrap_or(false), "{fit:?}");
 }
+
+fn has_penalty(fit: &kanithanj_core::select::text_fit::TextFit, needle: &str) -> bool {
+    fit.components["penalties"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|p| p["reason"].as_str().is_some_and(|r| r.contains(needle)))
+}
+
+fn score_desc(desc: &str) -> kanithanj_core::select::text_fit::TextFit {
+    let ctx = FitContext { facts: facts(), remote: Some(true), ..FitContext::default() };
+    compute_with(
+        "Senior Product Engineer",
+        Some(desc),
+        Some(&read("profile.public.jsonl")),
+        None,
+        &default_weights(),
+        &ctx,
+    )
+    .unwrap()
+}
+
+#[test]
+fn swedish_requirement_matches_fluency_phrasing_and_ignores_plus() {
+    let required = score_desc("Requirements: TypeScript, React. Fluency in Swedish.");
+    assert!(has_penalty(&required, "swedish required"), "{required:?}");
+    let native = score_desc("Requirements: TypeScript, React. Native level in Swedish and fluent in English.");
+    assert!(has_penalty(&native, "swedish required"), "{native:?}");
+    let plus = score_desc("Requirements: TypeScript, React. Swedish language skills are a plus.");
+    assert!(!has_penalty(&plus, "swedish required"), "{plus:?}");
+    let not_needed = score_desc("Requirements: TypeScript, React. You are not required to speak Swedish.");
+    assert!(!has_penalty(&not_needed, "swedish required"), "{not_needed:?}");
+}
