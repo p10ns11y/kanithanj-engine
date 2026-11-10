@@ -506,3 +506,84 @@ fn curly_apostrophe_skills_heading_is_required() {
     assert_eq!(fit.skills["required"]["has"], serde_json::json!(["skill:typescript", "skill:react"]), "{fit:?}");
     assert_eq!(fit.components["confidence"], "normal", "{fit:?}");
 }
+
+fn seniority_fit(title: &str) -> kanithanj_core::select::text_fit::TextFit {
+    let desc = Some("Requirements: TypeScript, React.");
+    let profile = read("profile.public.jsonl");
+    let w = default_weights();
+    let base = FitContext { facts: facts(), remote: Some(true), ..FitContext::default() };
+    compute_with(title, desc, Some(&profile), None, &w, &base).unwrap()
+}
+
+fn seniority_note_of(fit: &kanithanj_core::select::text_fit::TextFit) -> String {
+    fit.components["seniority"]["note"].as_str().unwrap_or("").to_string()
+}
+
+#[test]
+fn senior_slash_staff_with_spaces_matches_senior_profile() {
+    let ranged = seniority_fit("Senior / Staff Product Engineer");
+    let senior = seniority_fit("Senior Product Engineer");
+    let staff = seniority_fit("Staff Product Engineer");
+    let note = seniority_note_of(&ranged);
+    assert!(note.contains("title senior"), "{note} {ranged:?}");
+    assert!(!note.contains("title staff"), "{note} {ranged:?}");
+    assert_eq!(ranged.score, senior.score, "ranged={ranged:?} senior={senior:?}");
+    assert!(ranged.score.unwrap() > staff.score.unwrap(), "ranged={ranged:?} staff={staff:?}");
+}
+
+#[test]
+fn senior_slash_staff_without_spaces_matches_senior_profile() {
+    let ranged = seniority_fit("Senior/Staff Product Engineer");
+    let senior = seniority_fit("Senior Product Engineer");
+    let note = seniority_note_of(&ranged);
+    assert!(note.contains("title senior"), "{note} {ranged:?}");
+    assert!(!note.contains("title staff"), "{note} {ranged:?}");
+    assert_eq!(ranged.score, senior.score, "ranged={ranged:?} senior={senior:?}");
+}
+
+#[test]
+fn staff_slash_principal_matches_staff_for_senior_profile() {
+    let ranged = seniority_fit("Staff/Principal Engineer");
+    let staff = seniority_fit("Staff Engineer");
+    let principal = seniority_fit("Principal Engineer");
+    let note = seniority_note_of(&ranged);
+    assert!(note.contains("title staff"), "{note} {ranged:?}");
+    assert!(!note.contains("title principal"), "{note} {ranged:?}");
+    assert_eq!(ranged.score, staff.score, "ranged={ranged:?} staff={staff:?}");
+    assert!(ranged.score.unwrap() > principal.score.unwrap(), "ranged={ranged:?} principal={principal:?}");
+}
+
+#[test]
+fn mid_slash_senior_matches_senior_profile() {
+    let ranged = seniority_fit("Mid/Senior Software Engineer");
+    let senior = seniority_fit("Senior Software Engineer");
+    let mid = seniority_fit("Mid-level Software Engineer");
+    let note = seniority_note_of(&ranged);
+    assert!(note.contains("title senior"), "{note} {ranged:?}");
+    assert!(!note.contains("title mid"), "{note} {ranged:?}");
+    assert_eq!(ranged.score, senior.score, "ranged={ranged:?} senior={senior:?}");
+    assert!(ranged.score.unwrap() > mid.score.unwrap(), "ranged={ranged:?} mid={mid:?}");
+}
+
+#[test]
+fn selection_evidence_claims_mark_node_and_postgres_not_unproven_skills() {
+    let claims = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/selection/cv-claims.md"),
+    )
+    .unwrap();
+    let fit = compute(
+        "Product Engineer",
+        Some("Requirements: Node.js, PostgreSQL, GraphQL, TypeScript."),
+        Some(&read("profile.public.jsonl")),
+        Some(&claims),
+        &default_weights(),
+    )
+    .unwrap();
+    let has = fit.skills["required"]["has"].as_array().unwrap();
+    let lacks = fit.skills["required"]["lacks"].as_array().unwrap();
+    assert!(has.iter().any(|x| x == "vocab:node"), "{fit:?}");
+    assert!(has.iter().any(|x| x == "vocab:postgres"), "{fit:?}");
+    assert!(has.iter().any(|x| x == "skill:typescript"), "{fit:?}");
+    assert!(lacks.iter().any(|x| x == "vocab:graphql"), "{fit:?}");
+    assert!(!has.iter().any(|x| x == "vocab:graphql"), "{fit:?}");
+}

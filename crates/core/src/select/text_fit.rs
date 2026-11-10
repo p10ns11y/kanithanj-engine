@@ -653,29 +653,80 @@ static RE_JUNIOR: LazyLock<Regex> = LazyLock::new(|| {
 static RE_MID: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(mid[- ]level|midlevel|mid)\b|\bL4\b|\bII\b").expect("mid"));
 static RE_ENG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(engineer|developer|programmer)\b").expect("eng"));
+static RE_SENIORITY_RANGE: LazyLock<Regex> = LazyLock::new(|| {
+    const TOK: &str = r"(?:intern|junior|jr\.?|mid(?:[- ]level)?|senior|sr\.?|staff|principal|director)";
+    Regex::new(&format!(r"(?i)\b({tok}(?:\s*/\s*{tok})+)\b", tok = TOK)).expect("seniority range")
+});
 
-fn title_seniority(title: &str) -> Option<&'static str> {
-    let t = title.to_lowercase();
+fn normalize_seniority_token(raw: &str) -> Option<&'static str> {
+    let s = raw.trim().trim_end_matches('.').to_lowercase().replace('-', " ");
+    match s.as_str() {
+        "intern" => Some("intern"),
+        "junior" | "jr" => Some("junior"),
+        "mid" | "mid level" | "midlevel" => Some("mid"),
+        "senior" | "sr" => Some("senior"),
+        "staff" => Some("staff"),
+        "principal" => Some("principal"),
+        "director" => Some("director"),
+        _ => None,
+    }
+}
+
+/// Closest band to the profile; ties pick the more junior title.
+fn closest_seniority_band(cands: &[&'static str], profile_label: &str) -> &'static str {
+    let p = seniority_level(profile_label).unwrap_or(2.5);
+    let mut best = cands[0];
+    let mut best_delta = f64::MAX;
+    for &c in cands {
+        let lvl = seniority_level(c).unwrap_or(2.5);
+        let delta = (lvl - p).abs();
+        let best_lvl = seniority_level(best).unwrap_or(2.5);
+        if delta < best_delta - 1e-9 || ((delta - best_delta).abs() < 1e-9 && lvl < best_lvl) {
+            best = c;
+            best_delta = delta;
+        }
+    }
+    best
+}
+
+fn title_seniority_range(title: &str, profile_label: &str) -> Option<&'static str> {
+    let cap = RE_SENIORITY_RANGE.captures(title)?;
+    let mut bands: Vec<&'static str> = cap.get(1)?.as_str().split('/').filter_map(normalize_seniority_token).collect();
+    bands.dedup();
+    if bands.len() < 2 {
+        return None;
+    }
+    Some(closest_seniority_band(&bands, profile_label))
+}
+
+fn title_seniority_single(t: &str) -> Option<&'static str> {
     // Higher titles first so "Senior … Internal Tools" is not an intern.
-    if RE_STAFF.is_match(&t) {
+    if RE_STAFF.is_match(t) {
         Some("staff")
-    } else if RE_PRINCIPAL.is_match(&t) {
+    } else if RE_PRINCIPAL.is_match(t) {
         Some("principal")
-    } else if RE_DIRECTOR.is_match(&t) {
+    } else if RE_DIRECTOR.is_match(t) {
         Some("director")
-    } else if RE_SENIOR.is_match(&t) || RE_LEAD.is_match(&t) {
+    } else if RE_SENIOR.is_match(t) || RE_LEAD.is_match(t) {
         Some("senior")
-    } else if RE_INTERN.is_match(&t) {
+    } else if RE_INTERN.is_match(t) {
         Some("intern")
-    } else if RE_JUNIOR.is_match(&t) {
+    } else if RE_JUNIOR.is_match(t) {
         Some("junior")
-    } else if RE_MID.is_match(&t) {
+    } else if RE_MID.is_match(t) {
         Some("mid")
-    } else if RE_ENG.is_match(&t) {
+    } else if RE_ENG.is_match(t) {
         Some("unspecified")
     } else {
         None
     }
+}
+
+/// Slash ranges ("Senior / Staff", "Staff/Principal") pick the band closest to the profile.
+/// Ties pick the more junior band, so a senior profile matches "Senior / Staff" as senior, not staff.
+fn title_seniority(title: &str, profile_label: &str) -> Option<&'static str> {
+    let t = title.to_lowercase();
+    title_seniority_range(&t, profile_label).or_else(|| title_seniority_single(&t))
 }
 
 fn min_years_required(text: &str) -> Option<f64> {
@@ -707,7 +758,7 @@ fn seniority_points(
     let Some(p_lvl) = seniority_level(&profile_label) else {
         return (None, format!("omitted: unknown profile seniority {profile_label}"), false, None);
     };
-    let Some(t_label) = title_seniority(title) else {
+    let Some(t_label) = title_seniority(title, &profile_label) else {
         return (None, "omitted: title has no engineering seniority signal".into(), false, None);
     };
     let t_lvl = seniority_level(t_label).unwrap_or(2.5);
