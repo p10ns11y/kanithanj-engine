@@ -82,18 +82,18 @@ fn full_schema_stays_strict() {
 #[test]
 fn why_reasons_are_sourced_and_mark_unknowns() {
     let (p, _) = load_postings(&board(), NOW).unwrap();
-    let r = why_reasons(&p[0], &Profile::default(), NOW, None, None).unwrap();
+    let r = why_reasons(&p[0], &Profile::default(), NOW, None, None, None).unwrap();
     let get = |c: &str| r.iter().find(|x| x["claim"].as_str().unwrap().starts_with(c)).unwrap().clone();
     assert_eq!(get("fresh")["value"], 6);
     assert_eq!(get("work permit")["value"], "Unknown");
     assert_eq!(get("work permit")["known"], false);
     assert_eq!(get("fit score")["value"], "Unknown");
     assert!(r.iter().all(|x| !x["basis"].as_str().unwrap().is_empty()));
-    let r2 = why_reasons(&p[2], &Profile::default(), NOW, None, None).unwrap();
+    let r2 = why_reasons(&p[2], &Profile::default(), NOW, None, None, None).unwrap();
     assert!(r2.iter().any(|x| x["claim"] == "published date" && x["known"] == false));
     assert!(r2.iter().any(|x| x["claim"] == "location" && x["value"] == "Unknown"));
     let row = json!({"posting_id": p[0].posting_id, "score": 74.0, "score_kind": "rubric_estimate"});
-    let r3 = why_reasons(&p[0], &Profile::default(), NOW, Some((1, 5, &row)), None).unwrap();
+    let r3 = why_reasons(&p[0], &Profile::default(), NOW, Some((1, 5, &row)), None, None).unwrap();
     assert!(r3.iter().any(|x| x["claim"] == "ranked 2 of 5"));
     assert!(r3.iter().any(|x| x["claim"] == "fit score (rubric_estimate)" && x["value"] == 74.0));
 }

@@ -23,6 +23,7 @@ pub fn why_reasons(
     clock: &str,
     rank: Option<(usize, usize, &Value)>,
     trace: Option<&Value>,
+    generated: Option<&Value>,
 ) -> Result<Vec<Value>, String> {
     let now = parse_ts(clock)?;
     let src = format!("posting {} ({})", p.source, p.url);
@@ -60,8 +61,11 @@ pub fn why_reasons(
     if let Some((i, n, r)) = rank {
         let kind = r["score_kind"].as_str().unwrap_or("unknown");
         out.push(reason(&format!("ranked {} of {n}", i + 1), "det:rank@1 ranked.json", json!(i + 1), true));
-        let s = r["score"].as_f64();
-        out.push(reason(&format!("fit score ({kind})"), "scores file via det:rank@1", json!(s), s.is_some()));
+        if let Some(s) = r["score"].as_f64() {
+            out.push(reason(&format!("fit score ({kind})"), "scores file via det:rank@1", json!(s), true));
+        } else {
+            push_generated_fit(&mut out, generated);
+        }
     }
     if let Some(t) = trace {
         let s = t["score"].as_f64();
@@ -74,9 +78,52 @@ pub fn why_reasons(
         }
     }
     if rank.is_none() && trace.is_none() {
-        out.push(reason("fit score", "no scores file or select trace for this run", Value::Null, false));
+        if generated.and_then(|g| g["score"].as_f64()).is_some() {
+            push_generated_fit(&mut out, generated);
+        } else {
+            out.push(reason("fit score", "no scores file or select trace for this run", Value::Null, false));
+        }
     }
     Ok(out)
+}
+
+fn push_generated_fit(out: &mut Vec<Value>, generated: Option<&Value>) {
+    let Some(g) = generated else {
+        out.push(reason("fit score", "no scores file or select trace for this run", Value::Null, false));
+        return;
+    };
+    match g["score"].as_f64() {
+        Some(s) => {
+            let kind = g["kind"].as_str().unwrap_or("text_fit");
+            out.push(reason(&format!("fit score ({kind})"), "store/<run>/scores.generated.json", json!(s), true));
+            for key in ["skills", "seniority", "domain"] {
+                let n = &g["components"][key];
+                if n["score"].is_number() {
+                    out.push(reason(
+                        &format!("fit {key}"),
+                        "store/<run>/scores.generated.json",
+                        json!(n["score"]),
+                        true,
+                    ));
+                } else if n["note"].is_string() {
+                    out.push(reason(&format!("fit {key}"), n["note"].as_str().unwrap(), Value::Null, false));
+                }
+            }
+            if let Some(pens) = g["components"]["penalties"].as_array() {
+                if pens.is_empty() {
+                    out.push(reason("fit penalties", "store/<run>/scores.generated.json", json!(0), true));
+                } else {
+                    out.push(reason(
+                        "fit penalties",
+                        "store/<run>/scores.generated.json",
+                        g["components"]["penalty_total"].clone(),
+                        true,
+                    ));
+                }
+            }
+        }
+        None => out.push(reason("fit score", "store/<run>/scores.generated.json has no score", Value::Null, false)),
+    }
 }
 
 // ---- det:why@2: rules-only reasons with stable rule_ids (KSP-51) ----

@@ -343,20 +343,35 @@ fn prepare_pack_computes_text_fit_from_profile_when_ranked_score_absent() {
     today(h, "run-tf");
     let fx = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/text-fit");
     std::fs::copy(fx.join("profile.public.jsonl"), h.join("profile.public.jsonl")).unwrap();
-    k(h, &["approve", "--run", "run-tf", "--id", "legora"]).unwrap();
+    let approved = k(h, &["approve", "--run", "run-tf", "--id", "legora"]).unwrap();
+    assert!(
+        approved.contains("fit score (text_fit)")
+            && approved.contains("scores.generated.json")
+            && approved.contains("50"),
+        "{approved}"
+    );
     k(h, &["prepare", "--run", "run-tf"]).unwrap();
     let t = pack_text(h, "run-tf");
-    // Legora title matches fullstack; family skills typescript+react are both in the fixture graph.
-    assert!(t.contains("## Fit score\n\n- Known: 100 (text_fit), rank "), "{t}");
+    // Title-only fullstack family, scaled 0.7, plus inferred domain; seniority omitted without facts.
+    assert!(t.contains("## Fit score\n\n- Known: 50 (text_fit), rank "), "{t}");
+    assert!(t.contains("- Skills: 35/50"), "{t}");
+    assert!(t.contains("- Seniority: omitted"), "{t}");
+    assert!(t.contains("- Domain:"), "{t}");
+    assert!(t.contains("- Total: 50"), "{t}");
+    assert!(t.contains("- Confidence: low"), "{t}");
+    assert!(t.contains("- Title-only cap: 50"), "{t}");
     let gen: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(h.join("store/run-tf/scores.generated.json")).unwrap()).unwrap();
-    assert_eq!(gen["scores"]["legora"]["score"], 100.0);
+    assert_eq!(gen["scores"]["legora"]["score"], 50.0);
     assert_eq!(gen["scores"]["legora"]["kind"], "text_fit");
+    assert!(gen["scores"]["legora"]["components"]["skills"]["score"].is_number());
     let ev = read_run(&h.join("runs/run-tf.jsonl")).unwrap();
     let done = ev.iter().find(|e| e["step"] == "pack" && e["status"] == "done").unwrap();
     assert_eq!(done["data"]["fit"]["known"], true);
-    assert_eq!(done["data"]["fit"]["score"], 100.0);
+    assert_eq!(done["data"]["fit"]["score"], 50.0);
     assert_eq!(done["data"]["fit"]["kind"], "text_fit");
+    let w = k(h, &["why", "--run", "run-tf", "--id", "legora"]).unwrap();
+    assert!(w.contains("50") && (w.contains("text_fit") || w.contains("scores.generated")), "{w}");
 }
 
 #[test]
@@ -377,10 +392,12 @@ fn prepare_pack_text_fit_uses_posting_description_when_present() {
     std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).unwrap();
     k(h, &["prepare", "--run", "run-tf2"]).unwrap();
     let t = pack_text(h, "run-tf2");
-    assert!(t.contains("## Fit score\n\n- Known: 67 (text_fit), rank "), "{t}");
+    assert!(t.contains("## Fit score\n\n- Known: 64 (text_fit), rank "), "{t}");
+    assert!(t.contains("- Skills: 43/50"), "{t}");
+    assert!(t.contains("- Penalties:"), "{t}");
     let ev = read_run(&h.join("runs/run-tf2.jsonl")).unwrap();
     let done = ev.iter().find(|e| e["step"] == "pack" && e["status"] == "done").unwrap();
-    assert_eq!(done["data"]["fit"]["score"], 67.0);
+    assert_eq!(done["data"]["fit"]["score"], 64.0);
     assert!(done["data"]["fit"]["basis"].as_str().unwrap().contains("description"), "{done}");
 }
 
