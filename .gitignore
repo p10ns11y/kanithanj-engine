@@ -7,3 +7,6 @@ __pycache__/
 /local/
 /realdata/
 *.db
+
+# optional local privacy deny-list (never commit personal literals)
+/scripts/privacy-deny

@@ -213,6 +213,15 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Score the frozen fixture roles with text_fit and fail on any pairwise inversion. Reports accuracy with n. Synthetic fixtures only.
+    RankingQuality {
+        /// Fixture directory with labels.json, labels.sha256, the profile, and roles/.
+        #[arg(long, default_value = "eval/ranking-quality")]
+        fixtures: PathBuf,
+        /// Print the report as JSON instead of the text table.
+        #[arg(long)]
+        json: bool,
+    },
     /// MCP server over stdio (JSON-RPC lines). Read-only tools by default; add others with --allow a,b. Never submits.
     Mcp {
         #[arg(long)]
@@ -1185,6 +1194,22 @@ fn dispatch_why(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
     }
 }
 
+fn cmd_ranking_quality(fixtures: &std::path::Path, as_json: bool) -> Result<String, String> {
+    let report = kanithanj_core::select::ranking_quality::run_dir(fixtures)?;
+    let body = if as_json {
+        let mut s = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        s.push('\n');
+        s
+    } else {
+        report.render()
+    };
+    if report.ok() {
+        Ok(body)
+    } else {
+        Err(body.trim_end().to_string())
+    }
+}
+
 /// Run one CLI invocation. Returns stdout text, or the error that ends the process.
 pub fn run(args: &[&str]) -> Result<String, String> {
     let cli = match Cli::try_parse_from(args) {
@@ -1227,6 +1252,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             serve(&sc, stdin.lock(), std::io::stdout().lock())?;
             return Ok(String::new());
         }
+        Cmd::RankingQuality { fixtures, json } => return cmd_ranking_quality(fixtures, *json),
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
         Cmd::Acp { allow } => {
             acp::acp_loop(&home, allow, std::io::stdin().lock(), std::io::stdout().lock())?;
@@ -1365,6 +1391,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Extract { .. }
         | Cmd::OutcomesMigrate { .. }
         | Cmd::Metrics { .. }
+        | Cmd::RankingQuality { .. }
         | Cmd::Mcp { .. }
         | Cmd::Acp { .. }
         | Cmd::Cv { .. } => {
