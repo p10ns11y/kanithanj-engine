@@ -130,11 +130,16 @@ enum CvCmd {
         allowlist: Option<PathBuf>,
     },
     /// Exit 0 when a JSON file contains only allowlisted public fields.
+    /// Requires KANITHANJ_CV_SOURCE (the private record is never written).
+    /// Pass --no-known-values to skip that match (loud stderr warning).
     CheckPublic {
         #[arg(long)]
         file: PathBuf,
         #[arg(long)]
         allowlist: Option<PathBuf>,
+        /// Skip known-contact matching. Prints a warning; use only when the private source is unavailable.
+        #[arg(long)]
+        no_known_values: bool,
     },
 }
 
@@ -1364,7 +1369,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             CvCmd::Project { source, out, allowlist } => {
                 return cv_project::cmd_project(source, out, allowlist.as_deref())
             }
-            CvCmd::CheckPublic { file, allowlist } => return cv_project::cmd_check_public(file, allowlist.as_deref()),
+            CvCmd::CheckPublic { file, allowlist, no_known_values } => {
+                return cv_project::cmd_check_public(file, allowlist.as_deref(), *no_known_values)
+            }
             CvCmd::Verify { pdf, data, template, report, w } => {
                 cv::cmd_verify(pdf, data, template, report, w)?;
                 return Ok(format!("verify: {}\n", report.display()));

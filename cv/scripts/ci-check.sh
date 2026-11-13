@@ -122,7 +122,8 @@ echo "== cv release (make cv) idempotency + redaction"
 bash cv/scripts/release-check.sh
 
 echo "== cv public projection (synthetic fixture, allowlist only)"
-K cv project --source cv/fixtures/cv.synthetic.json --out "$WORK/public.json"
+export KANITHANJ_CV_SOURCE=cv/fixtures/cv.synthetic.json
+K cv project --source "$KANITHANJ_CV_SOURCE" --out "$WORK/public.json"
 K cv check-public --file "$WORK/public.json"
 python3 -c "
 import json, copy, os, subprocess, sys
