@@ -130,6 +130,8 @@ enum CvCmd {
         allowlist: Option<PathBuf>,
     },
     /// Exit 0 when a JSON file contains only allowlisted public fields.
+    /// When KANITHANJ_CV_SOURCE is set, public strings are also matched against
+    /// that private record's contact values. The private file is never written.
     CheckPublic {
         #[arg(long)]
         file: PathBuf,

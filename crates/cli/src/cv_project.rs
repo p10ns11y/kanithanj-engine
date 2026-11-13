@@ -383,14 +383,51 @@ static DOT_BRACKET_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\s*(?:\[dot\]|\(dot\)|\{dot\})\s*").unwrap());
 static AT_WORD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s+at\s+").unwrap());
 static DOT_WORD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s+dot\s+").unwrap());
+static SPACED_DOT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+\.\s+").unwrap());
 static BARE_AT_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(^|[^A-Za-z0-9._%+\-])([A-Za-z0-9._%+\-]{1,64})\s+at\s+").unwrap());
+static CONTACT_LABEL_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:^|[\s:;\-])(?:e-?mail|mail|contact|reach(?:\s+me)?|write\s+to)\s*[:;\-]*$").unwrap()
+});
+static PHONE_LABEL_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?:^|[^A-Za-z])(phone|tel|mobile|cell|ph)\b[:.\s\-]*").unwrap());
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EmailScan {
     Leak,
     WordFormPossible,
     Clean,
+}
+
+#[derive(Debug, Default, Clone)]
+struct KnownContacts {
+    emails: Vec<String>,
+    phones: Vec<String>,
+    civics: Vec<String>,
+    addresses: Vec<String>,
+}
+
+impl KnownContacts {
+    fn merge(&mut self, other: Self) {
+        for (dst, src) in [
+            (&mut self.emails, other.emails),
+            (&mut self.phones, other.phones),
+            (&mut self.civics, other.civics),
+            (&mut self.addresses, other.addresses),
+        ] {
+            for v in src {
+                if !dst.contains(&v) {
+                    dst.push(v);
+                }
+            }
+        }
+    }
+
+    fn from_value(v: &Value) -> Self {
+        let mut out = Self::default();
+        collect_known(v, None, &mut out);
+        out
+    }
 }
 
 fn reveal_bracketed_obfuscation(s: &str) -> String {
@@ -403,21 +440,201 @@ fn reveal_word_obfuscation(s: &str) -> String {
     DOT_WORD_RE.replace_all(&s, ".").into_owned()
 }
 
-fn is_segment_break(c: char) -> bool {
-    if matches!(c, '.' | '_' | '+' | '%' | '-' | '@') {
-        return false;
+fn reveal_spaced_dots(s: &str) -> String {
+    SPACED_DOT_RE.replace_all(s, ".").into_owned()
+}
+
+fn strip_whitespace(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn digits_only(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_digit()).collect()
+}
+
+/// NFKC, percent-decode, reveal at/dot (word, bracketed, spaced-literal), lowercase.
+fn deobfuscate_text(s: &str) -> String {
+    let s = normalize_text_for_scan(s);
+    let s = percent_decode(&s);
+    let s = reveal_bracketed_obfuscation(&s);
+    let s = reveal_word_obfuscation(&s);
+    reveal_spaced_dots(&s).to_ascii_lowercase()
+}
+
+fn canonical_emails_in(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let decoded = percent_decode(&normalize_text_for_scan(s));
+    let views = [decoded.to_ascii_lowercase(), deobfuscate_text(s), strip_whitespace(&deobfuscate_text(s))];
+    for view in &views {
+        for m in EMAIL_RE.find_iter(view) {
+            let e = m.as_str().to_ascii_lowercase();
+            if !out.contains(&e) {
+                out.push(e);
+            }
+        }
     }
-    c.is_ascii_punctuation() || matches!(c, '—' | '–')
+    out
 }
 
-fn local_part_distinctive(local: &str) -> bool {
-    local.chars().any(|c| matches!(c, '.' | '_' | '+') || c.is_ascii_digit())
+fn is_email_contact_key(n: &str) -> bool {
+    matches!(n, "email" | "mail" | "emailaddress" | "mailaddress")
 }
 
-fn only_token_in_segment(prefix: &str) -> bool {
-    let start =
-        prefix.char_indices().rev().find(|(_, c)| is_segment_break(*c)).map(|(i, c)| i + c.len_utf8()).unwrap_or(0);
-    prefix[start..].trim().is_empty()
+fn is_phone_contact_key(n: &str) -> bool {
+    builtin_denied_normalized().contains(&n)
+        && matches!(
+            n,
+            "phone"
+                | "phonehint"
+                | "phonenumber"
+                | "phoneno"
+                | "phonenr"
+                | "phonenum"
+                | "mobile"
+                | "mobilephone"
+                | "mobilenumber"
+                | "mobileno"
+                | "tel"
+                | "telephone"
+                | "telenumber"
+                | "cell"
+                | "cellphone"
+                | "cellnumber"
+                | "cellno"
+        )
+}
+
+fn is_street_contact_key(n: &str) -> bool {
+    matches!(n, "address" | "street" | "streetaddress" | "homeaddress" | "addr")
+}
+
+fn is_civic_contact_key(n: &str) -> bool {
+    matches!(
+        n,
+        "civic"
+            | "civicnumber"
+            | "civicno"
+            | "personnummer"
+            | "personnumber"
+            | "personalnumber"
+            | "nationalid"
+            | "ssn"
+            | "personnr"
+            | "personalid"
+            | "personid"
+            | "idnummer"
+    )
+}
+
+fn push_unique(dst: &mut Vec<String>, v: String) {
+    if !v.is_empty() && !dst.contains(&v) {
+        dst.push(v);
+    }
+}
+
+fn collect_known(v: &Value, key: Option<&str>, out: &mut KnownContacts) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                collect_known(x, Some(k.as_str()), out);
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                collect_known(x, key, out);
+            }
+        }
+        Value::String(s) => {
+            if let Some(k) = key {
+                let n = normalize_key(k);
+                if is_email_contact_key(&n) {
+                    for e in canonical_emails_in(s) {
+                        push_unique(&mut out.emails, e);
+                    }
+                }
+                if is_phone_contact_key(&n) {
+                    let d = digits_only(s);
+                    if d.len() >= 7 {
+                        push_unique(&mut out.phones, d);
+                    }
+                }
+                if is_civic_contact_key(&n) {
+                    let d = digits_only(s);
+                    if d.len() >= 7 {
+                        push_unique(&mut out.civics, d);
+                    }
+                }
+                if is_street_contact_key(&n) {
+                    let a = normalize_text_for_scan(s).to_ascii_lowercase();
+                    if a.len() >= 8 {
+                        push_unique(&mut out.addresses, a);
+                    }
+                }
+            }
+            // Literal emails stored under other private keys (e.g. notes) are also known values.
+            if !key.is_some_and(|k| is_email_contact_key(&normalize_key(k))) {
+                for e in EMAIL_RE.find_iter(s) {
+                    push_unique(&mut out.emails, e.as_str().to_ascii_lowercase());
+                }
+            }
+        }
+        Value::Number(n) => {
+            if let Some(k) = key {
+                let norm = normalize_key(k);
+                if let Some(d) = phone_digits_from_number(n) {
+                    if d.len() >= 7 {
+                        if is_phone_contact_key(&norm) {
+                            push_unique(&mut out.phones, d);
+                        } else if is_civic_contact_key(&norm) {
+                            push_unique(&mut out.civics, d);
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn load_known_from_env() -> Result<KnownContacts, String> {
+    let Ok(raw) = std::env::var("KANITHANJ_CV_SOURCE") else {
+        return Ok(KnownContacts::default());
+    };
+    let path = raw.trim();
+    if path.is_empty() {
+        return Ok(KnownContacts::default());
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("KANITHANJ_CV_SOURCE: {e}"))?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("KANITHANJ_CV_SOURCE: not JSON: {e}"))?;
+    Ok(KnownContacts::from_value(&v))
+}
+
+fn known_value_leak(s: &str, known: &KnownContacts) -> Option<ValueLeak> {
+    let lower = normalize_text_for_scan(s).to_ascii_lowercase();
+    let deob = deobfuscate_text(s);
+    let stripped = strip_whitespace(&deob);
+    for e in &known.emails {
+        if lower.contains(e) || deob.contains(e) || stripped.contains(e) {
+            return Some(ValueLeak::Email);
+        }
+    }
+    let digits = digits_only(s);
+    for d in &known.phones {
+        if !d.is_empty() && digits.contains(d) {
+            return Some(ValueLeak::Phone);
+        }
+    }
+    for d in &known.civics {
+        if !d.is_empty() && digits.contains(d) {
+            return Some(ValueLeak::Civic);
+        }
+    }
+    for a in &known.addresses {
+        if lower.contains(a) || deob.contains(a) {
+            return Some(ValueLeak::Address);
+        }
+    }
+    None
 }
 
 fn is_dns_label(s: &str) -> bool {
@@ -433,11 +650,16 @@ fn is_letter_tld(s: &str) -> bool {
     (2..=24).contains(&n) && s.chars().all(|c| c.is_ascii_alphabetic())
 }
 
-/// Parse labels joined by a real `.` or the word `dot`. Returns the rest after the TLD.
-fn split_word_or_dot_domain(s: &str) -> Option<(&str, &str)> {
+struct SplitDomain {
+    used_spaced_dot: bool,
+}
+
+/// Parse labels joined by a real `.`, a spaced `.`, or the word `dot`.
+fn split_word_or_dot_domain(s: &str) -> Option<SplitDomain> {
     let bytes = s.as_bytes();
     let mut i = 0;
     let mut labels: Vec<&str> = Vec::new();
+    let mut used_spaced_dot = false;
     while i < bytes.len() {
         let start = i;
         while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'-') {
@@ -458,36 +680,84 @@ fn split_word_or_dot_domain(s: &str) -> Option<(&str, &str)> {
                 continue;
             }
         }
+        if let Some(m) = SPACED_DOT_RE.find(rest) {
+            if m.start() == 0 {
+                used_spaced_dot = true;
+                i += m.end();
+                continue;
+            }
+        }
         break;
     }
     if labels.len() < 2 || !labels.iter().all(|l| is_dns_label(l)) || !is_letter_tld(labels.last()?) {
         return None;
     }
-    Some((&s[..i], &s[i..]))
+    Some(SplitDomain { used_spaced_dot })
 }
 
-fn domain_followed_by_word(rest: &str) -> bool {
-    let rest = rest.trim_start();
-    if rest.is_empty() {
+fn strong_word_form_context(prefix: &str) -> bool {
+    let p = prefix.trim_end();
+    if CONTACT_LABEL_RE.is_match(p) {
+        return true;
+    }
+    let Some(c) = p.chars().last() else {
+        return false;
+    };
+    if !matches!(c, ':' | ';' | '-') {
         return false;
     }
-    let c = rest.chars().next().expect("non-empty");
-    !is_segment_break(c) && (c.is_alphanumeric() || c == '_')
+    let prev = p[..p.len() - c.len_utf8()].chars().last();
+    if c == '-' {
+        // List dash, not a hyphen inside a token (co-founder).
+        return prev.is_none_or(|x| x.is_whitespace() || matches!(x, ':' | ';'));
+    }
+    true
 }
 
-fn bare_word_email_scan(s: &str) -> EmailScan {
+fn labeled_phone_digits(s: &str) -> bool {
+    for m in PHONE_LABEL_RE.find_iter(s) {
+        let mut digits = 0usize;
+        for c in s[m.end()..].chars() {
+            if c.is_ascii_digit() {
+                digits += 1;
+                if digits >= 7 {
+                    return true;
+                }
+            } else if is_phone_body(c) || c.is_whitespace() {
+                continue;
+            } else {
+                break;
+            }
+        }
+    }
+    false
+}
+
+fn scan_email_value(s: &str) -> EmailScan {
+    let normalized = normalize_text_for_scan(s);
+    let decoded = percent_decode(&normalized);
+    if EMAIL_RE.is_match(&normalized) || EMAIL_RE.is_match(&decoded) || EMAIL_RE.is_match(&strip_whitespace(&decoded)) {
+        return EmailScan::Leak;
+    }
+    let bracketed = reveal_bracketed_obfuscation(&decoded);
+    if bracketed != decoded {
+        let revealed = reveal_spaced_dots(&reveal_word_obfuscation(&bracketed));
+        if EMAIL_RE.is_match(&bracketed)
+            || EMAIL_RE.is_match(&revealed)
+            || EMAIL_RE.is_match(&strip_whitespace(&revealed))
+        {
+            return EmailScan::Leak;
+        }
+    }
     let mut warn = false;
-    for caps in BARE_AT_RE.captures_iter(s) {
-        let local = caps.get(2).expect("local").as_str();
+    for caps in BARE_AT_RE.captures_iter(&decoded) {
         let local_start = caps.get(2).expect("local").start();
-        let prefix = &s[..local_start];
-        let after_at = &s[caps.get(0).expect("match").end()..];
-        let Some((_domain, rest)) = split_word_or_dot_domain(after_at) else {
+        let prefix = &decoded[..local_start];
+        let after_at = &decoded[caps.get(0).expect("match").end()..];
+        let Some(domain) = split_word_or_dot_domain(after_at) else {
             continue;
         };
-        let standalone_local = only_token_in_segment(prefix);
-        let local_ok = local_part_distinctive(local) || standalone_local;
-        if local_ok && !domain_followed_by_word(rest) {
+        if domain.used_spaced_dot || strong_word_form_context(prefix) {
             return EmailScan::Leak;
         }
         warn = true;
@@ -499,31 +769,8 @@ fn bare_word_email_scan(s: &str) -> EmailScan {
     }
 }
 
-fn scan_email_value(s: &str) -> EmailScan {
-    let normalized = normalize_text_for_scan(s);
-    let decoded = percent_decode(&normalized);
-    if EMAIL_RE.is_match(&normalized) || EMAIL_RE.is_match(&decoded) {
-        return EmailScan::Leak;
-    }
-    let bracketed = reveal_bracketed_obfuscation(&decoded);
-    if bracketed != decoded {
-        let revealed = reveal_word_obfuscation(&bracketed);
-        if EMAIL_RE.is_match(&bracketed) || EMAIL_RE.is_match(&revealed) {
-            return EmailScan::Leak;
-        }
-    }
-    bare_word_email_scan(&decoded)
-}
-
-fn is_email_value(s: &str) -> bool {
-    match scan_email_value(s) {
-        EmailScan::Leak => true,
-        EmailScan::WordFormPossible => {
-            eprintln!("check-public: word-form email possible");
-            false
-        }
-        EmailScan::Clean => false,
-    }
+fn email_warn(path: &str) {
+    eprintln!("check-public: word-form email possible at {path}");
 }
 
 fn is_leap_year(y: u32) -> bool {
@@ -540,15 +787,14 @@ fn days_in_month(y: u32, m: u32) -> Option<u32> {
 }
 
 fn is_plausible_date_digits(d: &str) -> bool {
-    let year_ok = |y: u32| (1900..=2099).contains(&y);
     if d.len() == 8 {
         if let (Ok(y), Ok(m), Ok(day)) = (d[0..4].parse::<u32>(), d[4..6].parse::<u32>(), d[6..8].parse::<u32>()) {
-            return year_ok(y) && days_in_month(y, m).is_some_and(|max| (1..=max).contains(&day));
+            return (1900..=2099).contains(&y) && days_in_month(y, m).is_some_and(|max| (1..=max).contains(&day));
         }
     }
     if d.len() == 6 {
         if let (Ok(y), Ok(m)) = (d[0..4].parse::<u32>(), d[4..6].parse::<u32>()) {
-            return year_ok(y) && (1..=12).contains(&m);
+            return (1950..=2100).contains(&y) && (1..=12).contains(&m);
         }
     }
     false
@@ -584,31 +830,72 @@ enum ValueLeak {
     Phone,
     Email,
     HomePath,
+    Address,
+    Civic,
 }
 
-fn value_leak_in(s: &str) -> Option<ValueLeak> {
+fn value_leak_in(s: &str, known: &KnownContacts) -> Option<ValueLeak> {
     if is_home_path_value(s) {
-        Some(ValueLeak::HomePath)
-    } else if is_phone_like_value(s) {
-        Some(ValueLeak::Phone)
-    } else if is_email_value(s) {
-        Some(ValueLeak::Email)
-    } else {
-        None
+        return Some(ValueLeak::HomePath);
+    }
+    if let Some(kind) = known_value_leak(s, known) {
+        return Some(kind);
+    }
+    if labeled_phone_digits(s) {
+        return Some(ValueLeak::Phone);
+    }
+    if is_phone_like_value(s) {
+        return Some(ValueLeak::Phone);
+    }
+    match scan_email_value(s) {
+        EmailScan::Leak => Some(ValueLeak::Email),
+        EmailScan::WordFormPossible | EmailScan::Clean => None,
     }
 }
 
-fn leak_at(v: &Value, path: &str) -> Option<(String, ValueLeak)> {
+fn string_email_warning(s: &str, known: &KnownContacts) -> bool {
+    known_value_leak(s, known).is_none() && scan_email_value(s) == EmailScan::WordFormPossible
+}
+
+fn scan_tree(v: &Value, path: &str, known: &KnownContacts) -> (Vec<(String, ValueLeak)>, Vec<String>) {
+    let mut denies = Vec::new();
+    let mut warnings = Vec::new();
     match v {
-        Value::Object(m) => m.iter().find_map(|(k, x)| {
-            let here = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
-            leak_at(x, &here)
-        }),
-        Value::Array(a) => a.iter().enumerate().find_map(|(i, x)| leak_at(x, &format!("{path}[{i}]"))),
-        Value::String(s) => value_leak_in(s).map(|kind| (path.to_string(), kind)),
-        Value::Number(n) if is_phone_like_number(n) => Some((path.to_string(), ValueLeak::Phone)),
-        _ => None,
+        Value::Object(m) => {
+            for (k, x) in m {
+                let here = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                let (d, w) = scan_tree(x, &here, known);
+                denies.extend(d);
+                warnings.extend(w);
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                let (d, w) = scan_tree(x, &format!("{path}[{i}]"), known);
+                denies.extend(d);
+                warnings.extend(w);
+            }
+        }
+        Value::String(s) => {
+            if let Some(kind) = value_leak_in(s, known) {
+                denies.push((path.to_string(), kind));
+            } else if string_email_warning(s, known) {
+                warnings.push(path.to_string());
+            }
+        }
+        Value::Number(n) => {
+            let digits = phone_digits_from_number(n).unwrap_or_default();
+            if known.phones.iter().any(|d| !d.is_empty() && digits.contains(d)) {
+                denies.push((path.to_string(), ValueLeak::Phone));
+            } else if known.civics.iter().any(|d| !d.is_empty() && digits.contains(d)) {
+                denies.push((path.to_string(), ValueLeak::Civic));
+            } else if is_phone_like_number(n) {
+                denies.push((path.to_string(), ValueLeak::Phone));
+            }
+        }
+        _ => {}
     }
+    (denies, warnings)
 }
 
 fn leak_err(at: &str, kind: ValueLeak) -> String {
@@ -616,11 +903,23 @@ fn leak_err(at: &str, kind: ValueLeak) -> String {
         ValueLeak::Phone => format!("public projection would contain a phone-like value at {at}"),
         ValueLeak::Email => format!("public projection would contain an email value at {at}"),
         ValueLeak::HomePath => format!("public projection would contain a home path at {at}"),
+        ValueLeak::Address => format!("public projection would contain a private address value at {at}"),
+        ValueLeak::Civic => format!("public projection would contain a civic-number value at {at}"),
+    }
+}
+
+fn emit_email_warnings(paths: &[String]) {
+    for path in paths {
+        email_warn(path);
     }
 }
 
 /// Keep only allowlisted fields, then strip any remaining denied keys and refuse leaked values.
 pub fn project_public(cv: &Value, allow: &PublicAllowlist) -> Result<Value, String> {
+    project_public_with_known(cv, allow, &KnownContacts::from_value(cv))
+}
+
+fn project_public_with_known(cv: &Value, allow: &PublicAllowlist, known: &KnownContacts) -> Result<Value, String> {
     let mut out = Value::Object(Map::new());
     for path in &allow.fields {
         if let Some(val) = at_path(cv, path) {
@@ -631,7 +930,9 @@ pub fn project_public(cv: &Value, allow: &PublicAllowlist) -> Result<Value, Stri
     if let Some(at) = denied_at(&out, allow, "") {
         return Err(format!("public projection still has a denied field at {at}"));
     }
-    if let Some((at, kind)) = leak_at(&out, "") {
+    let (denies, warnings) = scan_tree(&out, "", known);
+    emit_email_warnings(&warnings);
+    if let Some((at, kind)) = denies.into_iter().next() {
         return Err(leak_err(&at, kind));
     }
     Ok(out)
@@ -644,16 +945,27 @@ pub fn encode_public(v: &Value) -> Result<Vec<u8>, String> {
     Ok(b)
 }
 
-/// Exit 0 when `file` is a JSON object that equals the public projection of itself
-/// (only allowlisted fields, no denied keys, no phone, email or home-path strings).
-pub fn check_public(file: &Path, allow: &PublicAllowlist) -> Result<(), String> {
+fn check_public_with_known(file: &Path, allow: &PublicAllowlist, known: &KnownContacts) -> Result<(), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: not JSON: {e}", file.display()))?;
-    let projected = project_public(&v, allow)?;
+    let projected = project_public_with_known(&v, allow, known)?;
     if v != projected {
         return Err(format!("{}: contains fields that are not on the public allowlist", file.display()));
     }
     Ok(())
+}
+
+/// Exit 0 when `file` is a JSON object that equals the public projection of itself
+/// (only allowlisted fields, no denied keys, no phone, email or home-path strings).
+pub fn check_public(file: &Path, allow: &PublicAllowlist) -> Result<(), String> {
+    check_public_with_known(file, allow, &KnownContacts::default())
+}
+
+/// Like `check_public`, and also match public strings against known contact values
+/// from a private source. Values are never printed.
+#[cfg(test)]
+fn check_public_against(file: &Path, allow: &PublicAllowlist, source: &Value) -> Result<(), String> {
+    check_public_with_known(file, allow, &KnownContacts::from_value(source))
 }
 
 pub fn cmd_project(source: &Path, out: &Path, allowlist: Option<&Path>) -> Result<String, String> {
@@ -663,7 +975,9 @@ pub fn cmd_project(source: &Path, out: &Path, allowlist: Option<&Path>) -> Resul
     };
     let bytes = std::fs::read(source).map_err(|e| format!("{}: {e}", source.display()))?;
     let cv = crate::cv_release::parse_cv(&bytes)?;
-    let public = project_public(&cv, &allow)?;
+    let mut known = KnownContacts::from_value(&cv);
+    known.merge(load_known_from_env()?);
+    let public = project_public_with_known(&cv, &allow, &known)?;
     let encoded = encode_public(&public)?;
     if let Some(parent) = out.parent() {
         if !parent.as_os_str().is_empty() {
@@ -679,7 +993,14 @@ pub fn cmd_check_public(file: &Path, allowlist: Option<&Path>) -> Result<String,
         Some(p) => PublicAllowlist::load(p)?,
         None => PublicAllowlist::default_list(),
     };
-    check_public(file, &allow)?;
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: not JSON: {e}", file.display()))?;
+    let mut known = KnownContacts::from_value(&v);
+    known.merge(load_known_from_env()?);
+    let projected = project_public_with_known(&v, &allow, &known)?;
+    if v != projected {
+        return Err(format!("{}: contains fields that are not on the public allowlist", file.display()));
+    }
     Ok(format!("public ok: {}\n", file.display()))
 }
 
@@ -960,6 +1281,24 @@ mod tests {
         check_public(&p, &allow).unwrap();
     }
 
+    fn assert_check_rejects_known(v: &Value, allow: &PublicAllowlist, source: &Value, needle: &str) {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "public.json", v);
+        let e = check_public_against(&p, allow, source).unwrap_err();
+        assert!(e.to_lowercase().contains(needle), "{e}");
+        assert!(!e.contains("555"), "must not print a value");
+        assert!(!e.contains('@') || !e.contains("example.com"), "must not print an email value");
+    }
+
+    fn assert_warns_at(v: &Value, allow: &PublicAllowlist, path: &str) {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "public.json", v);
+        check_public(&p, allow).unwrap();
+        let (denies, warns) = scan_tree(v, "", &KnownContacts::default());
+        assert!(denies.is_empty(), "unexpected deny at {:?}", denies.iter().map(|(p, _)| p).collect::<Vec<_>>());
+        assert!(warns.iter().any(|w| w == path), "expected warning at {path}, got {warns:?}");
+    }
+
     #[test]
     fn check_public_detects_obfuscated_emails_in_allowlisted_strings() {
         let allow = PublicAllowlist::default_list();
@@ -967,6 +1306,10 @@ mod tests {
 
         let mut v = base.clone();
         v["person"]["location"] = json!("Example City alex%40example.com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Example City ALEX%40EXAMPLE.COM");
         assert_check_rejects(&v, &allow, "email");
 
         let mut v = base.clone();
@@ -982,34 +1325,127 @@ mod tests {
         assert_check_rejects(&v, &allow, "email");
 
         let mut v = base.clone();
-        v["person"]["location"] = json!("alex.example at example dot com");
+        v["person"]["location"] = json!("jane [at] example [dot] co [dot] uk");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!(format!("jane@example.{}", "co.uk"));
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("alex[at]example\n[dot]com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["summary"] = json!({"default": "See alex@example\n.com"});
+        assert_check_rejects(&v, &allow, "email");
+    }
+
+    #[test]
+    fn check_public_warns_on_prose_word_form_emails() {
+        let allow = PublicAllowlist::default_list();
+        let base = project_public(&private_record(), &allow).unwrap();
+        for prose in [
+            "lead at Data dot World",
+            "mentor at PyData dot org",
+            "Senior engineer at Spotify dot com",
+            "speaker at PyCon dot SE 2024",
+            "worked at Acme dot com startup",
+        ] {
+            let mut v = base.clone();
+            v["person"]["location"] = json!(prose);
+            assert_warns_at(&v, &allow, "person.location");
+            assert_eq!(scan_email_value(prose), EmailScan::WordFormPossible, "{prose}");
+        }
+        assert_eq!(scan_email_value("Worked at Example Co, 2019-2024"), EmailScan::Clean);
+        assert_eq!(scan_email_value("Data at Scale"), EmailScan::Clean);
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Worked at Example Co, 2019-2024");
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "prose.json", &v);
+        check_public(&p, &allow).unwrap();
+    }
+
+    #[test]
+    fn check_public_denies_strong_word_form_and_labeled_phones() {
+        let allow = PublicAllowlist::default_list();
+        let base = project_public(&private_record(), &allow).unwrap();
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("jane at example . com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["summary"] = json!({"default": "- Built widgets; reach jane at example dot com"});
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("contact jane at example dot com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("CONTACT JANE AT EXAMPLE DOT COM");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("contact jane at example\ndot com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("contact jane at example dot co dot uk");
         assert_check_rejects(&v, &allow, "email");
 
         let mut v = base.clone();
         v["person"]["location"] = json!("reach me: alex at example dot com");
         assert_check_rejects(&v, &allow, "email");
 
-        // A preposition "at" in ordinary prose is not an email.
         let mut v = base.clone();
-        v["person"]["location"] = json!("Worked at Example Co, 2019-2024");
-        let tmp = tempfile::tempdir().unwrap();
-        let p = write_json(tmp.path(), "prose.json", &v);
-        check_public(&p, &allow).unwrap();
-        assert_eq!(scan_email_value("Worked at Example Co, 2019-2024"), EmailScan::Clean);
-        assert_eq!(scan_email_value("Data at Scale"), EmailScan::Clean);
+        v["person"]["headline"] = json!("Phone: 20210412");
+        assert_check_rejects(&v, &allow, "phone-like");
 
         let mut v = base.clone();
-        v["person"]["location"] = json!("worked at Acme dot com startup");
-        let tmp = tempfile::tempdir().unwrap();
-        let p = write_json(tmp.path(), "prose-dot.json", &v);
-        check_public(&p, &allow).unwrap();
-        assert_eq!(scan_email_value("worked at Acme dot com startup"), EmailScan::WordFormPossible);
+        v["person"]["headline"] = json!("tel 20210412");
+        assert_check_rejects(&v, &allow, "phone-like");
+    }
+
+    #[test]
+    fn check_public_denies_known_fixture_contacts_in_prose() {
+        let allow = PublicAllowlist::default_list();
+        let source = private_record();
+        let base = project_public(&source, &allow).unwrap();
+
+        // Mid-prose word form of the fixture email: warn without known values, deny with them.
+        let mut v = base.clone();
+        v["summary"] = json!({"default": "Built widgets with alex at example dot com during 2024."});
+        assert_warns_at(&v, &allow, "summary.default");
+        assert_check_rejects_known(&v, &allow, &source, "email");
 
         let mut v = base.clone();
-        v["person"]["location"] = json!("Data at Scale");
+        v["summary"] = json!({"default": "Built widgets with alex@example.com during 2024."});
+        assert_check_rejects_known(&v, &allow, &source, "email");
+
+        let mut v = base.clone();
+        v["summary"] = json!({"default": "Built widgets with alex at example . com during 2024."});
+        assert_check_rejects_known(&v, &allow, &source, "email");
+
+        let mut v = base.clone();
+        v["summary"] = json!({"default": "The office line was 15550199 during 2024."});
+        assert_check_rejects_known(&v, &allow, &source, "phone-like");
+        // Without known values, a date-shaped or bare digit run is not enough.
         let tmp = tempfile::tempdir().unwrap();
-        let p = write_json(tmp.path(), "prose-scale.json", &v);
+        let p = write_json(tmp.path(), "digits.json", &v);
         check_public(&p, &allow).unwrap();
+    }
+
+    #[test]
+    fn yyyymm_exemption_is_month_01_12_and_years_1950_2100() {
+        assert!(is_plausible_date_digits("195001"));
+        assert!(is_plausible_date_digits("210012"));
+        assert!(!is_plausible_date_digits("194912"));
+        assert!(!is_plausible_date_digits("210013"));
+        assert!(!is_plausible_date_digits("210100"));
+        assert!(!is_plausible_date_digits("189912"));
+        assert!(is_plausible_date_digits("202110"));
     }
 
     #[test]

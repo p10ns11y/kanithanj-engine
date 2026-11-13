@@ -21,12 +21,26 @@ phone-like string, an email address, or a home-path string would appear.
 Phone, email, home path and street address (and their synonyms, at any depth)
 are always denied; a custom `--allowlist` cannot turn them back on.
 Allowlist field paths are literal dotted names; `*` or other glob characters
-are rejected. String values are normalised (NFKC, no zero-width characters,
-collapsed whitespace) before the email scan, so percent-encoded, fullwidth
-`@`, and bracketed `[at]`/`[dot]` (or `(at)` / `{at}`) forms are caught.
-Bare `at`/`dot` words are denied only when the phrase is a standalone
-email shape; otherwise a non-fatal warning is emitted. Phone-shaped numbers
-on allowlisted fields are refused; years and real calendar dates stay allowed.
+are rejected.
+
+`cv check-public` (and `cv project`) then scan remaining public strings.
+When `KANITHANJ_CV_SOURCE` is set, `check-public` also reads that private
+record (it is never committed or written) and denies any public string that
+contains those contact values under a normalised view: lowercase, NFKC,
+de-obfuscated `at`/`dot` in word, bracketed, or spaced-literal form, and
+digits-only for phones and civic numbers. Values are never printed.
+
+Without a known value, only strong shapes deny: a literal `@` email;
+percent-encoded or fullwidth `@`; bracketed `[at]`/`[dot]` (or `(at)` /
+`{at}`); a word-form or spaced-dot email right after a contact label
+(`email`, `e-mail`, `mail`, `contact`, `reach`, `reach me`, `write to`)
+or after `:` / `;` / a list dash; and a phone label (`phone`, `tel`,
+`mobile`, `cell`, `ph`) followed by 7 or more digits, even if those
+digits look like a date. Everything else that looks like an email is a
+non-fatal warning on stderr that includes the JSON path, not a denial.
+Phone-shaped numbers on allowlisted fields are refused; six-digit YYYYMM
+values are dates only for months 01-12 in 1950-2100, and eight-digit
+values must be a real calendar day.
 `cv release` writes `public.json` with the same projection (and still refuses
 a phone field on the input, as before).
 
