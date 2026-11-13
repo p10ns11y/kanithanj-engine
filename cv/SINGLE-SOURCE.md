@@ -20,9 +20,13 @@ kanithanj cv check-public --file "$KANITHANJ_CV_PUBLIC"
 phone-like string, an email address, or a home-path string would appear.
 Phone, email, home path and street address (and their synonyms, at any depth)
 are always denied; a custom `--allowlist` cannot turn them back on.
+Allowlist field paths are literal dotted names; `*` or other glob characters
+are rejected. String values are normalised (NFKC, no zero-width characters,
+collapsed whitespace) before the email scan, so percent-encoded, fullwidth,
+`at`/`dot`, and `[at]`/`[dot]` forms are caught too. Phone-shaped numbers on
+allowlisted fields are refused; years and date ranges stay allowed.
 `cv release` writes `public.json` with the same projection (and still refuses
-a phone field on the input, as before). Years and date ranges in allowlisted
-strings are accepted.
+a phone field on the input, as before).
 
 ## Old paths become links
 
@@ -42,6 +46,13 @@ symlink, the previous link is copied to that backup unless a backup already
 exists, so re-running `link` does not lose the original. Revert puts the backup
 back and removes the link. Public checkouts and CI should receive the public
 projection, never a link to the private file.
+
+`link-cv-paths.sh` is a trusted-local operator tool. It only links or restores
+paths the operator passes on the command line, plus the targets in
+`KANITHANJ_CV_SOURCE` and `KANITHANJ_CV_PUBLIC`. It normalises those paths with
+Python `abspath` and does not follow a final symlink on the old path (so revert
+can restore it). It does not sandbox `..` or treat path arguments as untrusted
+input. Do not run it on paths you did not choose.
 
 ## Stale report
 

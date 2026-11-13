@@ -115,6 +115,10 @@ pub fn normalize_key(k: &str) -> String {
     stripped.nfkc().flat_map(|c| c.to_lowercase()).map(fold_lookalike).filter(|c| c.is_alphanumeric()).collect()
 }
 
+fn path_has_glob(path: &str) -> bool {
+    path.chars().any(|c| matches!(c, '*' | '?' | '[' | ']'))
+}
+
 fn is_builtin_denied_key(k: &str) -> bool {
     let n = normalize_key(k);
     !n.is_empty() && builtin_denied_normalized().contains(&n.as_str())
@@ -141,6 +145,9 @@ impl PublicAllowlist {
             .collect::<Result<Vec<_>, _>>()?;
         let allow = Self { fields, always_denied }.with_builtin_denials();
         for path in &allow.fields {
+            if path_has_glob(path) {
+                return Err(format!("allowlist fields must be literal paths, not globs ({path})"));
+            }
             for part in path.split('.') {
                 if allow.denied_key(part) {
                     return Err(format!("allowlist fields must not include a denied key ({path})"));
@@ -312,8 +319,121 @@ fn is_phone_like_value(s: &str) -> bool {
     false
 }
 
+fn normalize_text_for_scan(s: &str) -> String {
+    let stripped: String = s.chars().filter(|c| !is_format_char(*c)).collect();
+    let nfkc: String = stripped.nfkc().collect();
+    let mut out = String::new();
+    let mut prev_space = false;
+    for c in nfkc.chars() {
+        if c.is_whitespace() {
+            if !prev_space {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            prev_space = false;
+            out.push(c);
+        }
+    }
+    out.trim().to_string()
+}
+
+fn hex_val(c: u8) -> Option<u8> {
+    match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode_once(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            if let (Some(h), Some(l)) = (b.get(i + 1).and_then(|c| hex_val(*c)), b.get(i + 2).and_then(|c| hex_val(*c)))
+            {
+                out.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn percent_decode(s: &str) -> String {
+    let mut cur = s.to_string();
+    for _ in 0..3 {
+        let next = percent_decode_once(&cur);
+        if next == cur {
+            break;
+        }
+        cur = next;
+    }
+    cur
+}
+
+static AT_OBFUSCATION_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?:\[at\]|\(at\)|\{at\}|\s+at\s+)").unwrap());
+static DOT_OBFUSCATION_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?:\[dot\]|\(dot\)|\{dot\}|\s+dot\s+)").unwrap());
+
+fn reveal_obfuscated_email(s: &str) -> String {
+    let s = AT_OBFUSCATION_RE.replace_all(s, "@");
+    DOT_OBFUSCATION_RE.replace_all(&s, ".").into_owned()
+}
+
 fn is_email_value(s: &str) -> bool {
-    EMAIL_RE.is_match(s)
+    let normalized = normalize_text_for_scan(s);
+    let decoded = percent_decode(&normalized);
+    let revealed = reveal_obfuscated_email(&decoded);
+    EMAIL_RE.is_match(&normalized) || EMAIL_RE.is_match(&decoded) || EMAIL_RE.is_match(&revealed)
+}
+
+fn is_plausible_date_digits(d: &str) -> bool {
+    let year_ok = |y: u32| (1900..=2099).contains(&y);
+    if d.len() == 8 {
+        if let (Ok(y), Ok(m), Ok(day)) = (d[0..4].parse::<u32>(), d[4..6].parse::<u32>(), d[6..8].parse::<u32>()) {
+            return year_ok(y) && (1..=12).contains(&m) && (1..=31).contains(&day);
+        }
+    }
+    if d.len() == 6 {
+        if let (Ok(y), Ok(m)) = (d[0..4].parse::<u32>(), d[4..6].parse::<u32>()) {
+            return year_ok(y) && (1..=12).contains(&m);
+        }
+    }
+    false
+}
+
+fn phone_digits_from_number(n: &serde_json::Number) -> Option<String> {
+    if let Some(i) = n.as_u64() {
+        return Some(i.to_string());
+    }
+    if let Some(i) = n.as_i64() {
+        return Some(i.unsigned_abs().to_string());
+    }
+    let f = n.as_f64()?;
+    if !f.is_finite() {
+        return None;
+    }
+    let a = f.abs();
+    if a.fract() == 0.0 && (1e7..1e16).contains(&a) {
+        return Some(format!("{a:.0}"));
+    }
+    None
+}
+
+fn is_phone_like_number(n: &serde_json::Number) -> bool {
+    let Some(d) = phone_digits_from_number(n) else {
+        return false;
+    };
+    let len = d.len();
+    (8..=15).contains(&len) && !is_plausible_date_digits(&d)
 }
 
 enum ValueLeak {
@@ -342,6 +462,7 @@ fn leak_at(v: &Value, path: &str) -> Option<(String, ValueLeak)> {
         }),
         Value::Array(a) => a.iter().enumerate().find_map(|(i, x)| leak_at(x, &format!("{path}[{i}]"))),
         Value::String(s) => value_leak_in(s).map(|kind| (path.to_string(), kind)),
+        Value::Number(n) if is_phone_like_number(n) => Some((path.to_string(), ValueLeak::Phone)),
         _ => None,
     }
 }
@@ -693,6 +814,70 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "dates.json", &v);
         check_public(&p, &allow).unwrap();
+    }
+
+    #[test]
+    fn check_public_detects_obfuscated_emails_in_allowlisted_strings() {
+        let allow = PublicAllowlist::default_list();
+        let base = project_public(&private_record(), &allow).unwrap();
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Example City alex%40example.com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!(format!("Example City alex{}example.com", '\u{FF20}'));
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Example City alex at example dot com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Example City alex[at]example[dot]com");
+        assert_check_rejects(&v, &allow, "email");
+
+        // A preposition "at" in ordinary prose is not an email.
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Worked at Example Co, 2019-2024");
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "prose.json", &v);
+        check_public(&p, &allow).unwrap();
+    }
+
+    #[test]
+    fn check_public_scans_numeric_scalars_for_phone_shapes() {
+        let allow = PublicAllowlist::default_list();
+        let base = project_public(&private_record(), &allow).unwrap();
+
+        let mut v = base.clone();
+        v["person"]["headline"] = json!(15550100999u64);
+        assert_check_rejects(&v, &allow, "phone-like");
+
+        let mut v = base.clone();
+        v["person"]["headline"] = json!(15550100999.0);
+        assert_check_rejects(&v, &allow, "phone-like");
+
+        let mut v = base.clone();
+        v["experience"][0]["from"] = json!(202110);
+        v["experience"][0]["to"] = json!(202212);
+        v["person"]["headline"] = json!(20201113);
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "dates-as-numbers.json", &v);
+        check_public(&p, &allow).unwrap();
+    }
+
+    #[test]
+    fn allowlist_rejects_glob_characters_in_field_paths() {
+        for path in ["person.*", "person.?", "person.[name]", "*"] {
+            let e = PublicAllowlist::from_json(&json!({
+                "fields": [path],
+                "always_denied": [],
+            }))
+            .unwrap_err();
+            assert!(e.contains("glob"), "{path}: {e}");
+            assert!(e.contains(path), "{e}");
+        }
     }
 
     #[test]

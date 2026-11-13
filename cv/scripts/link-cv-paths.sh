@@ -2,6 +2,12 @@
 # Link an old CV path to the private source or the public projection.
 # Never prints file contents. Fully revertable.
 #
+# Trust model: a trusted-local operator tool. It links or restores only the
+# paths the operator passes, plus KANITHANJ_CV_SOURCE / KANITHANJ_CV_PUBLIC.
+# Paths are normalised with Python abspath; a final symlink on the old path
+# is not followed, so revert can restore it. This script does not sandbox
+# ".." and must not be given untrusted path arguments.
+#
 # If the old path is a regular file, it is moved to <path>.pre-single-source
 # the first time. If the old path is already a symlink, the previous link is
 # copied to that backup (only when the backup does not already exist) so a
