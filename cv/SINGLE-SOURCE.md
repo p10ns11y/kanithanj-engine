@@ -24,11 +24,17 @@ Allowlist field paths are literal dotted names; `*` or other glob characters
 are rejected.
 
 `cv check-public` (and `cv project`) then scan remaining public strings.
-When `KANITHANJ_CV_SOURCE` is set, `check-public` also reads that private
-record (it is never committed or written) and denies any public string that
-contains those contact values under a normalised view: lowercase, NFKC,
-de-obfuscated `at`/`dot` in word, bracketed, or spaced-literal form, and
-digits-only for phones and civic numbers. Values are never printed.
+`check-public` requires `KANITHANJ_CV_SOURCE` and exits non-zero if it is
+unset or blank. The only bypass is `--no-known-values`, which prints a
+warning on stderr. The private record is never committed or written.
+Public strings are denied if they contain those contact values under a
+normalised view: lowercase, NFKC, de-obfuscated `at`/`dot` in word,
+bracketed, or spaced-literal form; phones compared as national significant
+digits (Swedish `+46` / `0046` / trunk `0` stripped); and streets compared
+after punctuation folding, Swedish suffix equivalence (`gatan`/`gata`/`g.`,
+`vägen`/`väg`/`v.`, `gränd`/`gr.`, `torget`/`torg`/`tg.`, `allé`/`alle`),
+`å`/`ä`/`ö` folding, house number (letter suffix optional), and postcode
+with or without a space. Values are never printed.
 
 Without a known value, only strong shapes deny: a literal `@` email;
 percent-encoded or fullwidth `@`; bracketed `[at]`/`[dot]` (or `(at)` /

@@ -173,8 +173,15 @@ fn cv_project_and_stale_report_accept_a_public_copy() {
     assert!(ok, "{log}");
     let written = std::fs::read_to_string(&public).unwrap();
     assert!(!written.contains("hide me") && !written.contains("secret_flag") && !written.contains("phone"));
-    let (ok, log) = go(&["cv", "check-public", "--file", public.to_str().unwrap()]);
-    assert!(ok, "{log}");
+    let o = Command::new(bin)
+        .current_dir(&repo)
+        .env("KANITHANJ_CV_SOURCE", &src)
+        .args(["cv", "check-public", "--file", public.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let log = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    assert!(o.status.success(), "{log}");
+    assert!(!log.contains("hide me"), "values stay out of check-public output");
     let (ok, log) = go(&[
         "cv",
         "stale-report",
@@ -206,4 +213,80 @@ fn cv_project_and_stale_report_accept_a_public_copy() {
     assert!(!ok, "a drifted copy should fail --strict: {log}");
     assert!(log.contains("differs"), "{log}");
     assert!(!log.contains("hide me"), "values stay out of the report");
+}
+
+#[test]
+fn cv_check_public_fails_closed_without_known_source() {
+    let bin = env!("CARGO_BIN_EXE_kanithanj");
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let t = tempfile::tempdir().unwrap();
+    let src = repo.join("cv/fixtures/cv.synthetic.json");
+    let public = t.path().join("public.json");
+    let o = Command::new(bin)
+        .current_dir(&repo)
+        .args(["cv", "project", "--source", src.to_str().unwrap(), "--out", public.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let log = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    assert!(o.status.success(), "{log}");
+
+    let assert_hides_known = |log: &str| {
+        let lower = log.to_lowercase();
+        let digits: String = log.chars().filter(|c| c.is_ascii_digit()).collect();
+        for form in [
+            "alex@example.com",
+            "alex at example dot com",
+            "alex at example . com",
+            "alex[at]example[dot]com",
+            "alex%40example.com",
+        ] {
+            assert!(!lower.contains(form), "known form {form:?} leaked in output: {log}");
+        }
+        assert!(!lower.contains("alex@"), "known email leaked in output: {log}");
+        // Digit forms of the fixture phone are not in this public copy, but
+        // still must not appear if the checker ever printed known contacts.
+        for d in ["15550199", "5550199"] {
+            assert!(!digits.contains(d), "known digits {d} leaked in output: {log}");
+        }
+    };
+
+    let run = |env_val: Option<&str>, extra: &[&str]| {
+        let mut c = Command::new(bin);
+        c.current_dir(&repo);
+        match env_val {
+            None => {
+                c.env_remove("KANITHANJ_CV_SOURCE");
+            }
+            Some(v) => {
+                c.env("KANITHANJ_CV_SOURCE", v);
+            }
+        }
+        c.args(["cv", "check-public", "--file", public.to_str().unwrap()]);
+        c.args(extra);
+        let o = c.output().unwrap();
+        (
+            o.status.success(),
+            String::from_utf8_lossy(&o.stdout).into_owned(),
+            String::from_utf8_lossy(&o.stderr).into_owned(),
+        )
+    };
+
+    let (ok, stdout, stderr) = run(None, &[]);
+    let log = format!("{stdout}{stderr}");
+    assert!(!ok, "unset KANITHANJ_CV_SOURCE must fail: {log}");
+    assert!(stderr.contains("KANITHANJ_CV_SOURCE") && stderr.contains("unset"), "{log}");
+    assert_hides_known(&log);
+
+    let (ok, stdout, stderr) = run(Some(""), &[]);
+    let log = format!("{stdout}{stderr}");
+    assert!(!ok, "blank KANITHANJ_CV_SOURCE must fail: {log}");
+    assert!(stderr.contains("KANITHANJ_CV_SOURCE") && stderr.contains("blank"), "{log}");
+    assert_hides_known(&log);
+
+    let (ok, stdout, stderr) = run(None, &["--no-known-values"]);
+    let log = format!("{stdout}{stderr}");
+    assert!(ok, "flag should continue: {log}");
+    assert!(stderr.contains("--no-known-values"), "loud warning missing: {log}");
+    assert_hides_known(&log);
+    assert!(stdout.contains("public ok") || stderr.contains("public ok") || log.contains("public ok"), "{log}");
 }

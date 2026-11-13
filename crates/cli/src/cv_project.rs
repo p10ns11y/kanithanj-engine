@@ -399,34 +399,86 @@ enum EmailScan {
     Clean,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreetSuffix {
+    Gata,
+    Vag,
+    Grand,
+    Torg,
+    Alle,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KnownAddress {
+    stem: String,
+    suffix: Option<StreetSuffix>,
+    house: String,
+    postcode: Option<String>,
+}
+
+/// Contact values taken from a private CV source. Callers of `check_public` must
+/// pass this explicitly so known-value matching cannot be skipped by accident.
 #[derive(Debug, Default, Clone)]
-struct KnownContacts {
+pub struct KnownContacts {
     emails: Vec<String>,
     phones: Vec<String>,
     civics: Vec<String>,
-    addresses: Vec<String>,
+    addresses: Vec<KnownAddress>,
 }
 
 impl KnownContacts {
-    fn merge(&mut self, other: Self) {
-        for (dst, src) in [
-            (&mut self.emails, other.emails),
-            (&mut self.phones, other.phones),
-            (&mut self.civics, other.civics),
-            (&mut self.addresses, other.addresses),
-        ] {
-            for v in src {
-                if !dst.contains(&v) {
-                    dst.push(v);
-                }
-            }
-        }
-    }
-
-    fn from_value(v: &Value) -> Self {
+    /// Collect emails, phones, civic numbers and streets from a private record.
+    pub fn from_value(v: &Value) -> Self {
         let mut out = Self::default();
         collect_known(v, None, &mut out);
         out
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.emails.is_empty() && self.phones.is_empty() && self.civics.is_empty() && self.addresses.is_empty()
+    }
+
+    #[cfg(test)]
+    fn forms(&self) -> Vec<String> {
+        let mut forms = Vec::new();
+        for e in &self.emails {
+            forms.push(e.clone());
+            if let Some((local, domain)) = e.split_once('@') {
+                forms.push(format!("{local} at {}", domain.replace('.', " dot ")));
+                forms.push(format!("{local} at {}", domain.replace('.', " . ")));
+                forms.push(format!("{local}[at]{}", domain.replace('.', "[dot]")));
+                forms.push(e.replace('@', "%40"));
+            }
+        }
+        for p in &self.phones {
+            forms.push(p.clone());
+            forms.push(format!("0{p}"));
+            forms.push(format!("46{p}"));
+            forms.push(format!("0046{p}"));
+            forms.push(format!("+46{p}"));
+        }
+        for c in &self.civics {
+            forms.push(c.clone());
+        }
+        for a in &self.addresses {
+            forms.push(format!("{}{}", a.stem, a.house));
+            forms.push(format!("{} {}", a.stem, a.house));
+            if let Some(pc) = &a.postcode {
+                forms.push(pc.clone());
+            }
+        }
+        forms
+    }
+}
+
+pub const NO_KNOWN_VALUES_WARN: &str =
+    "check-public: --no-known-values set; skipping known-contact matching against the private source";
+
+pub fn missing_known_source_err(blank: bool) -> String {
+    if blank {
+        "check-public: KANITHANJ_CV_SOURCE is blank; set it to the private CV source, or pass --no-known-values".into()
+    } else {
+        "check-public: KANITHANJ_CV_SOURCE is unset; set it to the private CV source, or pass --no-known-values".into()
     }
 }
 
@@ -450,6 +502,275 @@ fn strip_whitespace(s: &str) -> String {
 
 fn digits_only(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_digit()).collect()
+}
+
+/// National significant digits: strip +46 / 0046 / 46, then a leading trunk 0.
+fn national_significant_digits(s: &str) -> String {
+    let d = digits_only(s);
+    let d = if let Some(rest) = d.strip_prefix("0046") {
+        rest.to_string()
+    } else if d.starts_with("46") && d.len() >= 11 {
+        d[2..].to_string()
+    } else if let Some(rest) = d.strip_prefix('0') {
+        if d.len() >= 8 {
+            rest.to_string()
+        } else {
+            d
+        }
+    } else {
+        d
+    };
+    d
+}
+
+fn phone_digit_runs(s: &str) -> Vec<String> {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let mut j = i;
+            let mut digits = String::new();
+            while j < chars.len() && (chars[j].is_ascii_digit() || is_phone_body(chars[j]) || chars[j].is_whitespace())
+            {
+                if chars[j].is_ascii_digit() {
+                    digits.push(chars[j]);
+                }
+                j += 1;
+            }
+            if digits.len() >= 7 {
+                out.push(digits);
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn fold_addr_char(c: char) -> char {
+    match c {
+        'å' | 'Å' | 'ä' | 'Ä' => 'a',
+        'ö' | 'Ö' => 'o',
+        'é' | 'É' | 'è' | 'È' => 'e',
+        other => other,
+    }
+}
+
+fn expand_suffix_abbreviations(s: &str) -> String {
+    // Longer abbreviations first so "gr." is not eaten as "g.".
+    let mut out = String::new();
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let rest: String = chars[i..].iter().collect();
+        let lower = rest.to_ascii_lowercase();
+        let swallowed = if lower.starts_with("gr.") {
+            out.push_str(" grand ");
+            3
+        } else if lower.starts_with("tg.") {
+            out.push_str(" torg ");
+            3
+        } else if lower.starts_with("g.") {
+            out.push_str(" gata ");
+            2
+        } else if lower.starts_with("v.") {
+            out.push_str(" vag ");
+            2
+        } else {
+            0
+        };
+        if swallowed > 0 {
+            i += swallowed;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn suffix_from_token(tok: &str) -> Option<StreetSuffix> {
+    match tok {
+        "gatan" | "gata" | "g" => Some(StreetSuffix::Gata),
+        "vagen" | "vag" | "v" => Some(StreetSuffix::Vag),
+        "grand" | "granden" | "gr" => Some(StreetSuffix::Grand),
+        "torget" | "torg" | "tg" => Some(StreetSuffix::Torg),
+        "alle" | "allen" => Some(StreetSuffix::Alle),
+        _ => None,
+    }
+}
+
+fn attached_suffix(tok: &str) -> Option<(String, StreetSuffix)> {
+    const ENDS: &[(&str, StreetSuffix)] = &[
+        ("gatan", StreetSuffix::Gata),
+        ("gata", StreetSuffix::Gata),
+        ("vagen", StreetSuffix::Vag),
+        ("vag", StreetSuffix::Vag),
+        ("granden", StreetSuffix::Grand),
+        ("grand", StreetSuffix::Grand),
+        ("torget", StreetSuffix::Torg),
+        ("torg", StreetSuffix::Torg),
+        ("allen", StreetSuffix::Alle),
+        ("alle", StreetSuffix::Alle),
+    ];
+    for (end, suf) in ENDS {
+        if tok.len() > end.len() && tok.ends_with(end) {
+            return Some((tok[..tok.len() - end.len()].to_string(), *suf));
+        }
+    }
+    None
+}
+
+fn normalize_addr_text(s: &str) -> String {
+    let folded: String = normalize_text_for_scan(s).chars().map(fold_addr_char).collect();
+    let expanded = expand_suffix_abbreviations(&folded.to_lowercase());
+    let mut out = String::new();
+    for c in expanded.chars() {
+        if c.is_alphanumeric() || c.is_whitespace() {
+            out.push(c);
+        } else {
+            out.push(' ');
+        }
+    }
+    let mut tokens = Vec::new();
+    for tok in out.split_whitespace() {
+        if let Some((stem, suf)) = attached_suffix(tok) {
+            if !stem.is_empty() {
+                tokens.push(stem);
+            }
+            tokens.push(
+                match suf {
+                    StreetSuffix::Gata => "gata",
+                    StreetSuffix::Vag => "vag",
+                    StreetSuffix::Grand => "grand",
+                    StreetSuffix::Torg => "torg",
+                    StreetSuffix::Alle => "alle",
+                }
+                .to_string(),
+            );
+        } else {
+            tokens.push(tok.to_string());
+        }
+    }
+    tokens.join(" ")
+}
+
+fn is_house_token(tok: &str) -> Option<(String, Option<char>)> {
+    let b = tok.as_bytes();
+    if b.is_empty() || !b[0].is_ascii_digit() {
+        return None;
+    }
+    let mut i = 0;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    let house = tok[..i].to_string();
+    if i == b.len() {
+        return Some((house, None));
+    }
+    if i + 1 == b.len() && b[i].is_ascii_alphabetic() {
+        return Some((house, Some(tok[i..].chars().next().expect("letter"))));
+    }
+    None
+}
+
+fn take_postcode(tokens: &[String], i: usize) -> Option<(String, usize)> {
+    if i >= tokens.len() {
+        return None;
+    }
+    if tokens[i].len() == 5 && tokens[i].bytes().all(|c| c.is_ascii_digit()) {
+        return Some((tokens[i].clone(), 1));
+    }
+    if i + 1 < tokens.len()
+        && tokens[i].len() == 3
+        && tokens[i].bytes().all(|c| c.is_ascii_digit())
+        && tokens[i + 1].len() == 2
+        && tokens[i + 1].bytes().all(|c| c.is_ascii_digit())
+    {
+        return Some((format!("{}{}", tokens[i], tokens[i + 1]), 2));
+    }
+    None
+}
+
+fn street_from_tokens(tokens: &[String]) -> Option<(String, Option<StreetSuffix>)> {
+    if tokens.is_empty() {
+        return None;
+    }
+    if let Some(suf) = suffix_from_token(tokens.last()?) {
+        let stem: String =
+            tokens[..tokens.len() - 1].iter().flat_map(|t| t.chars()).filter(|c| c.is_alphabetic()).collect();
+        if !stem.is_empty() {
+            return Some((stem, Some(suf)));
+        }
+    }
+    if tokens.len() == 1 {
+        if let Some((stem, suf)) = attached_suffix(&tokens[0]) {
+            if !stem.is_empty() {
+                return Some((stem, Some(suf)));
+            }
+        }
+    }
+    let stem: String = tokens.iter().flat_map(|t| t.chars()).filter(|c| c.is_alphabetic()).collect();
+    if stem.is_empty() {
+        None
+    } else {
+        Some((stem, None))
+    }
+}
+
+fn extract_addresses(s: &str) -> Vec<KnownAddress> {
+    let tokens: Vec<String> = normalize_addr_text(s).split_whitespace().map(str::to_string).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < tokens.len() {
+        if let Some((_, eat)) = take_postcode(&tokens, i) {
+            i += eat;
+            continue;
+        }
+        if let Some((house, _)) = is_house_token(&tokens[i]) {
+            let mut start = i;
+            while start > 0
+                && is_house_token(&tokens[start - 1]).is_none()
+                && take_postcode(&tokens, start - 1).is_none()
+                && i - (start - 1) <= 6
+            {
+                start -= 1;
+            }
+            if start < i {
+                if let Some((stem, suffix)) = street_from_tokens(&tokens[start..i]) {
+                    let postcode = take_postcode(&tokens, i + 1).map(|(p, _)| p);
+                    out.push(KnownAddress { stem, suffix, house, postcode });
+                }
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+fn parse_known_address(s: &str) -> Option<KnownAddress> {
+    extract_addresses(s).into_iter().next()
+}
+
+fn address_matches(known: &KnownAddress, cand: &KnownAddress) -> bool {
+    if known.stem != cand.stem || known.house != cand.house {
+        return false;
+    }
+    if known.suffix.is_some() && cand.suffix.is_some() && known.suffix != cand.suffix {
+        return false;
+    }
+    if let (Some(k), Some(c)) = (&known.postcode, &cand.postcode) {
+        if k != c {
+            return false;
+        }
+    }
+    true
+}
+
+fn known_address_in(s: &str, known: &KnownAddress) -> bool {
+    extract_addresses(s).iter().any(|c| address_matches(known, c))
 }
 
 /// NFKC, percent-decode, reveal at/dot (word, bracketed, spaced-literal), lowercase.
@@ -553,7 +874,7 @@ fn collect_known(v: &Value, key: Option<&str>, out: &mut KnownContacts) {
                     }
                 }
                 if is_phone_contact_key(&n) {
-                    let d = digits_only(s);
+                    let d = national_significant_digits(s);
                     if d.len() >= 7 {
                         push_unique(&mut out.phones, d);
                     }
@@ -565,9 +886,12 @@ fn collect_known(v: &Value, key: Option<&str>, out: &mut KnownContacts) {
                     }
                 }
                 if is_street_contact_key(&n) {
-                    let a = normalize_text_for_scan(s).to_ascii_lowercase();
-                    if a.len() >= 8 {
-                        push_unique(&mut out.addresses, a);
+                    if let Some(a) = parse_known_address(s) {
+                        if a.house.is_empty() {
+                            // A street with no house number is too weak to deny on.
+                        } else if !out.addresses.contains(&a) {
+                            out.addresses.push(a);
+                        }
                     }
                 }
             }
@@ -581,7 +905,8 @@ fn collect_known(v: &Value, key: Option<&str>, out: &mut KnownContacts) {
         Value::Number(n) => {
             if let Some(k) = key {
                 let norm = normalize_key(k);
-                if let Some(d) = phone_digits_from_number(n) {
+                if let Some(d0) = phone_digits_from_number(n) {
+                    let d = national_significant_digits(&d0);
                     if d.len() >= 7 {
                         if is_phone_contact_key(&norm) {
                             push_unique(&mut out.phones, d);
@@ -597,16 +922,20 @@ fn collect_known(v: &Value, key: Option<&str>, out: &mut KnownContacts) {
 }
 
 fn load_known_from_env() -> Result<KnownContacts, String> {
-    let Ok(raw) = std::env::var("KANITHANJ_CV_SOURCE") else {
-        return Ok(KnownContacts::default());
-    };
-    let path = raw.trim();
-    if path.is_empty() {
-        return Ok(KnownContacts::default());
+    match std::env::var("KANITHANJ_CV_SOURCE") {
+        Ok(raw) => {
+            let path = raw.trim();
+            if path.is_empty() {
+                return Err(missing_known_source_err(true));
+            }
+            let bytes = std::fs::read(path)
+                .map_err(|e| format!("check-public: cannot read KANITHANJ_CV_SOURCE ({})", e.kind()))?;
+            let v: Value = serde_json::from_slice(&bytes)
+                .map_err(|_| "check-public: KANITHANJ_CV_SOURCE is not JSON".to_string())?;
+            Ok(KnownContacts::from_value(&v))
+        }
+        Err(_) => Err(missing_known_source_err(false)),
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("KANITHANJ_CV_SOURCE: {e}"))?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("KANITHANJ_CV_SOURCE: not JSON: {e}"))?;
-    Ok(KnownContacts::from_value(&v))
 }
 
 fn known_value_leak(s: &str, known: &KnownContacts) -> Option<ValueLeak> {
@@ -618,19 +947,20 @@ fn known_value_leak(s: &str, known: &KnownContacts) -> Option<ValueLeak> {
             return Some(ValueLeak::Email);
         }
     }
-    let digits = digits_only(s);
-    for d in &known.phones {
-        if !d.is_empty() && digits.contains(d) {
+    for run in phone_digit_runs(s) {
+        let nsd = national_significant_digits(&run);
+        if known.phones.iter().any(|d| !d.is_empty() && nsd == *d) {
             return Some(ValueLeak::Phone);
         }
     }
+    let digits = digits_only(s);
     for d in &known.civics {
         if !d.is_empty() && digits.contains(d) {
             return Some(ValueLeak::Civic);
         }
     }
     for a in &known.addresses {
-        if lower.contains(a) || deob.contains(a) {
+        if known_address_in(s, a) {
             return Some(ValueLeak::Address);
         }
     }
@@ -884,8 +1214,8 @@ fn scan_tree(v: &Value, path: &str, known: &KnownContacts) -> (Vec<(String, Valu
             }
         }
         Value::Number(n) => {
-            let digits = phone_digits_from_number(n).unwrap_or_default();
-            if known.phones.iter().any(|d| !d.is_empty() && digits.contains(d)) {
+            let digits = phone_digits_from_number(n).map(|d| national_significant_digits(&d)).unwrap_or_default();
+            if known.phones.iter().any(|d| !d.is_empty() && digits == *d) {
                 denies.push((path.to_string(), ValueLeak::Phone));
             } else if known.civics.iter().any(|d| !d.is_empty() && digits.contains(d)) {
                 denies.push((path.to_string(), ValueLeak::Civic));
@@ -957,15 +1287,9 @@ fn check_public_with_known(file: &Path, allow: &PublicAllowlist, known: &KnownCo
 
 /// Exit 0 when `file` is a JSON object that equals the public projection of itself
 /// (only allowlisted fields, no denied keys, no phone, email or home-path strings).
-pub fn check_public(file: &Path, allow: &PublicAllowlist) -> Result<(), String> {
-    check_public_with_known(file, allow, &KnownContacts::default())
-}
-
-/// Like `check_public`, and also match public strings against known contact values
-/// from a private source. Values are never printed.
-#[cfg(test)]
-fn check_public_against(file: &Path, allow: &PublicAllowlist, source: &Value) -> Result<(), String> {
-    check_public_with_known(file, allow, &KnownContacts::from_value(source))
+/// `known` must be supplied by the caller; there is no silent empty default.
+pub fn check_public(file: &Path, allow: &PublicAllowlist, known: &KnownContacts) -> Result<(), String> {
+    check_public_with_known(file, allow, known)
 }
 
 pub fn cmd_project(source: &Path, out: &Path, allowlist: Option<&Path>) -> Result<String, String> {
@@ -975,8 +1299,7 @@ pub fn cmd_project(source: &Path, out: &Path, allowlist: Option<&Path>) -> Resul
     };
     let bytes = std::fs::read(source).map_err(|e| format!("{}: {e}", source.display()))?;
     let cv = crate::cv_release::parse_cv(&bytes)?;
-    let mut known = KnownContacts::from_value(&cv);
-    known.merge(load_known_from_env()?);
+    let known = KnownContacts::from_value(&cv);
     let public = project_public_with_known(&cv, &allow, &known)?;
     let encoded = encode_public(&public)?;
     if let Some(parent) = out.parent() {
@@ -988,19 +1311,18 @@ pub fn cmd_project(source: &Path, out: &Path, allowlist: Option<&Path>) -> Resul
     Ok(format!("wrote {}\n", out.display()))
 }
 
-pub fn cmd_check_public(file: &Path, allowlist: Option<&Path>) -> Result<String, String> {
+pub fn cmd_check_public(file: &Path, allowlist: Option<&Path>, no_known_values: bool) -> Result<String, String> {
     let allow = match allowlist {
         Some(p) => PublicAllowlist::load(p)?,
         None => PublicAllowlist::default_list(),
     };
-    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: not JSON: {e}", file.display()))?;
-    let mut known = KnownContacts::from_value(&v);
-    known.merge(load_known_from_env()?);
-    let projected = project_public_with_known(&v, &allow, &known)?;
-    if v != projected {
-        return Err(format!("{}: contains fields that are not on the public allowlist", file.display()));
-    }
+    let known = if no_known_values {
+        eprintln!("{NO_KNOWN_VALUES_WARN}");
+        KnownContacts::default()
+    } else {
+        load_known_from_env()?
+    };
+    check_public(file, &allow, &known)?;
     Ok(format!("public ok: {}\n", file.display()))
 }
 
@@ -1104,10 +1426,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let ok = tmp.path().join("public.json");
         std::fs::write(&ok, encode_public(&public).unwrap()).unwrap();
-        check_public(&ok, &allow).unwrap();
+        check_public(&ok, &allow, &KnownContacts::default()).unwrap();
         let bad = tmp.path().join("extra.json");
         std::fs::write(&bad, encode_public(&private_record()).unwrap()).unwrap();
-        assert!(check_public(&bad, &allow).is_err());
+        assert!(check_public(&bad, &allow, &KnownContacts::default()).is_err());
     }
 
     #[test]
@@ -1120,14 +1442,14 @@ mod tests {
         assert!(msg.contains("public.json"));
         let written: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
         assert_eq!(written, project_public(&private_record(), &PublicAllowlist::default_list()).unwrap());
-        check_public(&out, &PublicAllowlist::default_list()).unwrap();
+        check_public(&out, &PublicAllowlist::default_list(), &KnownContacts::default()).unwrap();
     }
 
     fn assert_check_rejects(v: &Value, allow: &PublicAllowlist, needle: &str) {
         let tmp = tempfile::tempdir().unwrap();
         let p = tmp.path().join("public.json");
         std::fs::write(&p, serde_json::to_vec_pretty(v).unwrap()).unwrap();
-        let e = check_public(&p, allow).unwrap_err();
+        let e = check_public(&p, allow, &KnownContacts::default()).unwrap_err();
         assert!(e.to_lowercase().contains(needle), "{e}");
         assert!(!e.contains("555"), "must not print a value");
         assert!(!e.contains('@') || !e.contains("example.com"), "must not print an email value");
@@ -1160,11 +1482,11 @@ mod tests {
         let projected = project_public(&v, &allow).unwrap();
         assert!(projected["person"].get("phone").is_none());
         let file = write_json(tmp.path(), "leaked.json", &v);
-        assert!(check_public(&file, &allow).is_err());
+        assert!(check_public(&file, &allow, &KnownContacts::default()).is_err());
         v["person"]["phone"] = json!(null);
         v["person"]["email"] = json!("alex@example.com");
         let file = write_json(tmp.path(), "email.json", &v);
-        assert!(check_public(&file, &allow).is_err());
+        assert!(check_public(&file, &allow, &KnownContacts::default()).is_err());
     }
 
     #[test]
@@ -1224,7 +1546,7 @@ mod tests {
         assert_check_rejects(&v, &allow, "not on the public allowlist");
         v["experience"][0] = json!({"title": "Engineer"});
         let file = write_json(tmp.path(), "ok.json", &v);
-        check_public(&file, &allow).unwrap();
+        check_public(&file, &allow, &KnownContacts::default()).unwrap();
     }
 
     #[test]
@@ -1278,13 +1600,31 @@ mod tests {
         v["summary"] = json!({"default": "Built things in 2020 and 13.11.2020, then 2020-11-13."});
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "dates.json", &v);
-        check_public(&p, &allow).unwrap();
+        check_public(&p, &allow, &KnownContacts::default()).unwrap();
+    }
+
+    fn assert_output_hides_known(text: &str, source: &Value) {
+        let lower = text.to_lowercase();
+        let digits = digits_only(text);
+        let known = KnownContacts::from_value(source);
+        for form in known.forms() {
+            let f = form.to_lowercase();
+            if f.chars().filter(|c| c.is_alphanumeric()).count() < 7 {
+                continue;
+            }
+            assert!(!lower.contains(&f), "known form leaked in output");
+            let fd = national_significant_digits(&form);
+            if fd.len() >= 7 {
+                assert!(!digits.contains(&fd), "known digits leaked in output");
+            }
+        }
     }
 
     fn assert_check_rejects_known(v: &Value, allow: &PublicAllowlist, source: &Value, needle: &str) {
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "public.json", v);
-        let e = check_public_against(&p, allow, source).unwrap_err();
+        let e = check_public(&p, allow, &KnownContacts::from_value(source)).unwrap_err();
+        assert_output_hides_known(&e, source);
         assert!(e.to_lowercase().contains(needle), "{e}");
         assert!(!e.contains("555"), "must not print a value");
         assert!(!e.contains('@') || !e.contains("example.com"), "must not print an email value");
@@ -1293,7 +1633,7 @@ mod tests {
     fn assert_warns_at(v: &Value, allow: &PublicAllowlist, path: &str) {
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "public.json", v);
-        check_public(&p, allow).unwrap();
+        check_public(&p, allow, &KnownContacts::default()).unwrap();
         let (denies, warns) = scan_tree(v, "", &KnownContacts::default());
         assert!(denies.is_empty(), "unexpected deny at {:?}", denies.iter().map(|(p, _)| p).collect::<Vec<_>>());
         assert!(warns.iter().any(|w| w == path), "expected warning at {path}, got {warns:?}");
@@ -1363,7 +1703,7 @@ mod tests {
         v["person"]["location"] = json!("Worked at Example Co, 2019-2024");
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "prose.json", &v);
-        check_public(&p, &allow).unwrap();
+        check_public(&p, &allow, &KnownContacts::default()).unwrap();
     }
 
     #[test]
@@ -1434,7 +1774,7 @@ mod tests {
         // Without known values, a date-shaped or bare digit run is not enough.
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "digits.json", &v);
-        check_public(&p, &allow).unwrap();
+        check_public(&p, &allow, &KnownContacts::default()).unwrap();
     }
 
     #[test]
@@ -1446,6 +1786,64 @@ mod tests {
         assert!(!is_plausible_date_digits("210100"));
         assert!(!is_plausible_date_digits("189912"));
         assert!(is_plausible_date_digits("202110"));
+    }
+
+    #[test]
+    fn check_public_denies_rewritten_known_addresses() {
+        let allow = PublicAllowlist::default_list();
+        let mut source = private_record();
+        source["person"]["street"] = json!("Examplegatan 12");
+        let base = project_public(&source, &allow).unwrap();
+        for prose in ["Exampleg. 12", "examplegatan 12a", "Example gatan 12", "EXAMPLEGATAN  12"] {
+            let mut v = base.clone();
+            v["person"]["location"] = json!(prose);
+            assert_check_rejects_known(&v, &allow, &source, "address");
+        }
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Examplegatan");
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "street-only.json", &v);
+        check_public(&p, &allow, &KnownContacts::from_value(&source)).unwrap();
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Examplegatan 14");
+        let p = write_json(tmp.path(), "other-number.json", &v);
+        check_public(&p, &allow, &KnownContacts::from_value(&source)).unwrap();
+
+        source["person"]["street"] = json!("Examplegatan 12, 123 45");
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Examplegatan 12, 12345");
+        assert_check_rejects_known(&v, &allow, &source, "address");
+    }
+
+    #[test]
+    fn check_public_denies_equivalent_known_phones() {
+        let allow = PublicAllowlist::default_list();
+        let mut source = private_record();
+        source["person"]["phone"] = json!(format!("070-555 01 {}", "99"));
+        let base = project_public(&source, &allow).unwrap();
+        for prose in [
+            format!("the line is +{} 70 555 01 {}", "46", "99"),
+            format!("the line is 00{}705550199", "46"),
+            format!("the line is {}705550199", "46"),
+        ] {
+            let mut v = base.clone();
+            v["person"]["location"] = json!(prose);
+            assert_check_rejects_known(&v, &allow, &source, "phone");
+        }
+    }
+
+    #[test]
+    fn missing_known_source_errors_mention_the_flag_and_no_values() {
+        let unset = missing_known_source_err(false);
+        let blank = missing_known_source_err(true);
+        assert!(unset.contains("KANITHANJ_CV_SOURCE") && unset.contains("unset"));
+        assert!(unset.contains("--no-known-values"));
+        assert!(blank.contains("KANITHANJ_CV_SOURCE") && blank.contains("blank"));
+        assert!(blank.contains("--no-known-values"));
+        assert_output_hides_known(&unset, &private_record());
+        assert_output_hides_known(&blank, &private_record());
+        assert!(NO_KNOWN_VALUES_WARN.contains("--no-known-values"));
+        assert_output_hides_known(NO_KNOWN_VALUES_WARN, &private_record());
     }
 
     #[test]
@@ -1467,7 +1865,7 @@ mod tests {
         v["person"]["headline"] = json!(20201113);
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "dates-as-numbers.json", &v);
-        check_public(&p, &allow).unwrap();
+        check_public(&p, &allow, &KnownContacts::default()).unwrap();
 
         // Real calendar dates only: Feb 30 and Apr 31 are not dates, so they stay phone-shaped.
         let mut v = base.clone();
@@ -1480,7 +1878,7 @@ mod tests {
         v["person"]["headline"] = json!(20200229);
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "leap-day.json", &v);
-        check_public(&p, &allow).unwrap();
+        check_public(&p, &allow, &KnownContacts::default()).unwrap();
     }
 
     #[test]
@@ -1507,6 +1905,6 @@ mod tests {
         let out = write_json(tmp.path(), "public.json", &public);
         // encode_public pretty-prints; rewrite so equality holds
         std::fs::write(&out, encode_public(&public).unwrap()).unwrap();
-        check_public(&out, &allow).unwrap();
+        check_public(&out, &allow, &KnownContacts::default()).unwrap();
     }
 }
