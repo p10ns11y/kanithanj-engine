@@ -195,6 +195,24 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Rank a fixture profile against bundled roles: score, why and main gaps. Offline, never submits. A live-board run is optional and must be labelled.
+    Finder {
+        /// Fixture directory with the profile, claims and roles (default: the frozen ranking-quality set).
+        #[arg(long, default_value = "eval/ranking-quality")]
+        fixtures: PathBuf,
+        /// Print the shortlist as JSON instead of the text table.
+        #[arg(long)]
+        json: bool,
+        /// Write the JSON shortlist to this path as well as stdout.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Label this run as a live-board score of a local postings file. Never fetches a board, never submits.
+        #[arg(long)]
+        live: bool,
+        /// Local postings JSON (array of postings). Required with --live.
+        #[arg(long)]
+        postings: Option<PathBuf>,
+    },
     /// Score the frozen fixture roles with text_fit and fail on any pairwise inversion. Reports accuracy with n. Synthetic fixtures only.
     RankingQuality {
         /// Fixture directory with labels.json, labels.sha256, the profile, and roles/.
@@ -1176,6 +1194,60 @@ fn dispatch_why(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
     }
 }
 
+fn cmd_finder(
+    fixtures: &std::path::Path,
+    as_json: bool,
+    out: Option<&std::path::Path>,
+    live: bool,
+    postings: Option<&std::path::Path>,
+) -> Result<String, String> {
+    let report = if live {
+        let Some(path) = postings else {
+            return Err(
+                "Live-board run is optional and must be labelled. Pass --postings <file> with --live; this command never fetches a board and never submits."
+                    .into(),
+            );
+        };
+        let v = read_json(path)?;
+        let rows = if let Some(arr) = v.as_array() {
+            arr.clone()
+        } else if let Some(arr) = v["postings"].as_array() {
+            arr.clone()
+        } else {
+            return Err(format!("{}: expected a posting array", path.display()));
+        };
+        let postings: Vec<kanithanj_core::sweep::Posting> = rows
+            .iter()
+            .map(|r| serde_json::from_value(r.clone()).map_err(|e| format!("{}: {e}", path.display())))
+            .collect::<Result<_, _>>()?;
+        let set = kanithanj_core::select::ranking_quality::load_set(fixtures)?;
+        kanithanj_core::select::finder::run_postings(
+            fixtures,
+            &postings,
+            set.facts,
+            kanithanj_core::select::finder::SOURCE_LIVE,
+        )?
+    } else {
+        if postings.is_some() {
+            return Err(
+                "--postings is for a labelled live-board run; pass --live as well, or omit --postings to use the bundled fixtures"
+                    .into(),
+            );
+        }
+        kanithanj_core::select::finder::run_dir(fixtures, false)?
+    };
+    let mut json_body = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    json_body.push('\n');
+    if let Some(path) = out {
+        std::fs::write(path, &json_body).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    if as_json {
+        Ok(json_body)
+    } else {
+        Ok(report.render())
+    }
+}
+
 fn cmd_ranking_quality(fixtures: &std::path::Path, as_json: bool) -> Result<String, String> {
     let report = kanithanj_core::select::ranking_quality::run_dir(fixtures)?;
     let body = if as_json {
@@ -1233,6 +1305,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             let stdin = std::io::stdin();
             serve(&sc, stdin.lock(), std::io::stdout().lock())?;
             return Ok(String::new());
+        }
+        Cmd::Finder { fixtures, json, out, live, postings } => {
+            return cmd_finder(fixtures, *json, out.as_deref(), *live, postings.as_deref())
         }
         Cmd::RankingQuality { fixtures, json } => return cmd_ranking_quality(fixtures, *json),
         Cmd::Validate { file, actions } => return cmd_validate(file, *actions),
@@ -1370,6 +1445,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::OutcomesMigrate { .. }
         | Cmd::Metrics { .. }
         | Cmd::RankingQuality { .. }
+        | Cmd::Finder { .. }
         | Cmd::Mcp { .. }
         | Cmd::Acp { .. }
         | Cmd::Cv { .. } => {
