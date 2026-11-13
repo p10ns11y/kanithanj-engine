@@ -1,0 +1,118 @@
+{
+  "schema": "kanithanj.finder.report/1",
+  "source": "fixture",
+  "profile": "eval/ranking-quality fixture profile (invented persona, not a real CV)",
+  "n": 9,
+  "rows": [
+    {
+      "id": "marigold-fullstack",
+      "title": "Senior Full-stack Engineer",
+      "firm": "Marigold Systems",
+      "url": "https://example.test/jobs/marigold-fullstack",
+      "score": 100.0,
+      "why": "score 100 (text_fit) — Skills: 50/50 — required has skill:typescript, skill:react, skill:python, lacks ; nice has skill:sqlite, lacks  (required-section core weighted); Seniority: 25/25 — title senior vs profile senior, 8 years; required years None; Domain: 25/25 — posting fullstack; matched fullstack; Penalties: none",
+      "gaps": [],
+      "band": "strong"
+    },
+    {
+      "id": "northwind-product-engineer",
+      "title": "Senior Product Engineer",
+      "firm": "Northwind Labs",
+      "url": "https://example.test/jobs/northwind-product-engineer",
+      "score": 97.0,
+      "why": "score 97 (text_fit) — Skills: 47/50 — required has skill:typescript, skill:react, skill:python, lacks ; nice has , lacks vocab:kubernetes (required-section core weighted); Seniority: 25/25 — title senior vs profile senior, 8 years; required years None; Domain: 25/25 — posting product; matched product; Penalties: none",
+      "gaps": [],
+      "band": "strong"
+    },
+    {
+      "id": "quillmark-devtools",
+      "title": "Software Engineer, Developer Tools",
+      "firm": "Quillmark",
+      "url": "https://example.test/jobs/quillmark-devtools",
+      "score": 96.0,
+      "why": "score 96 (text_fit) — Skills: 50/50 — required has skill:typescript, skill:react, skill:mcp, lacks ; nice has skill:rust, lacks  (required-section core weighted); Seniority: 21/25 — title unspecified vs profile senior, 8 years; required years None; Domain: 25/25 — posting devtools; matched devtools; Penalties: none",
+      "gaps": [],
+      "band": "strong"
+    },
+    {
+      "id": "brightline-staff-pe",
+      "title": "Staff Product Engineer",
+      "firm": "Brightline Robotics",
+      "url": "https://example.test/jobs/brightline-staff-pe",
+      "score": 68.0,
+      "why": "score 68 (text_fit) — Skills: 50/50 — required has skill:typescript, skill:react, lacks vocab:node, vocab:postgres, vocab:graphql; nice has , lacks  (required-section core weighted); Seniority: 17/25 — title staff vs profile senior, 8 years; required years None; Domain: 25/25 — posting product; matched product; Penalties: -24 — lacked required core vocab:node (8); lacked required core vocab:postgres (8); lacked required core vocab:graphql (8)",
+      "gaps": [
+        "required skill missing: vocab:node",
+        "required skill missing: vocab:postgres",
+        "required skill missing: vocab:graphql"
+      ],
+      "band": "mid"
+    },
+    {
+      "id": "alder-frontend-staff",
+      "title": "Staff Frontend Engineer",
+      "firm": "Alder & Finch",
+      "url": "https://example.test/jobs/alder-frontend-staff",
+      "score": 66.0,
+      "why": "score 66 (text_fit) — Skills: 50/50 — required has skill:typescript, skill:react, lacks vocab:node, vocab:graphql; nice has , lacks  (required-section core weighted); Seniority: 17/25 — title staff vs profile senior, 8 years; required years None; Domain: 25/25 — posting frontend; matched frontend; Penalties: -26 — lacked required core vocab:node (8); lacked required core vocab:graphql (8); on-site location does not match profile (10)",
+      "gaps": [
+        "required skill missing: vocab:node",
+        "required skill missing: vocab:graphql",
+        "on-site location does not match profile"
+      ],
+      "band": "mid"
+    },
+    {
+      "id": "finch-intern",
+      "title": "Software Engineer Intern",
+      "firm": "Alder & Finch",
+      "url": "https://example.test/jobs/finch-intern",
+      "score": 25.0,
+      "why": "score 25 (text_fit) — Skills: 50/50 — required has skill:typescript, skill:python, lacks ; nice has skill:react, lacks  (required-section core weighted); Seniority: 0/25 — title intern vs profile senior, 8 years; required years None; Domain: 0/25 — posting general; matched; Penalties: -25 — on-site location does not match profile (10); seniority mismatch of two or more levels (15)",
+      "gaps": [
+        "on-site location does not match profile",
+        "seniority mismatch of two or more levels"
+      ],
+      "band": "weak"
+    },
+    {
+      "id": "cobalt-embedded",
+      "title": "Senior Embedded Firmware Engineer",
+      "firm": "Cobalt Harbor",
+      "url": "https://example.test/jobs/cobalt-embedded",
+      "score": 1.0,
+      "why": "score 1 (text_fit) — Skills: 0/50 — required has , lacks vocab:c, vocab:rtos, vocab:firmware; nice has , lacks  (required-section core weighted); Seniority: 25/25 — title senior vs profile senior, 8 years; required years None; Domain: 0/25 — posting embedded; matched; Penalties: -24 — lacked required core vocab:c (8); lacked required core vocab:rtos (8); lacked required core vocab:firmware (8)",
+      "gaps": [
+        "required skill missing: vocab:c",
+        "required skill missing: vocab:rtos",
+        "required skill missing: vocab:firmware"
+      ],
+      "band": "weak"
+    },
+    {
+      "id": "harbor-sales-manager",
+      "title": "Enterprise Sales Manager",
+      "firm": "Willow Harbor",
+      "url": "https://example.test/jobs/harbor-sales-manager",
+      "score": 0.0,
+      "why": "score 0 (text_fit) — Skills: 0/50 — posting names no scoreable skills; Seniority: omitted (omitted: title has no engineering seniority signal); Domain: omitted (omitted: posting names no scoreable domain); Penalties: -25 — on-site location does not match profile (10); clearance required (15); Confidence: low — title only; family skills inferred, no scoreable skills in the description",
+      "gaps": [
+        "on-site location does not match profile",
+        "clearance required"
+      ],
+      "band": "off-role"
+    },
+    {
+      "id": "tailspin-account-exec",
+      "title": "Account Executive",
+      "firm": "Tailspin",
+      "url": "https://example.test/jobs/tailspin-account-exec",
+      "score": 0.0,
+      "why": "score 0 (text_fit) — Skills: 0/50 — posting names no scoreable skills; Seniority: omitted (omitted: title has no engineering seniority signal); Domain: omitted (omitted: posting names no scoreable domain); Penalties: -12 — swedish required (12); Confidence: low — title only; family skills inferred, no scoreable skills in the description",
+      "gaps": [
+        "swedish required"
+      ],
+      "band": "off-role"
+    }
+  ]
+}
