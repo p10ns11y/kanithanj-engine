@@ -1,0 +1,10 @@
+# Pre-existing hits, frozen 13 Nov 2026. rule<TAB>path prefix.
+# New files must stay off this list. Do not add a path to hide a new leak.
+name-variant	docs/SELECTION.md
+box-path	crates/autoapply/src/main.rs
+box-path	scripts/lab-live-bundle.sh
+box-path	surfaces/auto-apply/README.md
+box-path	surfaces/auto-apply/ashby.mjs
+phone	crates/s1/tests/provider.rs
+phone	cv/verify/test_g9.py
+email	cv/verify/test_matrix.py
