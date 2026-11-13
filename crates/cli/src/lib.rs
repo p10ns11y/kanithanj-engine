@@ -28,6 +28,7 @@ pub mod agui;
 pub mod cv;
 pub mod cv_choose;
 pub mod cv_fit;
+pub mod cv_project;
 pub mod cv_release;
 pub mod cv_stale;
 pub mod mcp;
@@ -117,6 +118,23 @@ enum CvCmd {
         digits_file: Option<PathBuf>,
         #[arg(long)]
         strict: bool,
+    },
+    /// Write the public projection of a CV record (allowlisted fields only).
+    Project {
+        #[arg(long)]
+        source: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        /// Allowlist JSON (defaults to the bundled cv/public-allowlist.json).
+        #[arg(long)]
+        allowlist: Option<PathBuf>,
+    },
+    /// Exit 0 when a JSON file contains only allowlisted public fields.
+    CheckPublic {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        allowlist: Option<PathBuf>,
     },
 }
 
@@ -1343,6 +1361,10 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             CvCmd::StaleReport { source, out, roots, digits_file, strict } => {
                 return cv_stale::cmd_stale_report(source, out, roots, digits_file.as_deref(), *strict)
             }
+            CvCmd::Project { source, out, allowlist } => {
+                return cv_project::cmd_project(source, out, allowlist.as_deref())
+            }
+            CvCmd::CheckPublic { file, allowlist } => return cv_project::cmd_check_public(file, allowlist.as_deref()),
             CvCmd::Verify { pdf, data, template, report, w } => {
                 cv::cmd_verify(pdf, data, template, report, w)?;
                 return Ok(format!("verify: {}\n", report.display()));

@@ -19,15 +19,10 @@ pub fn parse_cv(bytes: &[u8]) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Site-safe projection: every `phone` key removed, at any depth.
-pub fn public_projection(cv: &Value) -> Value {
-    match cv {
-        Value::Object(m) => Value::Object(
-            m.iter().filter(|(k, _)| k.as_str() != "phone").map(|(k, v)| (k.clone(), public_projection(v))).collect(),
-        ),
-        Value::Array(a) => Value::Array(a.iter().map(public_projection).collect()),
-        other => other.clone(),
-    }
+/// Site-safe projection: only allowlisted fields, with denied keys (phone, home
+/// paths, and the rest of the denylist) removed at any depth.
+pub fn public_projection(cv: &Value) -> Result<Value, String> {
+    crate::cv_project::project_public(cv, &crate::cv_project::PublicAllowlist::default_list())
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -148,8 +143,7 @@ where
         build(&staged_data, &staging.join("cv.pdf"))?;
         // The staged input is the full private CV: if it cannot be removed, abort before the rename.
         io(std::fs::remove_file(&staged_data), &staged_data)?;
-        let mut public = serde_json::to_vec_pretty(&public_projection(&cv)).map_err(|e| e.to_string())?;
-        public.push(b'\n');
+        let public = crate::cv_project::encode_public(&public_projection(&cv)?)?;
         io(std::fs::write(staging.join("public.json"), &public), &staging)?;
         let mut files = serde_json::Map::new();
         for f in FILES {
@@ -275,13 +269,31 @@ mod tests {
 
     #[test]
     fn projection_strips_every_phone_and_keeps_the_rest() {
-        let p = public_projection(&with_phone());
+        let p = public_projection(&with_phone()).unwrap();
         let s = serde_json::to_string(&p).unwrap();
         assert!(!s.contains("phone"), "{s}");
         assert!(!s.contains("555"), "{s}");
-        assert_eq!(p["person"]["email"], "alex@example.com");
+        assert!(p["person"].get("email").is_none());
         assert_eq!(p["experience"][0]["org"], "Example Co");
         assert_eq!(p["person"]["links"][0]["url"], "https://example.com");
+        assert!(p.get("source").is_none());
+        assert!(p["person"].get("private_notes").is_none());
+    }
+
+    #[test]
+    fn projection_drops_fields_off_the_allowlist() {
+        let mut v = fixture();
+        v["source"] = json!("/tmp/fixture-cv/private.json");
+        v["person"]["private_notes"] = json!("do not publish");
+        v["secret_flag"] = json!(true);
+        let p = public_projection(&v).unwrap();
+        let s = serde_json::to_string(&p).unwrap();
+        assert_eq!(p["person"]["name"], "Alex Example");
+        assert!(p.get("source").is_none());
+        assert!(p.get("secret_flag").is_none());
+        assert!(p["person"].get("private_notes").is_none());
+        assert!(!s.contains("do not publish"));
+        assert!(!s.contains("secret_flag"));
     }
 
     #[test]
