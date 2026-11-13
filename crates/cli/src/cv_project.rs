@@ -378,28 +378,172 @@ fn percent_decode(s: &str) -> String {
     cur
 }
 
-static AT_OBFUSCATION_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)(?:\[at\]|\(at\)|\{at\}|\s+at\s+)").unwrap());
-static DOT_OBFUSCATION_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)(?:\[dot\]|\(dot\)|\{dot\}|\s+dot\s+)").unwrap());
+static AT_BRACKET_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s*(?:\[at\]|\(at\)|\{at\})\s*").unwrap());
+static DOT_BRACKET_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\s*(?:\[dot\]|\(dot\)|\{dot\})\s*").unwrap());
+static AT_WORD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s+at\s+").unwrap());
+static DOT_WORD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s+dot\s+").unwrap());
+static BARE_AT_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(^|[^A-Za-z0-9._%+\-])([A-Za-z0-9._%+\-]{1,64})\s+at\s+").unwrap());
 
-fn reveal_obfuscated_email(s: &str) -> String {
-    let s = AT_OBFUSCATION_RE.replace_all(s, "@");
-    DOT_OBFUSCATION_RE.replace_all(&s, ".").into_owned()
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EmailScan {
+    Leak,
+    WordFormPossible,
+    Clean,
+}
+
+fn reveal_bracketed_obfuscation(s: &str) -> String {
+    let s = AT_BRACKET_RE.replace_all(s, "@");
+    DOT_BRACKET_RE.replace_all(&s, ".").into_owned()
+}
+
+fn reveal_word_obfuscation(s: &str) -> String {
+    let s = AT_WORD_RE.replace_all(s, "@");
+    DOT_WORD_RE.replace_all(&s, ".").into_owned()
+}
+
+fn is_segment_break(c: char) -> bool {
+    if matches!(c, '.' | '_' | '+' | '%' | '-' | '@') {
+        return false;
+    }
+    c.is_ascii_punctuation() || matches!(c, '—' | '–')
+}
+
+fn local_part_distinctive(local: &str) -> bool {
+    local.chars().any(|c| matches!(c, '.' | '_' | '+') || c.is_ascii_digit())
+}
+
+fn only_token_in_segment(prefix: &str) -> bool {
+    let start =
+        prefix.char_indices().rev().find(|(_, c)| is_segment_break(*c)).map(|(i, c)| i + c.len_utf8()).unwrap_or(0);
+    prefix[start..].trim().is_empty()
+}
+
+fn is_dns_label(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.is_empty() || b.len() > 63 || !b[0].is_ascii_alphanumeric() || !b[b.len() - 1].is_ascii_alphanumeric() {
+        return false;
+    }
+    s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn is_letter_tld(s: &str) -> bool {
+    let n = s.len();
+    (2..=24).contains(&n) && s.chars().all(|c| c.is_ascii_alphabetic())
+}
+
+/// Parse labels joined by a real `.` or the word `dot`. Returns the rest after the TLD.
+fn split_word_or_dot_domain(s: &str) -> Option<(&str, &str)> {
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    let mut labels: Vec<&str> = Vec::new();
+    while i < bytes.len() {
+        let start = i;
+        while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'-') {
+            i += 1;
+        }
+        if i == start {
+            break;
+        }
+        labels.push(&s[start..i]);
+        if i < bytes.len() && bytes[i] == b'.' {
+            i += 1;
+            continue;
+        }
+        let rest = &s[i..];
+        if let Some(m) = DOT_WORD_RE.find(rest) {
+            if m.start() == 0 {
+                i += m.end();
+                continue;
+            }
+        }
+        break;
+    }
+    if labels.len() < 2 || !labels.iter().all(|l| is_dns_label(l)) || !is_letter_tld(labels.last()?) {
+        return None;
+    }
+    Some((&s[..i], &s[i..]))
+}
+
+fn domain_followed_by_word(rest: &str) -> bool {
+    let rest = rest.trim_start();
+    if rest.is_empty() {
+        return false;
+    }
+    let c = rest.chars().next().expect("non-empty");
+    !is_segment_break(c) && (c.is_alphanumeric() || c == '_')
+}
+
+fn bare_word_email_scan(s: &str) -> EmailScan {
+    let mut warn = false;
+    for caps in BARE_AT_RE.captures_iter(s) {
+        let local = caps.get(2).expect("local").as_str();
+        let local_start = caps.get(2).expect("local").start();
+        let prefix = &s[..local_start];
+        let after_at = &s[caps.get(0).expect("match").end()..];
+        let Some((_domain, rest)) = split_word_or_dot_domain(after_at) else {
+            continue;
+        };
+        let standalone_local = only_token_in_segment(prefix);
+        let local_ok = local_part_distinctive(local) || standalone_local;
+        if local_ok && !domain_followed_by_word(rest) {
+            return EmailScan::Leak;
+        }
+        warn = true;
+    }
+    if warn {
+        EmailScan::WordFormPossible
+    } else {
+        EmailScan::Clean
+    }
+}
+
+fn scan_email_value(s: &str) -> EmailScan {
+    let normalized = normalize_text_for_scan(s);
+    let decoded = percent_decode(&normalized);
+    if EMAIL_RE.is_match(&normalized) || EMAIL_RE.is_match(&decoded) {
+        return EmailScan::Leak;
+    }
+    let bracketed = reveal_bracketed_obfuscation(&decoded);
+    if bracketed != decoded {
+        let revealed = reveal_word_obfuscation(&bracketed);
+        if EMAIL_RE.is_match(&bracketed) || EMAIL_RE.is_match(&revealed) {
+            return EmailScan::Leak;
+        }
+    }
+    bare_word_email_scan(&decoded)
 }
 
 fn is_email_value(s: &str) -> bool {
-    let normalized = normalize_text_for_scan(s);
-    let decoded = percent_decode(&normalized);
-    let revealed = reveal_obfuscated_email(&decoded);
-    EMAIL_RE.is_match(&normalized) || EMAIL_RE.is_match(&decoded) || EMAIL_RE.is_match(&revealed)
+    match scan_email_value(s) {
+        EmailScan::Leak => true,
+        EmailScan::WordFormPossible => {
+            eprintln!("check-public: word-form email possible");
+            false
+        }
+        EmailScan::Clean => false,
+    }
+}
+
+fn is_leap_year(y: u32) -> bool {
+    y.is_multiple_of(4) && (!y.is_multiple_of(100) || y.is_multiple_of(400))
+}
+
+fn days_in_month(y: u32, m: u32) -> Option<u32> {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => Some(31),
+        4 | 6 | 9 | 11 => Some(30),
+        2 => Some(if is_leap_year(y) { 29 } else { 28 }),
+        _ => None,
+    }
 }
 
 fn is_plausible_date_digits(d: &str) -> bool {
     let year_ok = |y: u32| (1900..=2099).contains(&y);
     if d.len() == 8 {
         if let (Ok(y), Ok(m), Ok(day)) = (d[0..4].parse::<u32>(), d[4..6].parse::<u32>(), d[6..8].parse::<u32>()) {
-            return year_ok(y) && (1..=12).contains(&m) && (1..=31).contains(&day);
+            return year_ok(y) && days_in_month(y, m).is_some_and(|max| (1..=max).contains(&day));
         }
     }
     if d.len() == 6 {
@@ -830,11 +974,19 @@ mod tests {
         assert_check_rejects(&v, &allow, "email");
 
         let mut v = base.clone();
-        v["person"]["location"] = json!("Example City alex at example dot com");
+        v["person"]["location"] = json!("Example City alex[at]example[dot]com");
         assert_check_rejects(&v, &allow, "email");
 
         let mut v = base.clone();
-        v["person"]["location"] = json!("Example City alex[at]example[dot]com");
+        v["person"]["location"] = json!("alex [at] example [dot] com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("alex.example at example dot com");
+        assert_check_rejects(&v, &allow, "email");
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("reach me: alex at example dot com");
         assert_check_rejects(&v, &allow, "email");
 
         // A preposition "at" in ordinary prose is not an email.
@@ -842,6 +994,21 @@ mod tests {
         v["person"]["location"] = json!("Worked at Example Co, 2019-2024");
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "prose.json", &v);
+        check_public(&p, &allow).unwrap();
+        assert_eq!(scan_email_value("Worked at Example Co, 2019-2024"), EmailScan::Clean);
+        assert_eq!(scan_email_value("Data at Scale"), EmailScan::Clean);
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("worked at Acme dot com startup");
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "prose-dot.json", &v);
+        check_public(&p, &allow).unwrap();
+        assert_eq!(scan_email_value("worked at Acme dot com startup"), EmailScan::WordFormPossible);
+
+        let mut v = base.clone();
+        v["person"]["location"] = json!("Data at Scale");
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "prose-scale.json", &v);
         check_public(&p, &allow).unwrap();
     }
 
@@ -864,6 +1031,19 @@ mod tests {
         v["person"]["headline"] = json!(20201113);
         let tmp = tempfile::tempdir().unwrap();
         let p = write_json(tmp.path(), "dates-as-numbers.json", &v);
+        check_public(&p, &allow).unwrap();
+
+        // Real calendar dates only: Feb 30 and Apr 31 are not dates, so they stay phone-shaped.
+        let mut v = base.clone();
+        v["person"]["headline"] = json!(20210230);
+        assert_check_rejects(&v, &allow, "phone-like");
+        let mut v = base.clone();
+        v["person"]["headline"] = json!(20210431);
+        assert_check_rejects(&v, &allow, "phone-like");
+        let mut v = base.clone();
+        v["person"]["headline"] = json!(20200229);
+        let tmp = tempfile::tempdir().unwrap();
+        let p = write_json(tmp.path(), "leap-day.json", &v);
         check_public(&p, &allow).unwrap();
     }
 

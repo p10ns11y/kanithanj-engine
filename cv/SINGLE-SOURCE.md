@@ -22,9 +22,11 @@ Phone, email, home path and street address (and their synonyms, at any depth)
 are always denied; a custom `--allowlist` cannot turn them back on.
 Allowlist field paths are literal dotted names; `*` or other glob characters
 are rejected. String values are normalised (NFKC, no zero-width characters,
-collapsed whitespace) before the email scan, so percent-encoded, fullwidth,
-`at`/`dot`, and `[at]`/`[dot]` forms are caught too. Phone-shaped numbers on
-allowlisted fields are refused; years and date ranges stay allowed.
+collapsed whitespace) before the email scan, so percent-encoded, fullwidth
+`@`, and bracketed `[at]`/`[dot]` (or `(at)` / `{at}`) forms are caught.
+Bare `at`/`dot` words are denied only when the phrase is a standalone
+email shape; otherwise a non-fatal warning is emitted. Phone-shaped numbers
+on allowlisted fields are refused; years and real calendar dates stay allowed.
 `cv release` writes `public.json` with the same projection (and still refuses
 a phone field on the input, as before).
 
