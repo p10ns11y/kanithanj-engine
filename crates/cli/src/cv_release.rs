@@ -273,7 +273,7 @@ mod tests {
         let s = serde_json::to_string(&p).unwrap();
         assert!(!s.contains("phone"), "{s}");
         assert!(!s.contains("555"), "{s}");
-        assert_eq!(p["person"]["email"], "alex@example.com");
+        assert!(p["person"].get("email").is_none());
         assert_eq!(p["experience"][0]["org"], "Example Co");
         assert_eq!(p["person"]["links"][0]["url"], "https://example.com");
         assert!(p.get("source").is_none());

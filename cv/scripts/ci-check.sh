@@ -125,20 +125,60 @@ echo "== cv public projection (synthetic fixture, allowlist only)"
 K cv project --source cv/fixtures/cv.synthetic.json --out "$WORK/public.json"
 K cv check-public --file "$WORK/public.json"
 python3 -c "
-import json,sys
+import json, copy, os, subprocess, sys
 p=json.load(open('$WORK/public.json'))
-assert 'phone' not in json.dumps(p)
+blob=json.dumps(p)
+assert 'phone' not in blob and 'mobile' not in blob
+assert 'email' not in p.get('person', {})
 assert 'schema' in p and 'person' in p
 print('public projection ok')
 "
+
+echo "== cv check-public rejects synonym keys and value smuggling"
+python3 -c "
+import json
+public = json.load(open('$WORK/public.json'))
+def write(name, mutator):
+    v = json.loads(json.dumps(public))
+    mutator(v)
+    json.dump(v, open('$WORK/bypass-' + name + '.json', 'w'))
+def add_key(key):
+    def mut(v):
+        v.setdefault('experience', [{}])
+        if not v['experience']:
+            v['experience'] = [{}]
+        v['experience'][0][key] = 'hidden'
+    return mut
+def add_location(text):
+    def mut(v):
+        v.setdefault('person', {})
+        v['person']['location'] = text
+    return mut
+write('mobile-key', add_key('mobile'))
+write('tel-key', add_key('tel'))
+write('phone-value', add_location('+1 555 0100 Example City'))
+write('email-value', add_location('Example City alex@example.com'))
+"
+for label in mobile-key tel-key phone-value email-value; do
+  if K cv check-public --file "$WORK/bypass-${label}.json"; then
+    echo "check-public accepted ${label}" >&2
+    exit 1
+  fi
+done
+echo "check-public bypasses rejected"
 
 echo "== cv old paths become links and revert"
 LINK_ROOT="$WORK/links"
 mkdir -p "$LINK_ROOT/old"
 printf '{"schema":1}\n' > "$LINK_ROOT/source.json"
 printf '{"schema":1,"public":true}\n' > "$LINK_ROOT/public.json"
+printf '{"schema":1,"other":true}\n' > "$LINK_ROOT/other.json"
 cp "$LINK_ROOT/source.json" "$LINK_ROOT/old/cvdata.json"
 KANITHANJ_CV_SOURCE="$LINK_ROOT/source.json" KANITHANJ_CV_PUBLIC="$LINK_ROOT/public.json"   bash cv/scripts/link-cv-paths.sh link "$LINK_ROOT/old/cvdata.json" public
+test -L "$LINK_ROOT/old/cvdata.json"
+test -f "$LINK_ROOT/old/cvdata.json.pre-single-source"
+# Re-running link must keep the original backup and still be revertable.
+KANITHANJ_CV_SOURCE="$LINK_ROOT/other.json" KANITHANJ_CV_PUBLIC="$LINK_ROOT/other.json"   bash cv/scripts/link-cv-paths.sh link "$LINK_ROOT/old/cvdata.json" public
 test -L "$LINK_ROOT/old/cvdata.json"
 test -f "$LINK_ROOT/old/cvdata.json.pre-single-source"
 KANITHANJ_CV_SOURCE="$LINK_ROOT/source.json" bash cv/scripts/link-cv-paths.sh revert "$LINK_ROOT/old/cvdata.json"

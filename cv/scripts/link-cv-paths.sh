@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Link an old CV path to the private source or the public projection.
 # Never prints file contents. Fully revertable.
+#
+# If the old path is a regular file, it is moved to <path>.pre-single-source
+# the first time. If the old path is already a symlink, the previous link is
+# copied to that backup (only when the backup does not already exist) so a
+# later revert still restores the earlier target. Re-running link never
+# overwrites an existing backup.
 set -euo pipefail
 
 usage() {
@@ -46,8 +52,15 @@ case "$cmd" in
     test -e "$dest" || { echo "target does not exist" >&2; exit 1; }
     mkdir -p "$(dirname "$old")"
     if [ -e "$old" ] && [ ! -L "$old" ]; then
-      mv "$old" "$bak"
+      if [ -e "$bak" ] || [ -L "$bak" ]; then
+        rm -f "$old"
+      else
+        mv "$old" "$bak"
+      fi
     elif [ -L "$old" ]; then
+      if [ ! -e "$bak" ] && [ ! -L "$bak" ]; then
+        cp -P "$old" "$bak"
+      fi
       rm "$old"
     fi
     ln -s "$dest" "$old"
@@ -57,7 +70,7 @@ case "$cmd" in
     if [ -L "$old" ]; then
       rm "$old"
     fi
-    if [ -e "$bak" ]; then
+    if [ -e "$bak" ] || [ -L "$bak" ]; then
       mv "$bak" "$old"
       echo "restored $old"
     else
