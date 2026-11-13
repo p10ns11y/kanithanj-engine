@@ -121,4 +121,32 @@ python3 cv/verify/matrix.py demo --out "$WORK/matrix"
 echo "== cv release (make cv) idempotency + redaction"
 bash cv/scripts/release-check.sh
 
+echo "== cv public projection (synthetic fixture, allowlist only)"
+K cv project --source cv/fixtures/cv.synthetic.json --out "$WORK/public.json"
+K cv check-public --file "$WORK/public.json"
+python3 -c "
+import json,sys
+p=json.load(open('$WORK/public.json'))
+assert 'phone' not in json.dumps(p)
+assert 'schema' in p and 'person' in p
+print('public projection ok')
+"
+
+echo "== cv old paths become links and revert"
+LINK_ROOT="$WORK/links"
+mkdir -p "$LINK_ROOT/old"
+printf '{"schema":1}\n' > "$LINK_ROOT/source.json"
+printf '{"schema":1,"public":true}\n' > "$LINK_ROOT/public.json"
+cp "$LINK_ROOT/source.json" "$LINK_ROOT/old/cvdata.json"
+KANITHANJ_CV_SOURCE="$LINK_ROOT/source.json" KANITHANJ_CV_PUBLIC="$LINK_ROOT/public.json"   bash cv/scripts/link-cv-paths.sh link "$LINK_ROOT/old/cvdata.json" public
+test -L "$LINK_ROOT/old/cvdata.json"
+test -f "$LINK_ROOT/old/cvdata.json.pre-single-source"
+KANITHANJ_CV_SOURCE="$LINK_ROOT/source.json" bash cv/scripts/link-cv-paths.sh revert "$LINK_ROOT/old/cvdata.json"
+test ! -L "$LINK_ROOT/old/cvdata.json"
+cmp "$LINK_ROOT/old/cvdata.json" "$LINK_ROOT/source.json"
+echo "link/revert ok"
+
+echo "== cv golden snapshot (synthetic ledger PDF)"
+bash cv/scripts/check-golden-pdf.sh
+
 echo "cv ci-check ok"

@@ -149,3 +149,61 @@ fn cv_build_fit_drops_bullets_until_two_pages() {
     assert!(log.contains("8 passes"), "{log}");
     assert!(!out.path().join("over/cv.pdf").exists());
 }
+
+/// K1: project a private fictional record to a public file; stale-report --strict
+/// exits 0 when the only copy is that projection (and fails if a private field leaks back).
+#[test]
+fn cv_project_and_stale_report_accept_a_public_copy() {
+    let bin = env!("CARGO_BIN_EXE_kanithanj");
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let t = tempfile::tempdir().unwrap();
+    let mut v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(repo.join("cv/fixtures/cv.synthetic.json")).unwrap()).unwrap();
+    v["person"]["private_notes"] = serde_json::json!("hide me");
+    v["secret_flag"] = serde_json::json!(true);
+    let src = t.path().join("private.json");
+    let public = t.path().join("copies/site/cv.json");
+    std::fs::create_dir_all(public.parent().unwrap()).unwrap();
+    std::fs::write(&src, serde_json::to_vec(&v).unwrap()).unwrap();
+    let go = |args: &[&str]| {
+        let o = Command::new(bin).current_dir(&repo).args(args).output().unwrap();
+        (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    let (ok, log) = go(&["cv", "project", "--source", src.to_str().unwrap(), "--out", public.to_str().unwrap()]);
+    assert!(ok, "{log}");
+    let written = std::fs::read_to_string(&public).unwrap();
+    assert!(!written.contains("hide me") && !written.contains("secret_flag") && !written.contains("phone"));
+    let (ok, log) = go(&["cv", "check-public", "--file", public.to_str().unwrap()]);
+    assert!(ok, "{log}");
+    let (ok, log) = go(&[
+        "cv",
+        "stale-report",
+        "--strict",
+        "--source",
+        src.to_str().unwrap(),
+        "--out",
+        t.path().join("releases").to_str().unwrap(),
+        "--root",
+        t.path().join("copies").to_str().unwrap(),
+    ]);
+    assert!(ok, "{log}");
+    assert!(log.contains("\tpublic\t") || log.contains("\tpublic\n") || log.contains("public"), "{log}");
+    // a copy that is neither the source nor the public projection must fail --strict
+    let drifted = t.path().join("copies/drifted/cvdata.json");
+    std::fs::create_dir_all(drifted.parent().unwrap()).unwrap();
+    std::fs::write(&drifted, br#"{"schema":1,"person":{"name":"Sam Sample"}}"#).unwrap();
+    let (ok, log) = go(&[
+        "cv",
+        "stale-report",
+        "--strict",
+        "--source",
+        src.to_str().unwrap(),
+        "--out",
+        t.path().join("releases").to_str().unwrap(),
+        "--root",
+        t.path().join("copies").to_str().unwrap(),
+    ]);
+    assert!(!ok, "a drifted copy should fail --strict: {log}");
+    assert!(log.contains("differs"), "{log}");
+    assert!(!log.contains("hide me"), "values stay out of the report");
+}

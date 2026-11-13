@@ -128,12 +128,32 @@ pub fn classify(
     pdf_text: &dyn Fn(&Path) -> Option<String>,
     digits: Option<&str>,
 ) -> Result<CvCopy, String> {
+    classify_with(path, source_sha, releases, pdf_text, digits, None)
+}
+
+fn is_public_copy(bytes: &[u8], is_pdf: bool, public: Option<&Value>) -> bool {
+    if is_pdf {
+        return false;
+    }
+    let Some(public) = public else { return false };
+    serde_json::from_slice::<Value>(bytes).is_ok_and(|v| &v == public)
+}
+
+pub fn classify_with(
+    path: &Path,
+    source_sha: &str,
+    releases: &HashMap<String, u64>,
+    pdf_text: &dyn Fn(&Path) -> Option<String>,
+    digits: Option<&str>,
+    public: Option<&Value>,
+) -> Result<CvCopy, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let sha256 = crate::cv_release::sha256_hex(&bytes);
     let is_pdf = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
     let maps_to = match releases.get(&sha256) {
         _ if sha256 == source_sha => "source".to_string(),
         Some(n) => format!("release v{n}"),
+        _ if is_public_copy(&bytes, is_pdf, public) => "public".into(),
         None if is_pdf => "unmapped".into(),
         None => "differs".into(),
     };
@@ -203,6 +223,7 @@ pub fn cmd_stale_report(
         }
         None => None,
     };
+    let public = crate::cv_release::parse_cv(&src).ok().and_then(|cv| crate::cv_release::public_projection(&cv).ok());
     let rel = release_shas(out);
     let (found, unreadable) = scan(roots);
     for u in &unreadable {
@@ -215,10 +236,13 @@ pub fn cmd_stale_report(
     let copies = found
         .iter()
         .filter(|p| std::fs::canonicalize(p).ok() != std::fs::canonicalize(source).ok())
-        .map(|p| classify(p, &source_sha, &rel, &pdftotext, digits.as_deref()))
+        .map(|p| classify_with(p, &source_sha, &rel, &pdftotext, digits.as_deref(), public.as_ref()))
         .collect::<Result<Vec<_>, _>>()?;
     let tsv = render_tsv(&copies);
-    let drift = copies.iter().filter(|c| c.maps_to != "source" && !c.maps_to.starts_with("release")).count();
+    let drift = copies
+        .iter()
+        .filter(|c| c.maps_to != "source" && c.maps_to != "public" && !c.maps_to.starts_with("release"))
+        .count();
     if strict && drift > 0 {
         print!("{tsv}");
         let noun = if drift == 1 { "copy" } else { "copies" };
@@ -358,6 +382,24 @@ mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         let e = r.unwrap_err();
         assert!(e.contains("cannot read") && e.contains("locked"), "{e}");
+    }
+
+    #[test]
+    fn strict_accepts_a_public_projection_copy() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        let src_val = json!({
+            "schema": 1,
+            "person": {"name": "Alex Example", "email": "alex@example.com", "private_notes": "hide me"},
+            "secret_flag": true
+        });
+        let src = r.join("sot/cv.json");
+        put(&src, &serde_json::to_vec(&src_val).unwrap());
+        let public = crate::cv_release::public_projection(&src_val).unwrap();
+        put(&r.join("copies/cvdata.json"), &crate::cv_project::encode_public(&public).unwrap());
+        let tsv = cmd_stale_report(&src, &r.join("out"), &[r.join("copies")], None, true).unwrap();
+        assert!(tsv.contains("\tpublic\t"), "{tsv}");
+        assert!(!tsv.contains("hide me") && !tsv.contains("secret_flag"), "values stay out of the report");
     }
 
     #[test]
