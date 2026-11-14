@@ -7,6 +7,8 @@
     "typecheck": "tsc --noEmit",
     "mutate": "stryker run",
     "build:web": "vite build proto --outDir dist --emptyOutDir --base ./",
+    "check:dist": "node scripts/check-dist.mjs",
+    "check:dist:live": "node scripts/check-dist.mjs live/dist",
     "build:live": "vite build --config live/vite.config.ts && vite build --ssr live/server.ts --outDir live/bridge --emptyOutDir"
   },
   "dependencies": {

@@ -135,3 +135,7 @@ addEventListener('keydown', (e) => {
 
 async function load() { state = await api('/api/state'); await search(); }
 paintRail(stationsOf([])); load().then(paintStage);
+
+// Optional SI agent surface (WebMCP): off unless he opts in with ?agent=on. Search only on this page; see live/enhance.ts.
+const port = { view: () => fetch('/api/view').then((r) => r.json()), keys: async () => { throw new Error('not on this page'); }, search: (q: URLSearchParams) => api(`/api/search?${q}`) };
+import('./enhance').then(({ enhance }) => enhance('index', port, document.querySelector<HTMLElement>('.brand')!)).catch(() => {});

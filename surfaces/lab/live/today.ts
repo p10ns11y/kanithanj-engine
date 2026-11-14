@@ -57,3 +57,16 @@ btn?.addEventListener('pointerdown', async () => {
   rec.start();
 });
 for (const ev of ['pointerup', 'pointerleave'] as const) btn?.addEventListener(ev, () => rec?.stop());
+
+// Optional SI agent surface (WebMCP): off unless he opts in with ?agent=on. Agent keys queue behind his own and
+// never open a URL (out.applied is ignored); the allowlist of keys lives in src/live/agent.ts.
+const port = {
+  view: () => fetch('/api/view').then((r) => r.json()),
+  keys: (k: string) => {
+    const out = busy.then(async () => { const o = await post('/api/keys', { keys: k }); if (o) show(o.screen); return o; });
+    busy = out.then(() => undefined, () => undefined);
+    return out;
+  },
+  search: (q: URLSearchParams) => fetch('/api/search?' + q).then((r) => r.json()),
+};
+import('./enhance').then(({ enhance }) => enhance('today', port, document.querySelector<HTMLElement>('.brand')!)).catch(() => {});
