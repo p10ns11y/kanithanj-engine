@@ -68,3 +68,10 @@ flowchart LR
 - Never exposed: claims, undo/redo, `:` commands, voice, open URL, draft/prepare/apply/submitted/check/refresh.
 - The confirm page gets nothing.
 - Check: `npm run build:live && npm run check:dist:live`.
+- `today_nav` also refuses while Today asks a yes/no question (reject, fix): that answer is his.
+
+### Today safety (live)
+- A y or Enter pressed before a reject/fix question showed, or within 600 ms of it, is held, never sent
+  (`src/today/gate.ts`). Typing a word with a missed `/` can no longer reject a claim.
+- `#keys=` replay links take view keys only, so a link cannot verify, reject, fix or undo.
+- Prepare fails out loud: with no run back, the list stays and says why (`src/live/prepare.ts`).

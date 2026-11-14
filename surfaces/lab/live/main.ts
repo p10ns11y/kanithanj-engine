@@ -6,6 +6,7 @@ import { stationsOf, type StationState } from '../src/live/run';
 import { ageDays, type Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
 import { copyable } from '../src/live/copy';
+import { prepareProblem } from '../src/live/prepare';
 import { mountCharacter } from '../proto/character-rive';
 import type { CharState } from '../src/character';
 
@@ -19,6 +20,7 @@ let state: { packs: (Pack & { cvAlt: string[] })[]; past: number; seen: number; 
 let rows: Posting[] = [];
 let cur: { row: Posting; pack: (Pack & { cvAlt?: string[] }) | null; run: string; url: string | null; submitted: boolean; followups: string } | null = null;
 let sel = 0;
+let notice = ''; // why the last Prepare could not start; shown on the list
 const rail = $('#rail'), stage = $('#stage');
 const char = document.createElement('div'); char.className = 'character'; rail.before(char);
 const character = mountCharacter(char);
@@ -35,6 +37,7 @@ const ageText = (p: string | null) => { const a = ageDays(p, state?.today ?? '')
 function queue() {
   const packs = state?.packs ?? [];
   return `<header class="now"><p class="tag tag-you">you</p><h2>Pick one to apply to</h2></header>
+  ${notice ? `<p class="warn notice" role="alert">${esc(notice)}</p>` : ''}
   <div class="queue">${packs.map((p) => `<article class="pk"><h3>${esc(p.firm)}<small>${esc(p.role)}</small></h3>
     <p class="meta">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">posting</a>` : 'no URL'} · ${esc(p.file)} · CV ${p.cv.found ? esc(p.cv.name) : '<b class="warn">missing</b>'}</p>
     <button class="next" data-pack="${esc(p.id)}">Prepare</button></article>`).join('')}</div>
@@ -97,7 +100,9 @@ async function refreshRun() {
 }
 
 async function prepare(row: Posting, pack: Pack | null) {
-  const r = await api('/api/run/prepare', { url: row.url });
+  const r = row.url ? await api('/api/run/prepare', { url: row.url }).catch(() => null) : null;
+  notice = prepareProblem(r, row.url, pack) ?? '';
+  if (notice) { cur = null; paintStage(); return; }
   cur = { row, pack, run: r.run, url: null, submitted: false, followups: '' };
   paintStage(); await refreshRun();
 }
@@ -112,7 +117,7 @@ stage.addEventListener('click', async (e) => {
   }
   if (t.dataset.act === 'apply' && cur) { const r = await api('/api/run/apply', { run: cur.run }); cur.url = r.url ?? cur.row.url; window.open(cur.url!, '_blank', 'noopener'); paintStage(); return refreshRun(); }
   if (t.dataset.act === 'submitted' && cur) { const r = await api('/api/run/submitted', { run: cur.run, by: 'you' }); cur.submitted = true; cur.followups = r.followups?.ok ?? ''; paintStage(); return refreshRun(); }
-  if (t.dataset.act === 'back') { cur = null; paintRail(stationsOf([])); paintStage(); }
+  if (t.dataset.act === 'back') { cur = null; notice = ''; paintRail(stationsOf([])); paintStage(); }
 });
 
 $('#results').addEventListener('click', async (e) => {

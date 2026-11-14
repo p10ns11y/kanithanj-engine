@@ -86,6 +86,8 @@ export function liveTools(port: LivePort, page: 'index' | 'today'): LiveTool[] {
         // and <Enter> would run his half-typed command.
         let v: any;
         try { v = await port.view(); } catch (e) { return { ok: false, error: String(e) }; }
+        // A yes/no question (reject, fix) takes the next <Enter> as yes: that answer is his alone.
+        if (v?.view?.readback) return { ok: false, error: `Today is asking him: ${String(v.view.readback.prompt ?? '')}` };
         if (v?.view?.mode !== 'normal' || v.view.pending) return { ok: false, error: `Today is in ${v?.view?.mode ?? 'an unknown'} mode with "${v?.view?.pending ?? ''}" pending; only he can finish or leave it` };
         return wrap(() => port.keys(k));
       } },

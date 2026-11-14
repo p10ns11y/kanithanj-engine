@@ -93,6 +93,14 @@ describe('tools', () => {
     expect(await by('today').today_nav.run({ keys: 'j' })).toEqual({ ok: false, error });
     expect(p.keys).not.toHaveBeenCalled();
   });
+  it('today_nav never answers a yes/no question', async () => {
+    const { p, by } = fake({ view: vi.fn(async () => ({ view: { mode: 'normal', pending: '', readback: { prompt: 'Reject c1? Rejected is final', source: 'keys' } } })) });
+    expect(await by('today').today_nav.run({ keys: '<Enter>' })).toEqual({ ok: false, error: 'Today is asking him: Reject c1? Rejected is final' });
+    const q = fake({ view: vi.fn(async () => ({ view: { mode: 'normal', pending: '', readback: {} } })) });
+    expect(await q.by('today').today_nav.run({ keys: 'j' })).toEqual({ ok: false, error: 'Today is asking him: ' });
+    expect(p.keys).not.toHaveBeenCalled();
+    expect(q.p.keys).not.toHaveBeenCalled();
+  });
   it('today_nav reports a failed view read and sends nothing', async () => {
     const { p, by } = fake({ view: async () => { throw new Error('down'); } });
     expect(await by('today').today_nav.run({ keys: 'j' })).toEqual({ ok: false, error: 'Error: down' });
