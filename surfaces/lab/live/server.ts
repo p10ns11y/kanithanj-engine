@@ -16,6 +16,7 @@ interface PastRow { url: string | null; firm: string; title: string; kind: 'appl
 interface Filters { q: string; region?: string[]; workplace?: string[]; role?: string[]; seniority?: string[]; maxAge: number | null; keepUndated: boolean; minFit: number | null; showPast: boolean }
 import { parseClaims, cvChoices, draftPack, draftDir } from '../src/live/draft';
 import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE } from '../src/live/run';
+import { allowed, jobLines } from '../src/live/guard';
 
 const env = (k: string, d = '') => process.env[k] ?? d;
 const C = {
@@ -27,9 +28,14 @@ const C = {
   priv: env('KANITHANJ_PRIVATE'), sourceRank: env('KANITHANJ_SOURCE_RANK'), check: env('KANITHANJ_POSTING_CHECK'),
   appdb: env('KANITHANJ_APPDB'), appdbPy: env('KANITHANJ_APPDB_PY'),
   stateBin: env('KANITHANJ_STATE_BIN'), stateDb: env('KANITHANJ_STATE_DB'),
+  demo: env('KANITHANJ_DEMO') === '1', open: env('KANITHANJ_OPEN') === '1',
 };
-for (const k of ['bin', 'home', 'ui', 'packs'] as const) if (!C[k]) { console.error(`missing ${k} (see scripts/lab-live.sh)`); process.exit(2); }
+for (const k of ['bin', 'home', 'ui'] as const) if (!C[k]) { console.error(`missing ${k} (see scripts/lab-live.sh)`); process.exit(2); }
 mkdirSync(C.home, { recursive: true });
+// With no folders given, applications and added jobs live in the app's own home, so a first run needs no setup.
+C.packs ||= join(C.home, 'applications'); mkdirSync(C.packs, { recursive: true });
+const ownJobs = join(C.home, 'jobs.jsonl');
+C.jobs ||= ownJobs;
 const today = () => new Date().toISOString().slice(0, 10);
 const log = (...a: unknown[]) => console.error('[lab-live]', ...a);
 
@@ -79,6 +85,23 @@ function runChecks(urls: string[]): Check[] {
   return checks;
 }
 
+// One call into the core's operation table (kanithanj.cli/v1 envelope).
+const coreCall = (op: string, args: unknown) => {
+  try { return JSON.parse(execFileSync(C.stateBin, [C.stateDb, 'call', op, JSON.stringify(args)], { encoding: 'utf8', maxBuffer: 1 << 28 })); }
+  catch (e: any) { try { return JSON.parse(e.stdout); } catch { return { ok: false, error: String(e) }; } }
+};
+const stateCli = (args: string[]) => execFileSync(C.stateBin, [C.stateDb, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
+// What a first run needs to know: is there anything to look at yet? Counts come from the core and the index.
+function setup() {
+  let facts: Record<string, number> = {};
+  let listBuilt = false;
+  if (C.stateBin && C.stateDb) {
+    try { facts = JSON.parse(stateCli(['profile'])).counts ?? {}; } catch (e) { log(String(e)); }
+    const t = coreCall('today_last', {}); listBuilt = !!t.ok && t.data !== null;
+  }
+  return { demo: C.demo, jobs: index.length, facts, applications: packs.length, listBuilt, canAdd: !!C.stateBin && !!C.stateDb, ownJobs: C.jobs === ownJobs };
+}
+
 let packs: Pack[] = loadPacks();
 let pastDb = loadPast();
 // The core owns the search index, filters and ranking: we only hand it the inputs (paths and lists) and read
@@ -122,6 +145,41 @@ const byUrl = (u: string) => index.find((r) => canonUrl(r.url) === canonUrl(u));
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const p = url.pathname;
   if (p === '/api/state') return json(res, 200, { packs: packs.map((k) => ({ ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) })), past: pastDb.past.length, seen: pastDb.seen, companies: pastDb.companies, index: index.length, today: today(), jobsFile: !!C.jobs && existsSync(C.jobs) });
+  if (p === '/api/setup') return json(res, 200, setup());
+  if (p === '/api/job') {
+    const r = byUrl(url.searchParams.get('url') ?? '');
+    if (!r) return json(res, 404, { error: 'not in index' });
+    const k = packs.find((x) => x.id === r.pack) ?? null;
+    return json(res, 200, { row: r, pack: k && { ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) }, today: today() });
+  }
+  // First run: the person picks a file in the page; it is read in the browser and handed over as text. The core
+  // imports it (every fact enters as "check"). Nothing leaves this computer.
+  if (p === '/api/add' && req.method === 'POST') {
+    if (!C.stateBin || !C.stateDb) return json(res, 503, { error: 'This copy was started without its data store, so nothing can be added here.' });
+    const { kind, text } = await body(req);
+    if (typeof text !== 'string' || !text.trim()) return json(res, 400, { error: 'That file is empty.' });
+    if (text.length > 8_000_000) return json(res, 400, { error: 'That file is too large (over 8 MB).' });
+    const dir = mkdtempSync(join(tmpdir(), 'kanithanj-add-'));
+    try {
+      if (kind === 'facts') {
+        const f = join(dir, 'facts.md'); writeFileSync(f, text);
+        const added = Number(/^(\d+)/.exec(stateCli(['import-cv', f]))?.[1] ?? 0);
+        return json(res, 200, { added, said: added ? `${added} facts added. Each one waits for your yes.` : 'No new facts were found in that file. It needs a table with a claim and its source on each row.' });
+      }
+      if (kind === 'jobs') {
+        const n = jobLines(text);
+        if (!n) return json(res, 400, { error: 'No jobs were found in that file. It needs one job per line, each with a web address.' });
+        if (C.jobs !== ownJobs) return json(res, 409, { error: 'This copy was started with its own jobs file, so jobs are added there, not here.' });
+        const f = join(dir, 'jobs.jsonl'); writeFileSync(f, text);
+        const said = stateCli(['ingest-postings', f]).trim();
+        writeFileSync(ownJobs, (existsSync(ownJobs) ? readFileSync(ownJobs, 'utf8') : '') + text.replace(/\s*$/, '\n'));
+        rebuild(); coreCall('today', {});
+        return json(res, 200, { added: n, said: `${n} jobs read (${said}).` });
+      }
+      return json(res, 400, { error: 'kind must be facts or jobs' });
+    } catch (e: any) { return json(res, 400, { error: String(e.stderr ?? e).trim().slice(0, 300) }); }
+    finally { rmSync(dir, { recursive: true, force: true }); }
+  }
   if (p === '/api/search') {
     const f = filtersOf(url.searchParams);
     try {
@@ -166,6 +224,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const out = existsSync(join(C.home, 'runs', `${run}.jsonl`)) ? [] : await sendAll(loopCmds.prepare(run, postingIdOf(r), files));
     return json(res, 200, { run, out });
   }
+  // Where one application stands, read from its run in the core's own record. Reading never starts a run.
+  if (p === '/api/run/status') {
+    const r = byUrl(url.searchParams.get('url') ?? '');
+    if (!r) return json(res, 404, { error: 'not in index' });
+    const run = runIdOf(r.key, today()), f = join(C.home, 'runs', `${run}.jsonl`);
+    const ev = existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
+    const last = (step: string) => ev.filter((e: any) => e.step === step).at(-1);
+    return json(res, 200, { run, started: ev.length > 0, sent: last('confirm')?.status === 'done', due: last('followup')?.data?.due ?? null });
+  }
   if (p === '/api/run/apply' && req.method === 'POST') {
     const { run } = await body(req); const [o] = await sendAll(loopCmds.apply(run));
     return json(res, 200, { url: applyUrl(o.ok), out: o });
@@ -183,28 +250,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!hit) return json(res, 404, { error: 'no such pdf' });
     res.writeHead(200, { 'content-type': 'application/pdf' }); return res.end(readFileSync(hit));
   }
-  // Profile confirm (session 2): the core owns claim state; the UI only asks it to verify, reject, reopen or correct.
-  if (p === '/api/profile' || p === '/api/claim') {
+  // The profile, read only (counts for the navigation). Changing a fact goes through /api/keys or /api/command,
+  // where the core asks before reject and fix; the old /api/claim, which did not ask, is gone.
+  if (p === '/api/profile') {
     if (!C.stateBin || !C.stateDb) return json(res, 503, { error: 'profile store not configured (KANITHANJ_STATE_BIN, KANITHANJ_STATE_DB)' });
-    const st = (args: string[]) => execFileSync(C.stateBin, [C.stateDb, ...args], { encoding: 'utf8' });
-    if (p === '/api/profile') return json(res, 200, JSON.parse(st(['profile'])));
-    if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
-    const { id, event, value } = await body(req);
-    if (typeof id !== 'string') return json(res, 400, { error: 'id required' });
-    try {
-      if (typeof value === 'string') return json(res, 200, { id: st(['correct', id, value]).trim() });
-      if (!['VERIFY', 'REJECT', 'REOPEN'].includes(event)) return json(res, 400, { error: 'event must be VERIFY, REJECT or REOPEN' });
-      return json(res, 200, { status: st(['claim', id, event]).trim() });
-    } catch (e: any) { return json(res, 409, { error: String(e.stderr ?? e).trim() }); }
+    return json(res, 200, JSON.parse(stateCli(['profile'])));
   }
   // Today, Queue, Profile (session 6): the core owns the view. The client sends key tokens or command strings and
   // draws the screen it gets back; we only forward to `kanithanj-state call` and unwrap the kanithanj.cli/v1 envelope.
   if (p === '/api/view' || p === '/api/keys' || p === '/api/command' || p === '/api/today' || p === '/api/voice_start' || p === '/api/voice') {
     if (!C.stateBin || !C.stateDb) return json(res, 503, { error: 'profile store not configured (KANITHANJ_STATE_BIN, KANITHANJ_STATE_DB)' });
-    const call = (op: string, args: unknown) => {
-      try { return JSON.parse(execFileSync(C.stateBin, [C.stateDb, 'call', op, JSON.stringify(args)], { encoding: 'utf8' })); }
-      catch (e: any) { try { return JSON.parse(e.stdout); } catch { return { ok: false, error: String(e) }; } }
-    };
+    const call = coreCall;
     if (p === '/api/voice') {
       // Push-to-talk audio from this browser: written to a private temp dir, converted to 16 kHz WAV and
       // transcribed on this machine by the core (whisper.cpp). Never forwarded anywhere; deleted at once.
@@ -232,19 +288,29 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://127.0.0.1');
   try {
+    if (!allowed(req.headers.host, req.headers.origin as string | undefined, C.port)) return json(res, 403, { error: 'this address only answers its own pages' });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (url.pathname.startsWith('/runs/')) {
       const r = await fetch(`http://127.0.0.1:${C.aguiPort}${url.pathname}`);
       res.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'text/plain' }); return res.end(await r.text());
     }
+    // The old three pages are one app now; their addresses still work.
+    const moved: Record<string, string> = { '/today.html': '/#/today', '/confirm.html': '/#/facts' };
+    if (moved[url.pathname]) { res.writeHead(302, { location: moved[url.pathname] }); return res.end(); }
     const f = inside(C.ui, join(C.ui, url.pathname === '/' ? 'index.html' : url.pathname)) ?? '';
     if (!f || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream' }); res.end(readFileSync(f));
+    // The page may only talk to this bridge: no outside scripts, styles, images, fonts or requests.
+    const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+    res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream', 'cache-control': 'no-store', ...(extname(f) === '.html' ? { 'content-security-policy': csp, 'referrer-policy': 'no-referrer' } : {}) }); res.end(readFileSync(f));
   } catch (e) { log(e); json(res, 500, { error: String(e) }); }
 }).listen(C.port, '127.0.0.1', () => {
   try { if (C.pull) log('pipeline', runPipeline()); } catch (e) { log('pipeline failed', String(e)); }
   rebuild();
-  log(`live lab on http://127.0.0.1:${C.port}/  (Ctrl-C stops it and the core)`);
+  // Jobs but no list yet: build today's list once at launch, so the first screen is not empty.
+  if (C.stateBin && C.stateDb && index.length && coreCall('today_last', {}).data === null) coreCall('today', {});
+  const at = `http://127.0.0.1:${C.port}/`;
+  log(`live lab on ${at}  (Ctrl-C stops it and the core)`);
+  if (C.open) { try { spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [at], { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch { /* open it by hand */ } }
 });
 process.on('SIGINT', () => { loop.kill(); agui.kill(); process.exit(0); });
 process.on('SIGTERM', () => { loop.kill(); agui.kill(); process.exit(0); });

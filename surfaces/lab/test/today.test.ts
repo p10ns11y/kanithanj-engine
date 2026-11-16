@@ -1,26 +1,8 @@
-// Thin Today/Queue/Profile client: key tokens out, screen in (synthetic data only).
+// Thin client of the core's screens: key tokens and taps out, the core's words in (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { token, render, mic, detail, claimDetail, cover, type Row, type Claim, type Screen, type View } from '../src/today/today';
+import { token, forward, onRow, tap, typed, filterKeys, fixCommand, said, question, type View } from '../src/today/today';
 
-const row = (id: number, title: string, company: string, region: string, extra: Partial<Row> = {}): Row => ({
-  id, url: `https://jobs.example/${id}`, company, title, location: region === 'SE' ? 'Stockholm' : 'Berlin', region, age_days: 3, score: 80 - id,
-  reasons: ['+25 fullstack/product/frontend title', '+10 region SE (geo mix SE40/EU20/US40)'], pending: [],
-  match: { skill_match: 0.44, missing: ['PostgreSQL'], items: [
-    { text: '5+ years <TypeScript>', class: 'required', years: 5, years_ok: true, status: 'covered', points: 1,
-      covers: [{ skill: 'TypeScript', claim: 'project:lab:language', tier: 'proven', points: 1, unverified: null }] },
-    { text: 'PostgreSQL', class: 'required', years: null, years_ok: null, status: 'missing', points: 0,
-      covers: [{ skill: 'PostgreSQL', claim: null, tier: 'missing', points: 0, unverified: null }] },
-    { text: 'Rust', class: 'nice', years: 3, years_ok: false, status: 'missing', points: 0,
-      covers: [{ skill: 'Rust', claim: null, tier: 'missing', points: 0, unverified: 'skill:rust:declared' }] }] },
-  ...extra,
-});
-const R1 = row(1, 'Senior Product Engineer', 'Synthwave', 'SE');
-const R2 = row(2, 'Full-Stack Engineer, Agents', 'Orbitkit', 'EU', { age_days: null, pending: ['posted date unknown'], match: { skill_match: 1, missing: [], items: [] } });
 const V: View = { screen: 'today', cursor: 0, mode: 'normal', pending: '', query: '', open: false, why: false, message: null };
-const meta = { as_of: '2026-10-23', considered: 8, passed_filters: 4, shown: 2, by_region: { SE: 1, EU: 1 } };
-const items = [R1, R2].map((r) => ({ kind: 'posting' as const, id: String(r.id), label: r.title, status: null, url: r.url, row: r }));
-const S = (v: Partial<View> = {}, extra: Partial<Screen> = {}): Screen => ({ view: { ...V, ...v }, meta, count: 2, items, detail: null, ...extra });
-const C: Claim = { id: 'skill:rust:declared', predicate: 'declared', value: 'Rust', status: 'check', tier: 'declared', evidence: [{ source: 'linkedin:x', locator: 'Skills.csv row 3', quote: 'Rust' }] };
 
 describe('key tokens', () => {
   it('maps browser keys to CCM tokens and drops the rest', () => {
@@ -44,78 +26,52 @@ describe('key tokens', () => {
   });
 });
 
-describe('screen', () => {
-  it('cover chips name the claim, unverified ones score 0, missing ones say so', () => {
-    const it0 = R1.match.items;
-    expect(cover(it0[0].covers[0])).toBe('<span class="tw-c" data-state="confirmed" data-tier="proven">TypeScript ← project:lab:language · proven 1</span>');
-    expect(cover(it0[1].covers[0])).toBe('<span class="tw-c" data-state="not_found" data-tier="missing">PostgreSQL · missing</span>');
-    expect(cover(it0[2].covers[0])).toBe('<span class="tw-c" data-state="unconfirmed" data-tier="check">Rust ← skill:rust:declared · needs your yes · scores 0</span>');
+describe('keys and taps', () => {
+  it('typing stays in its text box, Tab always moves focus, Enter and Space press the focused button', () => {
+    for (const key of ['j', 'y', 'Enter', ' ', 'Escape', 'Tab']) expect(forward({ key }, 'text')).toBeNull();
+    for (const t of ['page', 'control'] as const) expect(forward({ key: 'Tab' }, t)).toBeNull();
+    expect(forward({ key: 'Enter' }, 'control')).toBeNull();
+    expect(forward({ key: ' ' }, 'control')).toBeNull();
+    expect(forward({ key: 'Enter' }, 'page')).toBe('<Enter>');
+    expect(forward({ key: ' ' }, 'page')).toBe('<Space>');
+    expect(forward({ key: 'y' }, 'control')).toBe('y');
+    expect(forward({ key: 'Escape' }, 'control')).toBe('<Esc>');
+    expect(forward({ key: 'r', ctrlKey: true }, 'page')).toBe('<C-r>');
+    expect(forward({ key: 'r', metaKey: true }, 'page')).toBeNull();
   });
-  it('three states: core state wins; confirmed scores, unconfirmed needs your yes, only not_found is missing', () => {
-    const c = { skill: 'Vue', claim: null, tier: 'missing', points: 0, unverified: null };
-    expect(cover({ ...c, state: 'not_found' })).toBe('<span class="tw-c" data-state="not_found" data-tier="missing">Vue · missing</span>');
-    expect(cover({ ...c, unverified: 'project:x:uses:vue', state: 'unconfirmed' })).toBe('<span class="tw-c" data-state="unconfirmed" data-tier="check">Vue ← project:x:uses:vue · needs your yes · scores 0</span>');
-    expect(cover({ ...c, claim: 'project:x:uses:vue', tier: 'proven', points: 1, state: 'confirmed' })).toBe('<span class="tw-c" data-state="confirmed" data-tier="proven">Vue ← project:x:uses:vue · proven 1</span>');
-    expect(cover({ ...c, claim: 'k', unverified: 'u', state: 'not_found' })).toContain('Vue · missing');
-    expect(cover({ ...c, state: 'not_found', alternative: true })).toBe('<span class="tw-c" data-state="not_found" data-tier="alternative">Vue · not found · an alternative is</span>');
-    expect(cover({ ...c, state: 'not_found', alternative: false })).toContain('Vue · missing');
-    const items = [{ text: 'TS', class: 'required', years: null, years_ok: null, status: 'needs_yes', points: 0, covers: [{ ...c, skill: 'TypeScript', unverified: 'project:a:language', state: 'unconfirmed' as const }] }];
-    const r = { ...R1, match: { skill_match: 0, missing: ['Node.js'], unconfirmed: [{ skill: 'TypeScript', claim: 'project:a:language' }, { skill: 'JavaScript', claim: 'project:b:language' }], items } };
-    const d = detail(r, false);
-    expect(d).toContain('<p class="tw-miss">Missing: Node.js</p><p class="tw-yes">Needs your yes: TypeScript, JavaScript · y confirms TypeScript (project:a:language)</p>');
-    expect(d).toContain('<li data-status="needs_yes"><span class="tw-k">required</span><span class="tw-t">TS</span><span class="tw-s">needs your yes</span>');
-    expect(d).not.toContain('Missing: TypeScript');
-    expect(detail({ ...r, match: { ...r.match, unconfirmed: [] } }, false)).not.toContain('tw-yes');
-    expect(detail({ ...r, match: { ...r.match, unconfirmed: undefined } }, false)).not.toContain('tw-yes');
-    const s = render({ ...S(), items: [{ kind: 'posting', id: '1', label: 'x', status: null, url: null, row: r }] });
-    expect(s).toContain('match 0% · missing 1 · 2 need your yes</span>');
-    expect(render({ ...S(), items: [{ kind: 'posting', id: '1', label: 'x', status: null, url: null, row: { ...r, match: { ...r.match, unconfirmed: [] } } }] })).not.toContain('need your yes</span>');
+  it('a tap on a row moves the cursor there and presses the key in one request', () => {
+    expect(onRow(0, '<Enter>')).toBe('1G<Enter>');
+    expect(onRow(11, 'n')).toBe('12Gn');
   });
-  it('posting detail explains every requirement, missing items, pending and reasons', () => {
-    expect(detail(R1, true)).toBe('<section class="tw-detail"><h2>Senior Product Engineer <small>Synthwave · Stockholm</small></h2><p class="tw-sm">skill match 44% · score 79</p><p class="tw-miss">Missing: PostgreSQL</p><ul class="tw-why"><li>+25 fullstack/product/frontend title</li><li>+10 region SE (geo mix SE40/EU20/US40)</li></ul><ol class="tw-items"><li data-status="covered"><span class="tw-k">required</span><span class="tw-t">5+ years &#60;TypeScript&#62;</span><span class="tw-s">covered</span><div><span class="tw-c" data-state="confirmed" data-tier="proven">TypeScript ← project:lab:language · proven 1</span><span class="tw-c" data-tier="proven">5+ years · met</span></div></li><li data-status="missing"><span class="tw-k">required</span><span class="tw-t">PostgreSQL</span><span class="tw-s">missing</span><div><span class="tw-c" data-state="not_found" data-tier="missing">PostgreSQL · missing</span></div></li><li data-status="missing"><span class="tw-k">nice</span><span class="tw-t">Rust</span><span class="tw-s">missing</span><div><span class="tw-c" data-state="unconfirmed" data-tier="check">Rust ← skill:rust:declared · needs your yes · scores 0</span><span class="tw-c" data-tier="missing">3+ years · short</span></div></li></ol></section>');
-    expect(detail(R2, false)).toBe('<section class="tw-detail"><h2>Full-Stack Engineer, Agents <small>Orbitkit · Berlin</small></h2><p class="tw-sm">skill match 100% · score 78</p><p class="tw-miss">Nothing required is missing.</p><p class="tw-pend">Pending: posted date unknown</p><ol class="tw-items"><li>No requirement list found in this posting.</li></ol></section>');
-    expect(detail({ ...R2, pending: ['a', 'b'] }, false)).toContain('Pending: a; b');
-    expect(detail({ ...R1, match: { ...R1.match, missing: ['A', 'B'] } }, false)).toContain('Missing: A, B</p>');
+  it('a tap first leaves whatever was being typed by keyboard', () => {
+    expect(tap({ mode: 'normal', pending: '' }, '3Gy')).toBe('3Gy');
+    expect(tap({ mode: 'search', pending: '' }, '3Gy')).toBe('<Esc>3Gy');
+    expect(tap({ mode: 'cmdline', pending: 'fix x ' }, 'gq')).toBe('<Esc>gq');
+    expect(tap({ mode: 'normal', pending: 'g' }, 'gq')).toBe('<Esc>gq');
   });
-  it('claim detail shows status, tier and evidence', () => {
-    expect(claimDetail(C)).toBe('<section class="tw-detail"><h2>Rust <small>skill:rust:declared</small></h2><p class="tw-sm">check · declared</p><ol class="tw-items"><li><span class="tw-k">linkedin:x</span>Skills.csv row 3: “Rust”</li></ol></section>');
-    expect(claimDetail({ ...C, tier: null, evidence: [] })).toBe('<section class="tw-detail"><h2>Rust <small>skill:rust:declared</small></h2><p class="tw-sm">check</p><ol class="tw-items"><li>No evidence.</li></ol></section>');
+  it('filter text becomes key tokens; empty text clears the filter', () => {
+    expect(typed('a<b')).toBe('a<lt>b');
+    expect(typed('a<<')).toBe('a<lt><lt>');
+    expect(typed('one\r\ntwo\n\nthree')).toBe('one two three');
+    expect(filterKeys('  rust <3 ')).toBe('/rust <lt>3<Enter>');
+    expect(filterKeys('')).toBe('/<Esc>');
+    expect(filterKeys('   ')).toBe('/<Esc>');
   });
-  it('today list: header, mode line, cursor, detail from the core', () => {
-    expect(render(S())).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · Enter open · y yes to a found skill · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true"><b class="tw-score">79</b><span class="tw-title">Senior Product Engineer</span><span class="tw-co">Synthwave · Stockholm</span><span class="tw-meta">SE · 3d · match 44% · missing 1</span></li><li><b class="tw-score">78</b><span class="tw-title">Full-Stack Engineer, Agents</span><span class="tw-co">Orbitkit · Berlin</span><span class="tw-meta">EU · date ? · match 100%</span></li></ol></div>');
-    expect(render(S({ cursor: 1, open: true }, { detail: R2 }))).toContain('<li aria-current="true"><b class="tw-score">78</b>');
-    expect(render(S({ open: true }, { detail: R2 }))).toContain('</ol><section class="tw-detail"><h2>Full-Stack Engineer, Agents');
-    expect(render(S({ why: true }, { detail: R1 }))).toContain('<ul class="tw-why">');
-    expect(render(S({ query: 'orbit' }))).toContain(' · ? help · filter “orbit”</p>');
-    expect(render(S({ pending: '5g' }))).toContain('<p class="tw-mode">NORMAL · 5g… · j/k');
-    expect(render(S({ mode: 'search', pending: 'a<' }))).toContain('<p class="tw-mode" data-mode="search">/a&#60;▏ · Enter keeps the filter, Esc clears it</p>');
-    expect(render(S({ mode: 'cmdline', pending: 'verify x' }))).toContain('<p class="tw-mode" data-mode="cmdline">:verify x▏ · Enter runs, Esc cancels</p>');
-    expect(render(S({ message: 'counts work <only> on moves' }))).toContain('</p><p class="tw-msg">counts work &#60;only&#62; on moves</p><div');
-    expect(render(S({}, { items: [], count: 0 }))).toBe('<p class="tw-head">2 shown of 4 that passed filters (8 open) · SE 1 · EU 1 · as of 2026-10-23</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · Enter open · y yes to a found skill · w why · o open posting · / search · R refresh · gq queue · gp profile · u undo · ? help</p><p class="tw-empty">No postings match.</p>');
-    expect(render(S({}, { meta: { ...meta, as_of: '<x>' } }))).toContain('as of &#60;x&#62;');
-    expect(render(S({}, { meta: null }))).toContain('<p class="tw-head">Today · 2 claims</p>');
+  it('the fix command is one line', () => {
+    expect(fixCommand('cv:1:statement', '  Team  Lead\n 2019 ')).toBe(':fix cv:1:statement Team Lead 2019');
+    expect(fixCommand('a', 'b')).toBe(':fix a b');
   });
-  it('queue and profile lists show claims', () => {
-    const q: Screen = { view: { ...V, screen: 'queue' }, meta: null, count: 1, items: [{ kind: 'claim', id: C.id, label: C.id, status: 'check', url: null, row: C }], detail: null };
-    expect(render(q)).toBe('<p class="tw-head">Queue · 1 to check</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · y verify · n reject (final) · e fix · Enter open · . repeat · u undo · Ctrl-r redo · gt today</p><div class="tw-grid"><ol class="tw-list"><li aria-current="true" data-status="check"><b class="tw-score">check</b><span class="tw-title">Rust</span><span class="tw-co">skill:rust:declared</span><span class="tw-meta">declared</span></li></ol></div>');
-    const p: Screen = { ...q, view: { ...q.view, screen: 'profile', open: true }, items: [{ ...q.items[0], row: { ...C, tier: null } }], detail: C };
-    const h = render(p);
-    expect(h).toContain('<p class="tw-head">Profile · 1 claims</p><p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p><p class="tw-mode">NORMAL · j/k move · o reopen · y verify · e fix · Enter open · u undo · Ctrl-r redo · gt today</p>');
-    expect(h).toContain('<span class="tw-meta">declared</span>');
-    expect(h).toContain('<section class="tw-detail"><h2>Rust');
-    expect(render({ ...q, items: [], count: 0 })).toContain('<p class="tw-empty">Nothing here.</p>');
+  it('says the plain notice, else the message, and nothing while a question waits', () => {
+    expect(said(V)).toBeNull();
+    expect(said({ ...V, message: 'counts work only on moves' })).toEqual({ text: 'counts work only on moves', undo: false });
+    expect(said({ ...V, message: 'claim_verify: x verified · u undoes', notice: { text: 'Confirmed “Rust”.', undo: true } })).toEqual({ text: 'Confirmed “Rust”.', undo: true });
+    expect(said({ ...V, notice: null, message: 'm' })).toEqual({ text: 'm', undo: false });
+    expect(said({ ...V, message: 'm', notice: { text: 'n', undo: true }, readback: { prompt: 'p', source: 'keys' } })).toBeNull();
   });
-  it('voice: mic state, readback instead of the message, action strip', () => {
-    const q: Screen = { view: { ...V, screen: 'queue' }, meta: null, count: 1, items: [{ kind: 'claim', id: C.id, label: C.id, status: 'check', url: null, row: C }], detail: null };
-    expect(mic(q)).toBe('<p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open</p>');
-    expect(mic({ ...q, voice: { mic: 'listening', note: null } })).toBe('<p class="tw-mic" data-mic="listening">● listening · say “stop listening” or :mute</p>');
-    expect(mic({ ...q, voice: { mic: 'ptt', note: null } })).toBe('<p class="tw-mic" data-mic="ptt">● push to talk · hold the mic button</p>');
-    expect(mic({ ...q, voice: { mic: 'muted', note: 'after <crash>' } })).toBe('<p class="tw-mic" data-mic="muted">○ mic closed · :listen or :ptt to open · after &#60;crash&#62;</p>');
-    const rb = render({ ...q, view: { ...q.view, message: 'hidden', readback: { prompt: 'Reject <x>? · y or Enter: yes', source: 'keys' } } });
-    expect(rb).toContain('<p class="tw-readback" role="alert">Reject &#60;x&#62;? · y or Enter: yes</p>');
-    expect(rb).not.toContain('hidden');
-    const strip = render({ ...q, view: { ...q.view, message: '✓ next  ·  ✗ submit it: nothing is ever submitted by voice', readback: null } });
-    expect(strip).toContain('<p class="tw-msg">✓ next  ·  ✗ submit it: nothing is ever submitted by voice</p>');
-    expect(strip).not.toContain('tw-readback');
+  it('asks in the plain question when the core sent one', () => {
+    expect(question(V)).toBeNull();
+    expect(question({ ...V, readback: null })).toBeNull();
+    expect(question({ ...V, readback: { prompt: 'Reject x? · y or Enter: yes', source: 'keys' } })).toBe('Reject x? · y or Enter: yes');
+    expect(question({ ...V, readback: { prompt: 'Reject x?', question: 'Mark “Rust” as not true?', source: 'keys' } })).toBe('Mark “Rust” as not true?');
   });
 });

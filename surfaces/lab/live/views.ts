@@ -1,0 +1,180 @@
+// What each place in the app looks like: data in, HTML text out. No requests and no state here; the words come from
+// src/app/words.ts and every number from the core. Buttons carry data-* names; live/app.ts listens for them.
+import type { Screen, Row, Claim } from '../src/today/today';
+import { said } from '../src/today/today';
+import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, type Setup, type Empty } from '../src/app/words';
+import type { Posting } from '../src/live/search';
+import type { Pack } from '../src/live/packs';
+import { copyable } from '../src/live/copy';
+import { ageDays } from '../src/live/search';
+import { hashOf, webUrl } from '../src/app/route';
+
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const chip = (f: { text: string; tone: string }) => `<span class="chip ${f.tone}">${esc(f.text)}</span>`;
+const applyHref = (url: string) => esc(hashOf({ name: 'apply', url }));
+// A link to the job post, only when its address is a web address.
+const out = (url: string, label: string, cls = 'btn') => (webUrl(url) ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ↗</a>` : '');
+
+function emptyCard(e: Empty): string {
+  const a = e.action;
+  const btn = !a ? '' : a.go ? `<a class="btn primary" href="${esc(a.go)}">${esc(a.label)}</a>` : `<button class="primary" data-keys="${esc(a.keys)}" data-k="empty">${esc(a.label)}</button>`;
+  return `<section class="card empty"><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>${btn ? `<div class="row">${btn}</div>` : ''}</section>`;
+}
+
+// The core's last outcome in plain words, with Undo only when undo would work.
+function saidLine(s: Screen): string {
+  const n = said(s.view);
+  return `<div id="said" role="status" aria-live="polite">${n ? `<p class="said"><span>${esc(n.text)}</span>${n.undo ? '<button data-keys="u" data-k="undo">Undo</button>' : ''}</p>` : ''}</div>`;
+}
+// While he types a filter or a command by keyboard, show what the core has so far.
+function typing(s: Screen): string {
+  const v = s.view;
+  if (v.mode === 'search') return `<p class="keys" role="status">Filter: <b>${esc(v.pending)}</b>▏ Press Enter to keep it, Esc to clear.</p>`;
+  if (v.mode === 'cmdline') return `<p class="keys" role="status">Command: <b>${esc(v.pending)}</b>▏ Press Enter to run it, Esc to cancel.</p>`;
+  return '';
+}
+const filterBox = (s: Screen, label: string) => `<form class="filter" data-form="filter" role="search"><label class="sr" for="flt">${label}</label><input id="flt" type="search" name="q" value="${esc(s.view.query)}" placeholder="${label}" autocomplete="off" data-k="flt"><button data-k="flt-go">Filter</button></form>`;
+
+// ---------- Today ----------
+function jobDetail(r: Row, s: Screen): string {
+  const c = jobCard(r), cov = coverage(r.match), un = r.match.unconfirmed?.[0];
+  const reqs = r.match.items.map((i) => { const q = requirement(i); return `<li><div class="top-line"><span class="kind">${esc(q.kind)}</span>${chip({ text: q.state, tone: q.tone })}</div><p>${esc(q.text)}</p>${q.notes.length ? `<p class="small quiet">${q.notes.map(esc).join(' · ')}</p>` : ''}</li>`; }).join('');
+  return `<article class="card detail" aria-labelledby="dt">
+    <button class="link back" data-keys="h" data-k="back">← Back to the list</button>
+    <div><h2 id="dt">${esc(c.title)}</h2><p class="quiet">${esc(c.firm)} · ${esc(c.place)} · ${esc(c.posted)}</p></div>
+    <div class="scoreline"><b>${c.score}</b><span>out of 100</span><button class="link" data-keys="w" aria-expanded="${s.view.why}" aria-controls="why" data-k="why">${s.view.why ? 'Hide how it adds up' : 'How this score adds up'}</button></div>
+    ${s.view.why ? `<ul class="why" id="why">${r.reasons.map((x) => { const p = reason(x); return `<li><b>${esc(p.points)}</b><span>${esc(p.text)}</span></li>`; }).join('')}</ul>` : ''}
+    ${un ? `<div class="note-line ask"><span>Is this true about you? <b>${esc(un.skill)}</b></span><button data-keys="y" data-k="skill-yes">Yes, I have this</button></div>` : ''}
+    <p class="note-line ${cov.tone}">${esc(cov.text)}</p>
+    ${r.pending.length ? `<p class="small quiet">Not known yet: ${r.pending.map(esc).join('; ')}.</p>` : ''}
+    ${reqs ? `<h3>What the job asks for</h3><ol class="reqs">${reqs}</ol>` : ''}
+    <div class="acts"><a class="btn primary big" href="${applyHref(r.url)}" data-k="start">Start application</a>${out(r.url, 'Read the job post')}</div>
+  </article>`;
+}
+
+export function todayView(s: Screen, setup: Setup, today: string): string {
+  const head = listHead(s.meta, today);
+  const top = `<header class="head"><div class="row"><h1>Today</h1><button data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : 'Refresh'}</button></div><p class="quiet">${esc(head.text)}</p></header>${saidLine(s)}${typing(s)}`;
+  if (!s.items.length) return `${top}${emptyCard(empty('today', s.view.query, setup))}`;
+  const list = s.items.map((it, i) => {
+    const c = jobCard(it.row as Row);
+    return `<li><button class="job" data-row="${i}" data-k="row-${i}"${i === s.view.cursor ? ' aria-current="true"' : ''}><span class="score"><b>${c.score}</b><small>of 100</small></span><span class="what"><strong>${esc(c.title)}</strong><span>${esc(c.firm)} · ${esc(c.place)}</span><span class="small quiet">${esc(c.posted)}</span>${c.flags.length ? `<span class="flags">${c.flags.map(chip).join('')}</span>` : ''}</span></button></li>`;
+  }).join('');
+  const d = s.detail && 'match' in s.detail ? jobDetail(s.detail as Row, s) : `<section class="card detail empty"><h2>Pick a job</h2><p>Tap a job to see why it scored what it did, and to start applying.</p></section>`;
+  return `${top}<div class="tools">${filterBox(s, 'Filter today’s jobs')}</div><div class="split"${s.view.open ? ' data-open' : ''}><ol class="list" aria-label="Today’s jobs, best first">${list}</ol>${d}</div>`;
+}
+
+// ---------- Facts ----------
+const ACT: Record<string, [string, string]> = { yes: ['y', 'Yes, true'], no: ['n', 'Not true'], reopen: ['o', 'Check again'] };
+export function factsView(s: Screen, setup: Setup, fixing: string | null): string {
+  const all = s.view.screen === 'profile', toCheck = setup.facts.check ?? 0;
+  const top = `<header class="head"><h1>Your facts</h1><p class="quiet">Only facts you confirm count towards a job’s score or go into an answer. Nothing is deleted.</p></header>
+    <nav class="tabs" aria-label="Which facts"><a href="#/facts"${all ? '' : ' aria-current="page"'}>To check${toCheck ? ` <span class="chip ask">${toCheck}</span>` : ''}</a><a href="#/facts/all"${all ? ' aria-current="page"' : ''}>All facts</a></nav>${saidLine(s)}${typing(s)}`;
+  if (!s.items.length) return `${top}${emptyCard(empty(s.view.screen, s.view.query, setup))}`;
+  const cards = s.items.map((it, i) => {
+    const c = it.row as Claim, f = fact(c);
+    const acts = fixing === c.id
+      ? `<form class="fix" data-form="fix" data-id="${esc(c.id)}"><label for="fx">The right wording</label><input id="fx" type="text" name="value" value="${esc(c.value)}" autocomplete="off" data-k="fx"><div class="row"><button class="primary" data-k="fx-save">Save my wording</button><button type="button" data-fix="" data-k="fx-cancel">Cancel</button></div></form>`
+      : f.actions.length ? `<div class="row">${f.actions.map((a) => a === 'fix' ? `<button data-fix="${esc(c.id)}" data-k="fix-${i}">Fix the wording</button>` : `<button${a === 'yes' ? ' class="primary"' : ''} data-row-keys="${i}:${ACT[a][0]}" data-k="${a}-${i}">${ACT[a][1]}</button>`).join('')}</div>` : '';
+    return `<li class="fact${f.actions.length ? '' : ' done'}"${i === s.view.cursor ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">${esc(f.kind)}</span>${chip({ text: f.status, tone: f.tone })}</div><h3>${esc(f.title)}</h3>${f.quote ? `<blockquote>“${esc(f.quote)}”<br><span class="small">Source: ${esc(f.from)}</span></blockquote>` : `<p class="small quiet">${esc(f.from)}</p>`}${acts}</li>`;
+  }).join('');
+  return `${top}<div class="tools">${filterBox(s, 'Filter these facts')}</div><ol class="facts">${cards}</ol>`;
+}
+
+// ---------- Find ----------
+const PLACE: Record<string, string> = { remote: 'Remote', hybrid: 'Part remote', onsite: 'On site' };
+export function resultRows(rows: Posting[], today: string, scores: Map<string, number>): string {
+  return rows.map((r) => {
+    const a = ageDays(r.posted, today), score = scores.get(r.url);
+    const flags = [r.status === 'open' ? chip({ text: 'Still open', tone: 'good' }) : '', r.past ? chip({ text: r.past === 'applied' ? 'You applied before' : 'They said no before', tone: 'plain' }) : '',
+      score !== undefined ? chip({ text: `On today’s list · ${score} of 100`, tone: 'plain' }) : '', r.pack ? chip({ text: 'Answers ready', tone: 'good' }) : ''].join('');
+    return `<li class="res"><div class="what"><strong>${esc(r.title)}</strong><span>${esc(r.firm)} · ${esc(r.location || 'place not given')} · ${PLACE[r.workplace] ?? esc(r.workplace)}</span><span class="small quiet">Posted ${ago(a)}</span>${flags ? `<span class="flags">${flags}</span>` : ''}</div>
+      <div class="row">${out(r.url, 'Job post')}<a class="btn primary" href="${applyHref(r.url)}">${r.pack ? 'Continue' : 'Apply'}</a></div></li>`;
+  }).join('');
+}
+const pick = (name: string, value: string, label: string, on = false) => `<label class="pick"><input type="checkbox" name="${name}" value="${value}"${on ? ' checked' : ''}><span>${label}</span></label>`;
+export function findView(): string {
+  return `<header class="head"><h1>Find a job</h1><p class="quiet">Every open job in your list. Jobs that have closed are left out.</p></header>
+  <form id="filters" class="filters" autocomplete="off" role="search">
+    <label class="sr" for="q">Search by company, job title or place</label><input id="q" name="q" type="search" placeholder="Search by company, job title or place" data-k="q">
+    <details><summary>More filters</summary><div class="more-filters">
+    <fieldset><legend>Where</legend>${pick('region', 'SE', 'Sweden', true)}${pick('region', 'EU', 'Europe', true)}${pick('region', 'US', 'United States')}${pick('workplace', 'remote', 'Remote', true)}${pick('workplace', 'hybrid', 'Part remote', true)}${pick('workplace', 'onsite', 'On site', true)}</fieldset>
+    <fieldset><legend>Kind of work</legend>${pick('role', 'fullstack', 'Full-stack')}${pick('role', 'frontend', 'Frontend')}${pick('role', 'backend', 'Backend')}${pick('role', 'platform', 'Platform')}${pick('role', 'fde', 'Customer-facing engineer')}${pick('role', 'applied', 'Applied SI')}</fieldset>
+    <fieldset><legend>Level</legend>${pick('seniority', 'mid', 'Mid')}${pick('seniority', 'senior', 'Senior')}${pick('seniority', 'staff', 'Staff')}${pick('seniority', 'lead', 'Lead')}</fieldset>
+    <fieldset><legend>How new</legend><label for="age" class="sr">Posted within</label><select id="age" name="maxAge"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="21" selected>Last 21 days</option><option value="45">Last 45 days</option><option value="">Any time</option></select>
+      ${pick('undated', '1', 'Include jobs with no date')}${pick('past', '1', 'Include jobs I applied to before')}</fieldset></div></details>
+  </form>
+  <p id="count" class="quiet" role="status"></p><ol id="results" class="results" aria-label="Jobs"></ol>`;
+}
+
+// ---------- Applications ----------
+export function applicationsView(packs: Pack[]): string {
+  const head = `<header class="head"><h1>Applications</h1><p class="quiet">Jobs you have answers ready for. Sending is always yours, on their site.</p></header>`;
+  if (!packs.length) return `${head}${emptyCard({ title: 'No applications started', text: 'Pick a job from today’s list and press Start application. Your answers for it are kept here.', action: { label: 'See today’s jobs', go: '#/today' } })}`;
+  return `${head}<ol class="results">${packs.map((p) => `<li class="res"><div class="what"><strong>${esc(p.role)}</strong><span>${esc(p.firm)}</span><span class="flags">${chip(p.fields.length ? { text: `${p.fields.length} answers ready`, tone: 'good' } : { text: 'No answers yet', tone: 'plain' })}${note(p.note).ready ? chip({ text: 'Note written', tone: 'good' }) : ''}</span>${p.url ? '' : `<span class="small quiet">This one has no link to its job post, so it cannot be opened from here.</span>`}</div>
+    ${p.url ? `<div class="row"><a class="btn primary" href="${applyHref(p.url)}">Continue</a></div>` : ''}</li>`).join('')}</ol>`;
+}
+
+// ---------- Apply ----------
+export interface Applying { url: string; row: Posting | null; pack: (Pack & { cvAlt?: string[] }) | null; today: string; opened: boolean; sent: boolean; due: string | null; followups: string; problem: string; busy: string }
+function answers(p: Pack & { cvAlt?: string[] }): string {
+  const c = cv(p), n = note(p.note), file = (f: string) => `/api/file?path=${encodeURIComponent(f)}`;
+  const cvLine = `<p class="note-line${c.ready ? ' good' : ''}">${esc(c.text)}${c.ready ? ` <a href="${file(`${p.dir}/${p.cv.name}`)}" target="_blank">Open it</a>` : (p.cvAlt ?? []).map((f) => ` <a href="${file(f)}" target="_blank">${esc(f)}</a>`).join(' ·')}</p>`;
+  const rows = p.fields.map((f, i) => {
+    const k = copyable(f.value);
+    return f.his ? `<li class="ans yours"><h3>${esc(f.label)}${f.required ? ' (required)' : ''}</h3><p>You type this one yourself on the job page.</p></li>`
+      : `<li class="ans"><h3>${esc(f.label)}${f.required ? ' (required)' : ''}</h3><p>${esc(k.text)}</p><button data-copy="${esc(k.text)}" data-k="copy-${i}" aria-label="Copy ${esc(f.label)}">Copy</button></li>`;
+  }).join('');
+  const letter = n.ready ? `<pre class="letter">${esc(copyable(p.note).text)}</pre><div class="row"><button data-copy="${esc(copyable(p.note).text)}" data-k="copy-note">Copy the note</button></div>` : `<p class="quiet">${esc(n.text)}</p>`;
+  return `<section class="card"><h2>Your answers</h2>${cvLine}${rows ? `<ul class="answers">${rows}</ul>` : '<p class="quiet">No answers are saved for this job’s form yet. Fill the form on the job page yourself.</p>'}</section>
+    <section class="card"><h2>Note to the hiring team</h2>${letter}</section>`;
+}
+export function applyView(a: Applying): string {
+  const r = a.row;
+  const head = `<header class="head"><p><a href="#/today">← Today</a></p><h1>${r ? esc(r.title) : 'This job'}</h1>${r ? `<p class="quiet">${esc(r.firm)} · ${esc(r.location || 'place not given')} · Posted ${ago(ageDays(r.posted, a.today))}</p>` : ''}</header>`;
+  if (!r) return `${head}<section class="card empty"><h2>This job is not in your list</h2><p>${esc(a.problem || 'It may have closed or been removed.')}</p><div class="row"><a class="btn primary" href="#/find">Find a job</a></div></section>`;
+  const steps = applySteps({ ready: !!a.pack, opened: a.opened, sent: a.sent });
+  const rail = `<ol class="steps" aria-label="Steps">${steps.map((s) => `<li data-state="${s.state}"${s.state === 'now' ? ' aria-current="step"' : ''}><span>${esc(s.title)}${s.state === 'done' ? '<span class="sr"> (done)</span>' : ''}</span></li>`).join('')}</ol>`;
+  const busy = a.busy ? ' disabled' : '';
+  const now = a.sent
+    ? `<section class="card now" aria-live="polite"><svg class="tick" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 25l9 9 19-20"/></svg><h2>Sent, and written down.</h2><p>${a.due ? `A reminder to follow up is set for ${esc(a.due)}.` : 'It is in your record.'}</p>${a.followups ? `<pre class="letter">${esc(a.followups)}</pre>` : ''}<div class="row"><a class="btn primary big" href="#/today">Back to today’s jobs</a></div></section>`
+    : a.opened
+      ? `<section class="card now"><h2>Did you press Submit on their site?</h2><p class="quiet">Fill their form with the answers below and send it yourself. This app never sends anything for you.</p><div class="row"><button class="primary big" data-act="sent" data-k="sent"${busy}>Yes, I submitted it</button><button data-act="open" data-k="open"${busy}>Open the job page again ↗</button></div></section>`
+      : a.pack
+        ? `<section class="card now"><h2>Ready when you are</h2><p class="quiet">The job page opens in a new tab. Fill their form with the answers below, then press Submit there yourself.</p><div class="row"><button class="primary big" data-act="open" data-k="open"${busy}>Open the job page ↗</button></div></section>`
+        : `<section class="card now"><h2>No answers are saved for this job yet</h2><p class="quiet">Make a first set from the facts you confirmed, or go straight to the job page and fill it in yourself.</p><div class="row"><button class="primary big" data-act="draft" data-k="draft"${busy}>${a.busy === 'draft' ? 'Getting them ready…' : 'Get my answers ready'}</button><button data-act="open" data-k="open"${busy}>Open the job page ↗</button></div></section>`;
+  return `${head}${rail}${a.problem ? `<p class="said" role="alert">${esc(a.problem)}</p>` : ''}${now}${a.pack && !a.sent ? answers(a.pack) : ''}`;
+}
+
+// ---------- First run ----------
+export function startView(setup: Setup, saidText: string): string {
+  const steps = startSteps(setup);
+  const act: Record<string, string> = {
+    jobs: setup.canAdd && setup.ownJobs ? `<label class="btn file${steps[0].next ? ' primary' : ''}">Choose a jobs file<input type="file" data-add="jobs" accept=".jsonl,.json,.txt" aria-label="Choose a jobs file"></label>` : '',
+    facts: setup.canAdd ? `<label class="btn file${steps[1].next ? ' primary' : ''}">Choose a facts file<input type="file" data-add="facts" accept=".md,.txt" aria-label="Choose a facts file"></label>` : '',
+    check: `<a class="btn${steps[2].next ? ' primary' : ''}" href="#/facts">Check my facts</a>`,
+  };
+  const ready = steps.every((x) => x.done || x.id === 'check') && setup.jobs > 0;
+  return `<header class="head"><h1>${ready ? 'You are set up' : 'Welcome'}</h1><p class="quiet">This app finds the jobs that fit you best, keeps your answers ready, and leaves pressing Submit to you. Everything stays on this computer.</p></header>
+    ${saidText ? `<p class="said" role="status">${esc(saidText)}</p>` : ''}
+    <ol class="start">${steps.map((x) => `<li${x.done ? ' data-done' : ''}${x.next ? ' data-next' : ''}><h2>${esc(x.title)}${x.done ? '<span class="sr"> (done)</span>' : ''}</h2><p class="quiet">${esc(x.text)}</p>${x.said ? `<p class="small"><b>${esc(x.said)}</b></p>` : ''}<div class="row">${act[x.id]}</div></li>`).join('')}</ol>
+    ${setup.jobs > 0 ? '<div class="row"><a class="btn primary big" href="#/today">See today’s jobs</a></div>' : ''}`;
+}
+
+// ---------- More menu and keys ----------
+export function moreMenu(screen: Screen | null, agent: { on: boolean; says: string }): string {
+  const mic = screen?.voice?.mic ?? 'muted';
+  return `<div class="body"><h2 id="sheet-title">More</h2><div class="menu">
+    <button data-go="#/start">Add jobs or facts</button>
+    <button data-menu-keys="gtR">Rebuild today’s list</button>
+    <button data-menu-keys="u">Undo the last change</button>
+    <button data-menu-keys="<C-r>">Do it again (redo)</button>
+    <button data-menu-cmd="${mic === 'muted' ? ':ptt' : ':mute'}">${mic === 'muted' ? 'Turn on hold-to-talk (voice stays on this computer)' : 'Turn off voice'}</button>
+    <button data-menu="keys">Keyboard shortcuts</button>
+    <button data-menu="agent" data-to="${agent.on ? 'off' : 'on'}">${agent.on ? 'Turn SI agent tools off' : 'Let an SI agent in this browser read Today (it cannot press anything)'}</button></div>
+    <p class="small quiet">${esc(agent.says)}</p>
+    <div class="row"><button data-menu="close" class="primary">Close</button></div></div>`;
+}
+export function keysSheet(screen: Screen['view']['screen']): string {
+  return `<div class="body"><h2 id="sheet-title">Keyboard shortcuts</h2><p class="small quiet">Optional. Everything here also has a button on screen.</p><dl class="keytable">${shortcuts(screen).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><div class="row"><button data-menu="close" class="primary">Close</button></div></div>`;
+}

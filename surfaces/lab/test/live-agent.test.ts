@@ -1,10 +1,10 @@
 // Live agent surface: opt-in, read and move only. Synthetic inputs; the port is a fake.
 import { describe, it, expect, vi } from 'vitest';
-import { liveTools, optIn, viewKeys, searchParams, AGENT_KEY, type LivePort, type LiveTool } from '../src/live/agent';
+import { liveTools, optIn, viewKeys, searchParams, AGENT_KEY, FACTS_HIDDEN, type LivePort, type LiveTool } from '../src/live/agent';
 
 const fake = (over: Partial<LivePort> = {}) => {
   const p = { view: vi.fn(async (): Promise<unknown> => ({ view: { screen: 'today', mode: 'normal', pending: '' } })), keys: vi.fn(async (k: string) => ({ keys: k })), search: vi.fn(async (q: URLSearchParams) => ({ q: q.toString() })), ...over };
-  const by = (page: 'index' | 'today') => Object.fromEntries(liveTools(p, page).map((t) => [t.name, t])) as Record<LiveTool['name'], LiveTool>;
+  const by = (_page?: string) => Object.fromEntries(liveTools(p).map((t) => [t.name, t])) as Record<LiveTool['name'], LiveTool>;
   return { p, by };
 };
 
@@ -24,9 +24,9 @@ describe('opt-in', () => {
 });
 
 describe('Today keys', () => {
-  it.each(['j', 'k', '3j', '12k', 'gg', 'G', 'gt', 'gq', 'gp', '<Enter>', 'h', 'w', '?', '2j<Enter>w', 'gqjjgp'])('allows view keys: %s', (k) =>
+  it.each(['j', 'k', '3j', '12k', 'gg', 'G', 'gt', '<Enter>', 'w', '?', '2j<Enter>w', 'gtjjgg'])('allows view keys: %s', (k) =>
     expect(viewKeys(k)).toBe(k));
-  it.each(['y', 'n', 'e', 'o', 'u', '.', 'R', ':listen', ':ptt', '/x', '<C-r>', '<Esc>', 'jy', 'j:', '123j', 'g', 'gx', '<Enter', ' ', '', 'j'.repeat(65)])('refuses: %s', (k) =>
+  it.each(['gq', 'gp', 'h', 'jh', 'gtgq', 'y', 'n', 'e', 'o', 'u', '.', 'R', ':listen', ':ptt', '/x', '<C-r>', '<Esc>', 'jy', 'j:', '123j', 'g', 'gx', '<Enter', ' ', '', 'j'.repeat(65)])('refuses: %s', (k) =>
     expect(viewKeys(k)).toBeNull());
   it('refuses non-strings', () => { for (const k of [undefined, null, 3, ['j']]) expect(viewKeys(k)).toBeNull(); });
   it('allows exactly 64 characters', () => expect(viewKeys('j'.repeat(64))).toBe('j'.repeat(64)));
@@ -54,9 +54,9 @@ describe('search filters', () => {
 });
 
 describe('tools', () => {
-  it('index gets search only; today gets three; names and hints exact', () => {
+  it('three tools; names and hints exact', () => {
     const { by } = fake();
-    expect(Object.keys(by('index'))).toEqual(['jobs_search']);
+    expect(Object.keys(by())).toEqual(['today_view', 'today_nav', 'jobs_search']);
     expect(Object.fromEntries(Object.values(by('today')).map((t) => [t.name, t.annotations]))).toEqual({
       today_view: { readOnlyHint: true, untrustedContentHint: true },
       today_nav: { readOnlyHint: false, destructiveHint: false, untrustedContentHint: true },
@@ -73,6 +73,17 @@ describe('tools', () => {
     expect(await by('today').today_view.run({})).toEqual({ ok: true, data: { view: { screen: 'today', mode: 'normal', pending: '' } } });
     expect(p.view).toHaveBeenCalledTimes(1);
   });
+  it('today_view never returns a fact list', async () => {
+    expect(FACTS_HIDDEN).toBe('This screen lists facts about him. Tools cannot read it or move in it.');
+    for (const screen of ['queue', 'profile']) {
+      const { by } = fake({ view: vi.fn(async () => ({ view: { screen, cursor: 2 }, items: [{ id: 'skill:rust', row: { value: 'Rust' } }], detail: { value: 'Rust' } })) });
+      expect(await by().today_view.run({})).toEqual({ ok: true, data: { view: { screen }, hidden: FACTS_HIDDEN } });
+    }
+    for (const v of [null, {}, { view: {} }]) {
+      const { by } = fake({ view: vi.fn(async () => v) });
+      expect(await by().today_view.run({})).toEqual({ ok: true, data: { view: { screen: null }, hidden: FACTS_HIDDEN } });
+    }
+  });
   it('today_nav forwards allowed keys only', async () => {
     const { p, by } = fake();
     const t = by('today').today_nav;
@@ -83,20 +94,23 @@ describe('tools', () => {
     expect(p.keys).toHaveBeenCalledWith('2j<Enter>');
   });
   it.each([
-    [{ view: { mode: 'cmdline', pending: 'listen' } }, 'Today is in cmdline mode with "listen" pending; only he can finish or leave it'],
-    [{ view: { mode: 'search', pending: '' } }, 'Today is in search mode with "" pending; only he can finish or leave it'],
-    [{ view: { mode: 'normal', pending: 'g' } }, 'Today is in normal mode with "g" pending; only he can finish or leave it'],
-    [{}, 'Today is in an unknown mode with "" pending; only he can finish or leave it'],
-    [null, 'Today is in an unknown mode with "" pending; only he can finish or leave it'],
+    [{ view: { screen: 'today', mode: 'cmdline', pending: 'listen' } }, 'Today is in cmdline mode with "listen" pending; only he can finish or leave it'],
+    [{ view: { screen: 'today', mode: 'search', pending: '' } }, 'Today is in search mode with "" pending; only he can finish or leave it'],
+    [{ view: { screen: 'today', mode: 'normal', pending: 'g' } }, 'Today is in normal mode with "g" pending; only he can finish or leave it'],
+    [{ view: { screen: 'today' } }, 'Today is in an unknown mode with "" pending; only he can finish or leave it'],
+    [{ view: { screen: 'queue', mode: 'normal', pending: '' } }, FACTS_HIDDEN],
+    [{ view: { screen: 'profile', mode: 'normal', pending: '' } }, FACTS_HIDDEN],
+    [{}, FACTS_HIDDEN],
+    [null, FACTS_HIDDEN],
   ])('today_nav sends nothing unless Today is in normal mode with nothing pending (%j)', async (v, error) => {
     const { p, by } = fake({ view: vi.fn(async () => v) });
     expect(await by('today').today_nav.run({ keys: 'j' })).toEqual({ ok: false, error });
     expect(p.keys).not.toHaveBeenCalled();
   });
   it('today_nav never answers a yes/no question', async () => {
-    const { p, by } = fake({ view: vi.fn(async () => ({ view: { mode: 'normal', pending: '', readback: { prompt: 'Reject c1? Rejected is final', source: 'keys' } } })) });
+    const { p, by } = fake({ view: vi.fn(async () => ({ view: { screen: 'today', mode: 'normal', pending: '', readback: { prompt: 'Reject c1? Rejected is final', source: 'keys' } } })) });
     expect(await by('today').today_nav.run({ keys: '<Enter>' })).toEqual({ ok: false, error: 'Today is asking him: Reject c1? Rejected is final' });
-    const q = fake({ view: vi.fn(async () => ({ view: { mode: 'normal', pending: '', readback: {} } })) });
+    const q = fake({ view: vi.fn(async () => ({ view: { screen: 'today', mode: 'normal', pending: '', readback: {} } })) });
     expect(await q.by('today').today_nav.run({ keys: 'j' })).toEqual({ ok: false, error: 'Today is asking him: ' });
     expect(p.keys).not.toHaveBeenCalled();
     expect(q.p.keys).not.toHaveBeenCalled();

@@ -1,0 +1,150 @@
+// Plain words for the live app. Pure: what the core and the bridge send in, what a first-time person reads out.
+// No number is made here: every figure shown is one the core sent. Wording only, never ranking or scoring.
+import type { Claim, Match, Item, Row, Meta, View } from '../today/today';
+
+export type Tone = 'good' | 'ask' | 'plain' | 'done';
+
+export function ago(days: number | null): string {
+  if (days === null) return 'date not known';
+  if (days <= 0) return 'today';
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+// A job on the Today list. One number: the core's score out of 100. The flags are counts the core sent.
+export interface JobCard { score: number; title: string; firm: string; place: string; posted: string; flags: { text: string; tone: Tone }[] }
+export function jobCard(r: Row): JobCard {
+  const flags: JobCard['flags'] = [];
+  const un = r.match.unconfirmed?.length ?? 0;
+  if (un) flags.push({ text: `${plural(un, 'skill needs', 'skills need')} your yes`, tone: 'ask' });
+  if (r.match.missing.length) flags.push({ text: `${plural(r.match.missing.length, 'requirement', 'requirements')} not in your facts`, tone: 'plain' });
+  return { score: r.score, title: r.title, firm: r.company, place: r.location || 'place not given', posted: `Posted ${ago(r.age_days)}`, flags };
+}
+
+// One line of the score, as the core gave it: "+25 fullstack title" -> points and words.
+export function reason(r: string): { points: string; text: string } {
+  const m = /^([+-]\d+)\s+(.*)$/.exec(r);
+  return m ? { points: m[1], text: m[2] } : { points: '', text: r };
+}
+
+// What the requirement list says overall. Good news is never shown as a warning, and nothing is claimed about a
+// job post whose requirements could not be read.
+export function coverage(m: Match): { text: string; tone: Tone } {
+  if (!m.items.length) return { text: 'This job post has no list of requirements we could read, so skills are not counted in its score.', tone: 'plain' };
+  const un = m.unconfirmed ?? [];
+  if (m.missing.length) return { text: `Not found in your facts: ${m.missing.join(', ')}.`, tone: 'plain' };
+  if (un.length) return { text: `Found in your facts but not confirmed yet: ${un.map((u) => u.skill).join(', ')}. They count once you say yes.`, tone: 'ask' };
+  return { text: 'Your confirmed facts cover everything this job requires.', tone: 'good' };
+}
+
+const CLASS: Record<string, string> = { required: 'Required', nice: 'Nice to have', unclassified: 'Mentioned' };
+const ITEM: Record<string, { text: string; tone: Tone }> = {
+  covered: { text: 'You have this', tone: 'good' },
+  partial: { text: 'Partly covered', tone: 'plain' },
+  needs_yes: { text: 'Needs your yes', tone: 'ask' },
+  missing: { text: 'Not in your facts', tone: 'plain' },
+  unscored: { text: 'Not counted', tone: 'plain' },
+};
+export function requirement(i: Item): { kind: string; text: string; state: string; tone: Tone; notes: string[] } {
+  const s = ITEM[i.status] ?? { text: i.status, tone: 'plain' as Tone };
+  const notes = i.covers.map((c) => {
+    const st = c.state ?? (c.claim ? 'confirmed' : c.unverified ? 'unconfirmed' : 'not_found');
+    if (st === 'confirmed') return `${c.skill}: confirmed`;
+    if (st === 'unconfirmed') return `${c.skill}: found, waiting for your yes`;
+    return c.alternative ? `${c.skill}: not found, but another one listed here is` : `${c.skill}: not found`;
+  });
+  if (i.years !== null) notes.push(`${i.years}+ years: ${i.years_ok ? 'met' : 'not met yet'}`);
+  return { kind: CLASS[i.class] ?? i.class, text: i.text, state: s.text, tone: s.tone, notes };
+}
+
+// The line above the Today list. `stale` is true when the list was built on another day.
+export function listHead(m: Meta | null, today: string): { text: string; stale: boolean } {
+  if (!m) return { text: 'No list has been built yet.', stale: false };
+  const stale = m.as_of !== today;
+  return { text: `${m.shown} of ${plural(m.passed_filters, 'job', 'jobs')} that fit, best first · ${stale ? `list from ${m.as_of}` : 'built today'}`, stale };
+}
+
+// A fact about the person. The id never shows; the value does. No score: a fact counts only once confirmed.
+export type FactAction = 'yes' | 'fix' | 'no' | 'reopen';
+export interface Fact { title: string; kind: string; status: string; tone: Tone; from: string; quote: string; actions: FactAction[] }
+const KIND: Record<string, string> = { statement: 'From your CV', title: 'Job title', company: 'Company', start: 'Start date', end: 'End date', declared: 'Skill', repo: 'Project', language: 'Skill' };
+const STATUS: Record<string, { text: string; tone: Tone; actions: FactAction[] }> = {
+  check: { text: 'Waiting for your answer', tone: 'ask', actions: ['yes', 'fix', 'no'] },
+  verified: { text: 'Confirmed', tone: 'good', actions: ['reopen', 'fix'] },
+  rejected: { text: 'Marked not true', tone: 'done', actions: [] },
+  superseded: { text: 'Replaced by your fix', tone: 'done', actions: [] },
+};
+export function fact(c: Claim): Fact {
+  const s = STATUS[c.status] ?? { text: c.status, tone: 'plain' as Tone, actions: [] };
+  const ev = c.evidence[0];
+  return {
+    title: c.value || '(no end date: still going)', kind: c.predicate.startsWith('uses:') ? 'Skill' : KIND[c.predicate] ?? 'Fact',
+    status: s.text, tone: s.tone, from: ev ? ev.locator : 'No source on file', quote: ev ? ev.quote : '', actions: s.actions,
+  };
+}
+
+// What the bridge knows about a first run (GET /api/setup).
+export interface Setup { demo: boolean; jobs: number; facts: Record<string, number>; applications: number; listBuilt: boolean; canAdd: boolean; ownJobs: boolean }
+export const factCount = (s: Setup) => Object.values(s.facts).reduce((a, b) => a + b, 0);
+export const isNew = (s: Setup) => s.jobs === 0 || factCount(s) === 0;
+
+// An empty list always says why it is empty and what to do next.
+export interface Empty { title: string; text: string; action: { label: string; go?: string; keys?: string } | null }
+export function empty(screen: View['screen'], query: string, s: Setup): Empty {
+  if (query) return { title: `Nothing matches “${query}”`, text: 'The filter hides everything on this list.', action: { label: 'Clear the filter', keys: '/<Esc>' } };
+  if (screen === 'today') {
+    if (s.jobs === 0) return { title: 'No jobs here yet', text: 'Add a list of jobs and the best ones for you show up here, scored and explained.', action: { label: 'Add jobs', go: '#/start' } };
+    if (!s.listBuilt) return { title: 'Today’s list is not built yet', text: `${plural(s.jobs, 'job is', 'jobs are')} waiting to be sorted.`, action: { label: 'Build today’s list', keys: 'R' } };
+    return { title: 'No job passed today’s filters', text: 'Jobs older than 30 days or outside your regions are left out of this list. All of them are still under Find.', action: { label: 'Look through all jobs', go: '#/find' } };
+  }
+  if (factCount(s) === 0) return { title: 'No facts about you yet', text: 'Add your CV facts so jobs can be matched to what you have done. Nothing is used until you confirm it.', action: { label: 'Add your facts', go: '#/start' } };
+  if (screen === 'queue') return { title: 'All checked', text: 'Every fact has your answer. Nothing is waiting for you here.', action: { label: 'See today’s jobs', go: '#/today' } };
+  return { title: 'Nothing to show', text: 'No facts are stored.', action: null };
+}
+
+// First run: three steps, each done or not, from counts the bridge sent. The first one not done is "next".
+export interface StartStep { id: 'jobs' | 'facts' | 'check'; title: string; text: string; done: boolean; next: boolean; said: string }
+export function startSteps(s: Setup): StartStep[] {
+  const facts = factCount(s), checked = facts - (s.facts.check ?? 0);
+  const steps: Omit<StartStep, 'next'>[] = [
+    { id: 'jobs', title: 'Add jobs', text: 'A file with one job per line. Your job search tool or the person who set this up can give you one.', done: s.jobs > 0, said: s.jobs ? `${plural(s.jobs, 'job', 'jobs')} added` : '' },
+    { id: 'facts', title: 'Add facts about you', text: 'A file with your CV facts, one per row, each with where it comes from.', done: facts > 0, said: facts ? `${plural(facts, 'fact', 'facts')} added` : '' },
+    { id: 'check', title: 'Say which facts are true', text: 'Only facts you confirm count towards a job’s score or go into an answer.', done: facts > 0 && checked > 0, said: facts ? `${checked} of ${facts} answered` : '' },
+  ];
+  const next = steps.findIndex((x) => !x.done);
+  return steps.map((x, i) => ({ ...x, next: i === next }));
+}
+
+// The apply flow as three steps a person recognises. `sent` comes from the core's run; `opened` is this visit's tap.
+export type StepState = 'done' | 'now' | 'later';
+export function applySteps(a: { ready: boolean; opened: boolean; sent: boolean }): { title: string; state: StepState }[] {
+  const at = a.sent ? 3 : a.opened ? 2 : a.ready ? 1 : 0;
+  const st = (i: number): StepState => (i < at ? 'done' : i === at ? 'now' : 'later');
+  return [{ title: 'Get your answers ready', state: st(0) }, { title: 'Open the job page', state: st(1) }, { title: 'Send it yourself', state: st(2) }];
+}
+
+// A note that only holds a placeholder is not a note.
+export function note(text: string): { ready: boolean; text: string } {
+  const t = text.trim();
+  const ready = t !== '' && !/\[(?:HE WRITES IT|HE FILLS IN|HIS DECISION)\]/i.test(t);
+  return { ready, text: ready ? t : 'No note is written for this job yet. A note is optional: write your own on the job page if you want one.' };
+}
+
+// The CV line, in words that say what to do.
+export function cv(p: { cv: { name: string | null; found: boolean }; cvAlt?: string[] }): { ready: boolean; text: string } {
+  if (p.cv.found) return { ready: true, text: `Your CV for this job: ${p.cv.name}` };
+  const pick = p.cvAlt?.length ? ' Pick one of your CVs below.' : ' Upload the CV you want on the job page.';
+  if (p.cv.name) return { ready: false, text: `The CV named for this job (${p.cv.name}) is not in its folder.${pick}` };
+  return { ready: false, text: `No CV is chosen for this job yet.${pick}` };
+}
+
+// Keyboard shortcuts, for people who want them. Every one of these also has a button on screen.
+export function shortcuts(screen: View['screen']): [string, string][] {
+  const move: [string, string][] = [['↓ or j', 'Next item'], ['↑ or k', 'Previous item'], ['Enter', 'Open the item'], ['Esc', 'Close or go back']];
+  const places: [string, string][] = [['g then t', 'Go to Today'], ['g then q', 'Go to facts to check'], ['g then p', 'Go to all facts']];
+  const always: [string, string][] = [['u', 'Undo the last change'], ['Ctrl + r', 'Do it again'], ['/', 'Filter this list'], ['?', 'Show this list of keys']];
+  const here: [string, string][] = screen === 'today'
+    ? [['w', 'Show or hide how the score adds up'], ['y', 'Yes to the next skill that needs it'], ['o', 'Open the job post'], ['R', 'Rebuild today’s list']]
+    : [['y', 'Yes, this is true'], ['n', 'Not true (asks first)'], ['e', 'Fix the wording (asks first)'], ...(screen === 'profile' ? [['o', 'Move a confirmed fact back to check'] as [string, string]] : [])];
+  return [...move, ...here, ...places, ...always];
+}

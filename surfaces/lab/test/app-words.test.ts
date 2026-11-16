@@ -1,0 +1,184 @@
+// Plain words for the live app: what a first-time person reads (synthetic data only).
+import { describe, it, expect } from 'vitest';
+import { ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
+import type { Row, Claim, Item, Cover } from '../src/today/today';
+
+const cover = (skill: string, extra: Partial<Cover> = {}): Cover => ({ skill, claim: null, tier: 'missing', points: 0, unverified: null, ...extra });
+const item = (extra: Partial<Item> = {}): Item => ({ text: 'TypeScript', class: 'required', covers: [], years: null, years_ok: null, status: 'covered', points: 1, ...extra });
+const row = (extra: Partial<Row> = {}): Row => ({ id: 1, url: 'https://jobs.example.test/1', company: 'Synthwave', title: 'Product Engineer', location: 'Stockholm', region: 'SE', age_days: 3, score: 79,
+  reasons: [], pending: [], match: { skill_match: 0.4, missing: [], items: [item()] }, ...extra });
+const claim = (extra: Partial<Claim> = {}): Claim => ({ id: 'skill:rust:declared', predicate: 'declared', value: 'Rust', status: 'check', tier: 'declared', evidence: [{ source: 'linkedin:x', locator: 'Skills.csv row 3', quote: 'Rust' }], ...extra });
+const setup = (extra: Partial<Setup> = {}): Setup => ({ demo: false, jobs: 12, facts: { check: 3, verified: 2 }, applications: 1, listBuilt: true, canAdd: true, ownJobs: true, ...extra });
+
+describe('dates', () => {
+  it('says how long ago in words', () => expect([null, -1, 0, 1, 2, 30].map(ago)).toEqual(['date not known', 'today', 'today', 'yesterday', '2 days ago', '30 days ago']));
+});
+
+describe('a job on the list', () => {
+  it('shows the core’s one score and where and when', () => {
+    expect(jobCard(row())).toEqual({ score: 79, title: 'Product Engineer', firm: 'Synthwave', place: 'Stockholm', posted: 'Posted 3 days ago', flags: [] });
+    expect(jobCard(row({ location: '', age_days: null }))).toMatchObject({ place: 'place not given', posted: 'Posted date not known' });
+  });
+  it('flags what waits for a yes and what is not in the facts, with counts the core sent', () => {
+    const one = row({ match: { skill_match: 0, missing: ['Go'], unconfirmed: [{ skill: 'Rust', claim: 'c1' }], items: [] } });
+    expect(jobCard(one).flags).toEqual([{ text: '1 skill needs your yes', tone: 'ask' }, { text: '1 requirement not in your facts', tone: 'plain' }]);
+    const two = row({ match: { skill_match: 0, missing: ['Go', 'Java'], unconfirmed: [{ skill: 'Rust', claim: 'c1' }, { skill: 'Vue', claim: 'c2' }], items: [] } });
+    expect(jobCard(two).flags).toEqual([{ text: '2 skills need your yes', tone: 'ask' }, { text: '2 requirements not in your facts', tone: 'plain' }]);
+    expect(jobCard(row({ match: { skill_match: 0, missing: [], unconfirmed: [], items: [] } })).flags).toEqual([]);
+  });
+  it('splits a reason into points and words', () => {
+    expect(reason('+25 fullstack/product/frontend title')).toEqual({ points: '+25', text: 'fullstack/product/frontend title' });
+    expect(reason('-40 title outside target roles')).toEqual({ points: '-40', text: 'title outside target roles' });
+    expect(reason('+0 skill match 0% from verified claims')).toEqual({ points: '+0', text: 'skill match 0% from verified claims' });
+    expect(reason('no points here')).toEqual({ points: '', text: 'no points here' });
+    expect(reason('x +5 y')).toEqual({ points: '', text: 'x +5 y' });
+    expect(reason('+5')).toEqual({ points: '', text: '+5' });
+  });
+});
+
+describe('requirements', () => {
+  it('never claims anything about a job post with no readable requirements', () =>
+    expect(coverage({ skill_match: 1, missing: [], items: [] })).toEqual({ text: 'This job post has no list of requirements we could read, so skills are not counted in its score.', tone: 'plain' }));
+  it('good news reads as good news', () => {
+    expect(coverage({ skill_match: 1, missing: [], items: [item()] })).toEqual({ text: 'Your confirmed facts cover everything this job requires.', tone: 'good' });
+    expect(coverage({ skill_match: 1, missing: [], unconfirmed: [], items: [item()] }).tone).toBe('good');
+  });
+  it('names what is not found, and what only needs a yes', () => {
+    expect(coverage({ skill_match: 0, missing: ['Go', 'Kafka'], unconfirmed: [{ skill: 'Rust', claim: 'c' }], items: [item()] })).toEqual({ text: 'Not found in your facts: Go, Kafka.', tone: 'plain' });
+    expect(coverage({ skill_match: 0, missing: [], unconfirmed: [{ skill: 'Rust', claim: 'c' }, { skill: 'Vue', claim: 'd' }], items: [item()] })).toEqual({ text: 'Found in your facts but not confirmed yet: Rust, Vue. They count once you say yes.', tone: 'ask' });
+  });
+  it('one requirement: its kind, its state in words, and a note per skill', () => {
+    expect(requirement(item({ text: '5+ years TypeScript', years: 5, years_ok: true, covers: [cover('TypeScript', { claim: 'c1', tier: 'proven', points: 1 })] })))
+      .toEqual({ kind: 'Required', text: '5+ years TypeScript', state: 'You have this', tone: 'good', notes: ['TypeScript: confirmed', '5+ years: met'] });
+    expect(requirement(item({ class: 'nice', status: 'needs_yes', years: 3, years_ok: false, covers: [cover('Rust', { unverified: 'c2' })] })))
+      .toEqual({ kind: 'Nice to have', text: 'TypeScript', state: 'Needs your yes', tone: 'ask', notes: ['Rust: found, waiting for your yes', '3+ years: not met yet'] });
+    expect(requirement(item({ class: 'unclassified', status: 'missing', covers: [cover('Go'), cover('Kotlin', { alternative: true })] })))
+      .toEqual({ kind: 'Mentioned', text: 'TypeScript', state: 'Not in your facts', tone: 'plain', notes: ['Go: not found', 'Kotlin: not found, but another one listed here is'] });
+    expect(requirement(item({ status: 'partial' }))).toMatchObject({ state: 'Partly covered', tone: 'plain', notes: [] });
+    expect(requirement(item({ status: 'unscored' }))).toMatchObject({ state: 'Not counted', tone: 'plain' });
+    expect(requirement(item({ status: 'new_state', class: 'new_class' }))).toMatchObject({ state: 'new_state', tone: 'plain', kind: 'new_class' });
+  });
+  it('the core’s state wins over what the fields suggest', () => {
+    expect(requirement(item({ covers: [cover('Vue', { claim: 'k', unverified: 'u', state: 'not_found' })] })).notes).toEqual(['Vue: not found']);
+    expect(requirement(item({ covers: [cover('Vue', { state: 'unconfirmed' })] })).notes).toEqual(['Vue: found, waiting for your yes']);
+    expect(requirement(item({ covers: [cover('Vue', { state: 'confirmed' })] })).notes).toEqual(['Vue: confirmed']);
+    expect(requirement(item({ covers: [cover('Vue', { alternative: false })] })).notes).toEqual(['Vue: not found']);
+  });
+});
+
+describe('the list head', () => {
+  const meta = { as_of: '2026-10-23', considered: 8, passed_filters: 4, shown: 2, by_region: { SE: 1 } };
+  it('says how many, and whether the list is from today', () => {
+    expect(listHead(meta, '2026-10-23')).toEqual({ text: '2 of 4 jobs that fit, best first · built today', stale: false });
+    expect(listHead(meta, '2026-10-24')).toEqual({ text: '2 of 4 jobs that fit, best first · list from 2026-10-23', stale: true });
+    expect(listHead({ ...meta, passed_filters: 1, shown: 1 }, '2026-10-23').text).toBe('1 of 1 job that fit, best first · built today');
+    expect(listHead(null, '2026-10-23')).toEqual({ text: 'No list has been built yet.', stale: false });
+  });
+});
+
+describe('a fact', () => {
+  it('shows the value, a plain kind and status, the source, and what can be done; never the id', () => {
+    const f = fact(claim());
+    expect(f).toEqual({ title: 'Rust', kind: 'Skill', status: 'Waiting for your answer', tone: 'ask', from: 'Skills.csv row 3', quote: 'Rust', actions: ['yes', 'fix', 'no'] });
+    expect(JSON.stringify(f)).not.toContain('skill:rust');
+  });
+  it('each status has its words and its actions; final ones have none', () => {
+    expect(fact(claim({ status: 'verified' }))).toMatchObject({ status: 'Confirmed', tone: 'good', actions: ['reopen', 'fix'] });
+    expect(fact(claim({ status: 'rejected' }))).toMatchObject({ status: 'Marked not true', tone: 'done', actions: [] });
+    expect(fact(claim({ status: 'superseded' }))).toMatchObject({ status: 'Replaced by your fix', tone: 'done', actions: [] });
+    expect(fact(claim({ status: 'later' }))).toMatchObject({ status: 'later', tone: 'plain', actions: [] });
+  });
+  it('names the kind from the predicate', () => {
+    const kinds = ['uses:typescript', 'statement', 'title', 'company', 'start', 'end', 'declared', 'repo', 'language', 'other'].map((predicate) => fact(claim({ predicate })).kind);
+    expect(kinds).toEqual(['Skill', 'From your CV', 'Job title', 'Company', 'Start date', 'End date', 'Skill', 'Project', 'Skill', 'Fact']);
+    expect(fact(claim({ predicate: 'reuses:x' })).kind).toBe('Fact');
+  });
+  it('an empty value and a missing source say so', () => {
+    expect(fact(claim({ value: '', evidence: [] }))).toMatchObject({ title: '(no end date: still going)', from: 'No source on file', quote: '' });
+  });
+});
+
+describe('first run and empty lists', () => {
+  it('counts facts and knows a new person', () => {
+    expect(factCount(setup())).toBe(5);
+    expect(factCount(setup({ facts: {} }))).toBe(0);
+    expect(isNew(setup())).toBe(false);
+    expect(isNew(setup({ jobs: 0 }))).toBe(true);
+    expect(isNew(setup({ facts: {} }))).toBe(true);
+  });
+  it('an empty Today says why and what to do', () => {
+    expect(empty('today', '', setup({ jobs: 0 }))).toEqual({ title: 'No jobs here yet', text: 'Add a list of jobs and the best ones for you show up here, scored and explained.', action: { label: 'Add jobs', go: '#/start' } });
+    expect(empty('today', '', setup({ listBuilt: false }))).toEqual({ title: 'Today’s list is not built yet', text: '12 jobs are waiting to be sorted.', action: { label: 'Build today’s list', keys: 'R' } });
+    expect(empty('today', '', setup({ listBuilt: false, jobs: 1 })).text).toBe('1 job is waiting to be sorted.');
+    expect(empty('today', '', setup())).toEqual({ title: 'No job passed today’s filters', text: 'Jobs older than 30 days or outside your regions are left out of this list. All of them are still under Find.', action: { label: 'Look through all jobs', go: '#/find' } });
+  });
+  it('a filter that hides everything offers to clear it, on any screen', () => {
+    for (const s of ['today', 'queue', 'profile'] as const)
+      expect(empty(s, 'ru<st', setup({ jobs: 0, facts: {} }))).toEqual({ title: 'Nothing matches “ru<st”', text: 'The filter hides everything on this list.', action: { label: 'Clear the filter', keys: '/<Esc>' } });
+  });
+  it('empty fact lists: nothing added yet, or all done', () => {
+    const none = { title: 'No facts about you yet', text: 'Add your CV facts so jobs can be matched to what you have done. Nothing is used until you confirm it.', action: { label: 'Add your facts', go: '#/start' } };
+    expect(empty('queue', '', setup({ facts: {} }))).toEqual(none);
+    expect(empty('profile', '', setup({ facts: {} }))).toEqual(none);
+    expect(empty('queue', '', setup())).toEqual({ title: 'All checked', text: 'Every fact has your answer. Nothing is waiting for you here.', action: { label: 'See today’s jobs', go: '#/today' } });
+    expect(empty('profile', '', setup())).toEqual({ title: 'Nothing to show', text: 'No facts are stored.', action: null });
+  });
+  it('three start steps; the first one not done is next', () => {
+    const fresh = startSteps(setup({ jobs: 0, facts: {} }));
+    expect(fresh.map((s) => [s.id, s.done, s.next, s.said])).toEqual([['jobs', false, true, ''], ['facts', false, false, ''], ['check', false, false, '']]);
+    expect(fresh.map((s) => s.title)).toEqual(['Add jobs', 'Add facts about you', 'Say which facts are true']);
+    expect(fresh.map((s) => s.text)).toEqual(['A file with one job per line. Your job search tool or the person who set this up can give you one.', 'A file with your CV facts, one per row, each with where it comes from.', 'Only facts you confirm count towards a job’s score or go into an answer.']);
+    const jobs = startSteps(setup({ jobs: 1, facts: {} }));
+    expect(jobs.map((s) => [s.done, s.next, s.said])).toEqual([[true, false, '1 job added'], [false, true, ''], [false, false, '']]);
+    const unchecked = startSteps(setup({ facts: { check: 7 } }));
+    expect(unchecked.map((s) => [s.done, s.next, s.said])).toEqual([[true, false, '12 jobs added'], [true, false, '7 facts added'], [false, true, '0 of 7 answered']]);
+    const one = startSteps(setup({ facts: { verified: 1 } }));
+    expect(one.map((s) => [s.done, s.next, s.said])).toEqual([[true, false, '12 jobs added'], [true, false, '1 fact added'], [true, false, '1 of 1 answered']]);
+    expect(startSteps(setup()).map((s) => [s.done, s.next])).toEqual([[true, false], [true, false], [true, false]]);
+    expect(startSteps(setup())[2].said).toBe('2 of 5 answered');
+  });
+});
+
+describe('applying', () => {
+  it('three steps: one is now, the ones before are done', () => {
+    const states = (a: { ready: boolean; opened: boolean; sent: boolean }) => applySteps(a).map((s) => s.state);
+    expect(applySteps({ ready: false, opened: false, sent: false }).map((s) => s.title)).toEqual(['Get your answers ready', 'Open the job page', 'Send it yourself']);
+    expect(states({ ready: false, opened: false, sent: false })).toEqual(['now', 'later', 'later']);
+    expect(states({ ready: true, opened: false, sent: false })).toEqual(['done', 'now', 'later']);
+    expect(states({ ready: true, opened: true, sent: false })).toEqual(['done', 'done', 'now']);
+    expect(states({ ready: false, opened: true, sent: false })).toEqual(['done', 'done', 'now']);
+    expect(states({ ready: true, opened: true, sent: true })).toEqual(['done', 'done', 'done']);
+    expect(states({ ready: false, opened: false, sent: true })).toEqual(['done', 'done', 'done']);
+  });
+  it('a placeholder is not a note', () => {
+    const none = { ready: false, text: 'No note is written for this job yet. A note is optional: write your own on the job page if you want one.' };
+    expect(note('')).toEqual(none);
+    expect(note('  \n ')).toEqual(none);
+    expect(note('[HE WRITES IT] from the claims below')).toEqual(none);
+    expect(note('Hello, [he fills in]')).toEqual(none);
+    expect(note('x [HIS DECISION] y')).toEqual(none);
+    expect(note('  Hello team,\nI built it.  ')).toEqual({ ready: true, text: 'Hello team,\nI built it.' });
+    expect(note('HE WRITES IT, he said [once]')).toMatchObject({ ready: true });
+  });
+  it('the CV line says what is there and what to do', () => {
+    expect(cv({ cv: { name: 'cv.pdf', found: true } })).toEqual({ ready: true, text: 'Your CV for this job: cv.pdf' });
+    expect(cv({ cv: { name: 'cv.pdf', found: false } })).toEqual({ ready: false, text: 'The CV named for this job (cv.pdf) is not in its folder. Upload the CV you want on the job page.' });
+    expect(cv({ cv: { name: 'cv.pdf', found: false }, cvAlt: ['a.pdf'] })).toEqual({ ready: false, text: 'The CV named for this job (cv.pdf) is not in its folder. Pick one of your CVs below.' });
+    expect(cv({ cv: { name: null, found: false }, cvAlt: [] })).toEqual({ ready: false, text: 'No CV is chosen for this job yet. Upload the CV you want on the job page.' });
+    expect(cv({ cv: { name: null, found: false }, cvAlt: ['a.pdf'] })).toEqual({ ready: false, text: 'No CV is chosen for this job yet. Pick one of your CVs below.' });
+  });
+});
+
+describe('keyboard shortcuts', () => {
+  it('lists the keys for each screen in plain words', () => {
+    expect(shortcuts('today')).toEqual([
+      ['↓ or j', 'Next item'], ['↑ or k', 'Previous item'], ['Enter', 'Open the item'], ['Esc', 'Close or go back'],
+      ['w', 'Show or hide how the score adds up'], ['y', 'Yes to the next skill that needs it'], ['o', 'Open the job post'], ['R', 'Rebuild today’s list'],
+      ['g then t', 'Go to Today'], ['g then q', 'Go to facts to check'], ['g then p', 'Go to all facts'],
+      ['u', 'Undo the last change'], ['Ctrl + r', 'Do it again'], ['/', 'Filter this list'], ['?', 'Show this list of keys']]);
+    expect(shortcuts('queue').slice(4, 7)).toEqual([['y', 'Yes, this is true'], ['n', 'Not true (asks first)'], ['e', 'Fix the wording (asks first)']]);
+    expect(shortcuts('queue')).toHaveLength(14);
+    expect(shortcuts('profile').slice(4, 8)).toEqual([['y', 'Yes, this is true'], ['n', 'Not true (asks first)'], ['e', 'Fix the wording (asks first)'], ['o', 'Move a confirmed fact back to check']]);
+    expect(shortcuts('profile')).toHaveLength(15);
+  });
+});
