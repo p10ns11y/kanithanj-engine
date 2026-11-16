@@ -1,0 +1,51 @@
+{
+ "screens": 8,
+ "jargonHitsDesktopLight": 220,
+ "jargonKinds": 22,
+ "jargon": {
+  "indexed": 3,
+  "(index)": 85,
+  "PACK": 3,
+  ".md": 9,
+  "undated": 2,
+  "v0": 4,
+  "NORMAL": 6,
+  "j/k": 6,
+  "gq": 2,
+  "gp": 2,
+  ":listen": 5,
+  ":ptt": 5,
+  "ptt": 5,
+  "passed filters": 2,
+  "remote-anywhere": 6,
+  "gt": 3,
+  "Ctrl-r": 3,
+  "declared": 10,
+  "cv:": 21,
+  "uses:": 13,
+  "statement": 23,
+  "superseded": 2
+ },
+ "axeViolationNodes": 154,
+ "axe": {
+  "serious:color-contrast": 150,
+  "serious:scrollable-region-focusable": 4
+ },
+ "phoneOverflowScreens": [],
+ "phoneTargets": 432,
+ "phoneT44": 2,
+ "phoneT24": 192,
+ "smallTextShareMax": 0.097,
+ "navLandmarkScreens": 0,
+ "reducedMotion": [
+  "search: styled 0, running 0",
+  "pack: styled 0, running 0",
+  "today: styled 0, running 0",
+  "today-open: styled 0, running 0",
+  "queue: styled 0, running 0",
+  "queue-reject-ask: styled 0, running 0",
+  "profile: styled 0, running 0",
+  "confirm: styled 0, running 0"
+ ],
+ "pageErrors": []
+}

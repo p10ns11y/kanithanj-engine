@@ -1,0 +1,27 @@
+{
+ "landsOn": "#/start",
+ "title": "Welcome",
+ "empty #/today": {
+  "title": "No jobs here yet",
+  "nextStep": true
+ },
+ "empty #/facts": {
+  "title": "No facts about you yet",
+  "nextStep": true
+ },
+ "empty #/facts/all": {
+  "title": "No facts about you yet",
+  "nextStep": true
+ },
+ "empty #/applications": {
+  "title": "No applications started",
+  "nextStep": true
+ },
+ "empty #/find": {
+  "text": "There are no jobs in your list yet. Add some under More, “Add jobs or facts”."
+ },
+ "afterJobs": "14 jobs added.",
+ "afterFacts": "7 facts added. Each one waits for your yes.",
+ "jobsOnToday": 14,
+ "wrongFile": "That did not work: No jobs were found in that file. It needs one job per line, each with a web address."
+}

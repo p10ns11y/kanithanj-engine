@@ -1,0 +1,31 @@
+{
+ "screens": 12,
+ "jargonHitsDesktopLight": 21,
+ "jargonKinds": 1,
+ "jargon": {
+  ".md": 21
+ },
+ "axeViolationNodes": 0,
+ "axe": {},
+ "phoneOverflowScreens": [],
+ "phoneTargets": 534,
+ "phoneT44": 532,
+ "phoneT24": 534,
+ "smallTextShareMax": 0,
+ "navLandmarkScreens": 12,
+ "reducedMotion": [
+  "start: styled 0, running 0",
+  "today: styled 0, running 0",
+  "today-open: styled 0, running 0",
+  "facts: styled 0, running 0",
+  "facts-ask: styled 0, running 0",
+  "facts-all: styled 0, running 0",
+  "find: styled 0, running 0",
+  "applications: styled 0, running 0",
+  "apply: styled 0, running 0",
+  "apply-opened: styled 0, running 0",
+  "apply-sent: styled 0, running 0",
+  "more: styled 0, running 0"
+ ],
+ "pageErrors": []
+}

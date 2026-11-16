@@ -1,0 +1,32 @@
+{
+ "off": {
+  "sdkRequests": [],
+  "hasTooltip": 0,
+  "lockIs": "SPAN",
+  "errors": []
+ },
+ "on": {
+  "sdkRequests": [
+   "enhance.js",
+   "tooltip.js"
+  ],
+  "hasTooltip": 1,
+  "lockIs": "BUTTON",
+  "errors": [],
+  "hintText": "Nothing leaves this computer. You press Submit yourself."
+ },
+ "onButBlocked": {
+  "sdkRequests": [
+   "enhance.js",
+   "tooltip.js"
+  ],
+  "hasTooltip": 0,
+  "lockIs": "SPAN",
+  "errors": []
+ },
+ "offEqualsBlocked": true,
+ "webmcp": {
+  "skipped": "this Chromium has no WebMCP (needs a flag)",
+  "badgeShown": 0
+ }
+}
