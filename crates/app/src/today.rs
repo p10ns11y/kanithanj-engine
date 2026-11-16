@@ -135,6 +135,20 @@ pub struct Input<'a> {
     pub age_days: Option<i64>,
 }
 
+/// A region code in plain words, for the reasons.
+fn place(reg: &str) -> &'static str {
+    match reg {
+        "SE" => "Sweden",
+        "EU" => "Europe",
+        "US" => "the United States",
+        "UK" => "the United Kingdom",
+        "remote-anywhere" => "no fixed place (remote, anywhere)",
+        _ => "a place outside your regions",
+    }
+}
+
+/// The words every skill reason holds, so `refresh_matches` can find and replace that one line.
+const SKILL_REASON: &str = "of what the job asks is in your confirmed facts";
 /// Score one posting with reasons. `None` when a filter excludes it.
 pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
     static AGENT: OnceLock<Regex> = OnceLock::new();
@@ -195,36 +209,36 @@ pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
         why.push(format!("{}{n} {r}", if n >= 0 { "+" } else { "" }));
     };
     match fam {
-        Some("product") => add(25, "fullstack/product/frontend title".into()),
-        Some(_) => add(15, "target engineering title".into()),
-        None => add(-40, "title outside target engineering roles".into()),
+        Some("product") => add(25, "the title is full-stack, product or frontend".into()),
+        Some(_) => add(15, "the title is an engineering role you look for".into()),
+        None => add(-40, "the title is outside the roles you look for".into()),
     }
     if agent.is_match(i.title) {
-        add(10, "agentic in title".into());
+        add(10, "agents are in the title".into());
     } else if agent.is_match(d) {
-        add(5, "agentic work in description".into());
+        add(5, "the job text mentions work with agents".into());
     } else if rx(&SI, r"(?i)\bllm|\bai\b|machine learning|genai|generative").is_match(d) {
-        add(6, "SI/LLM work".into());
+        add(6, "the job text mentions SI or language-model work".into());
     }
     if rx(&PHYS, r"(?i)robot|autonomous vehicle|self.driving|drone|uav|satellite|aerospace|spacecraft|rocket|lidar|humanoid|electric vehicle|ev charging|battery cell|hardware product|consumer (device|hardware)|wearable").is_match(&format!("{} {d}", i.title)) {
-        add(8, "physical product (devices/robots/vehicles/energy)".into());
+        add(8, "a physical product (devices, robots, vehicles, energy)".into());
     }
     if rx(&QUAL, r"(?i)craft|quality bar|high quality|polish|reliab|correctness|well.tested|testing culture|type.?safe|attention to detail").is_match(d) {
-        add(4, "explicit quality/craft bar".into());
+        add(4, "the job text asks for quality and craft".into());
     }
     if rx(&USE, r"(?i)customers|users love|millions of (users|people)|used by").is_match(d) {
-        add(2, "useful product with real users".into());
+        add(2, "a product with real users".into());
     }
     match sen {
-        "senior" | "staff" | "principal" | "lead" => add(12, format!("seniority {sen}")),
-        "mid" => add(2, "mid-level".into()),
+        "senior" | "staff" | "principal" | "lead" => add(12, format!("{sen} level")),
+        "mid" => add(2, "mid level".into()),
         _ => {}
     }
     match i.age_days {
-        Some(a) if a <= 7 => add(15, format!("fresh ({a}d)")),
-        Some(a) if a <= 14 => add(10, format!("recent ({a}d)")),
-        Some(a) if a <= 30 => add(5, format!("{a}d old")),
-        Some(a) if a > 90 => add(-8, format!("stale ({a}d)")),
+        Some(a) if a <= 7 => add(15, format!("posted in the last week ({a} days ago)")),
+        Some(a) if a <= 14 => add(10, format!("posted in the last two weeks ({a} days ago)")),
+        Some(a) if a <= 30 => add(5, format!("posted in the last month ({a} days ago)")),
+        Some(a) if a > 90 => add(-8, format!("posted over three months ago ({a} days ago)")),
         _ => {}
     }
     let rb = match reg {
@@ -234,17 +248,17 @@ pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
         "UK" => 2,
         _ => -10,
     };
-    add(rb, format!("region {reg} (geo mix SE40/EU20/US40)"));
+    add(rb, format!("based in {}", place(reg)));
     if eu {
-        add(6, "work rights pass (EU/EEA role)".into());
+        add(6, "you may work there (EU/EEA)".into());
     } else if i.parsed.visa == "no" {
-        add(-30, "no visa sponsorship".into());
+        add(-30, "the job text says no visa sponsorship".into());
     } else {
         pending.push(format!("work rights: {reg} role, visa {}", i.parsed.visa));
     }
     let m = match_posting(i.parsed, p);
     let sm = (m.skill_match * 20.0).round() as i64;
-    add(sm, format!("skill match {:.0}% from verified claims", m.skill_match * 100.0));
+    add(sm, format!("{:.0}% {SKILL_REASON}", m.skill_match * 100.0));
     Some(Row {
         id: i.id,
         url: i.url.into(),
@@ -425,9 +439,8 @@ impl Store {
                 }
                 if let Some(rs) = r["reasons"].as_array_mut() {
                     for x in rs.iter_mut() {
-                        if x.as_str().is_some_and(|s| s.contains("skill match")) {
-                            *x =
-                                json!(format!("+{new} skill match {:.0}% from verified claims", m.skill_match * 100.0));
+                        if x.as_str().is_some_and(|s| s.contains(SKILL_REASON)) {
+                            *x = json!(format!("+{new} {:.0}% {SKILL_REASON}", m.skill_match * 100.0));
                         }
                     }
                 }

@@ -396,3 +396,63 @@ fn y_on_a_today_card_confirms_the_next_found_skill() {
     let r = keys(&mut s, "y");
     assert_eq!(r["applied"][0]["error"], "nothing on this card needs your yes");
 }
+
+/// Tap clients read `notice` and `readback.question`: plain words, the fact by its value, and an honest undo flag.
+#[test]
+fn notice_and_question_are_plain_and_never_promise_an_undo_that_cannot_happen() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let r = keys(&mut s, "gq");
+    let (id, value) = {
+        let it = &r["screen"]["items"][0];
+        (it["id"].as_str().unwrap().to_string(), it["row"]["value"].as_str().unwrap().to_string())
+    };
+    // verify: undoable, and both the message and the notice say so
+    let v = keys(&mut s, "y")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": format!("Confirmed “{value}”."), "undo": true}));
+    assert!(v["message"].as_str().unwrap().ends_with("· u undoes"));
+    let v = keys(&mut s, "u")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": "Undone.", "undo": false}));
+    assert!(v["message"].as_str().unwrap().ends_with("· Ctrl-r redoes"));
+    assert_eq!(keys(&mut s, "<C-r>")["screen"]["view"]["notice"]["undo"], true);
+    keys(&mut s, "u");
+    // reject asks first, by value, with no key names and no id
+    let v = keys(&mut s, "n")["screen"]["view"].clone();
+    let q = v["readback"]["question"].as_str().unwrap();
+    assert_eq!(q, format!("Mark “{value}” as not true? This is final. It cannot be undone."));
+    assert!(!q.contains(&id) || value.contains(&id));
+    assert!(v["notice"].is_null(), "a question is not an outcome");
+    assert!(v["readback"]["prompt"].as_str().unwrap().starts_with(&format!("Reject {id}?")), "key clients keep their prompt");
+    // no: nothing changed, and it says so
+    let v = keys(&mut s, "n")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": "Nothing was changed.", "undo": false}));
+    assert_eq!(status(&s, &id), "check");
+    // yes: final. Neither text offers an undo.
+    keys(&mut s, "n");
+    let v = keys(&mut s, "y")["screen"]["view"].clone();
+    assert_eq!(status(&s, &id), "rejected");
+    assert_eq!(v["notice"], json!({"text": format!("Marked “{value}” as not true. This is final."), "undo": false}));
+    let m = v["message"].as_str().unwrap();
+    assert!(m.ends_with("· final, cannot be undone") && !m.contains("u undoes"), "{m}");
+    // an undo that cannot happen says why, with undo false
+    let v = keys(&mut s, "u")["screen"]["view"].clone();
+    assert_eq!(v["notice"]["undo"], false);
+    assert!(v["notice"]["text"].as_str().unwrap().starts_with("can't undo"));
+    // fix: the question names the old and the new wording; moving clears the notice
+    let r = keys(&mut s, "gq");
+    let (id2, old) = {
+        let it = &r["screen"]["items"][0];
+        (it["id"].as_str().unwrap().to_string(), it["row"]["value"].as_str().unwrap().to_string())
+    };
+    let v = call(&mut s, "command", &json!({"text": format!(":fix {id2} Better words")})).unwrap()["screen"]["view"].clone();
+    assert_eq!(
+        v["readback"]["question"],
+        format!("Change “{old}” to “Better words”? The old wording is kept as replaced. This is final. It cannot be undone.")
+    );
+    let v = keys(&mut s, "y")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": "Saved “Better words”. The old wording is kept as replaced. This is final.", "undo": false}));
+    assert!(keys(&mut s, "j")["screen"]["view"]["notice"].is_null());
+    // a key that is not a command: the reason, in both
+    let v = keys(&mut s, "Z")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": "Z is not a command", "undo": false}));
+}

@@ -33,14 +33,14 @@
         "age_days": 3,
         "score": 85,
         "reasons": [
-          "+25 fullstack/product/frontend title",
-          "+4 explicit quality/craft bar",
-          "+2 useful product with real users",
-          "+12 seniority senior",
-          "+15 fresh (3d)",
-          "+10 region SE (geo mix SE40/EU20/US40)",
-          "+6 work rights pass (EU/EEA role)",
-          "+11 skill match 57% from verified claims"
+          "+25 the title is full-stack, product or frontend",
+          "+4 the job text asks for quality and craft",
+          "+2 a product with real users",
+          "+12 senior level",
+          "+15 posted in the last week (3 days ago)",
+          "+10 based in Sweden",
+          "+6 you may work there (EU/EEA)",
+          "+11 57% of what the job asks is in your confirmed facts"
         ],
         "pending": [],
         "seniority": "senior",
@@ -150,13 +150,13 @@
         "age_days": 5,
         "score": 72,
         "reasons": [
-          "+25 fullstack/product/frontend title",
-          "+10 agentic in title",
-          "+8 physical product (devices/robots/vehicles/energy)",
-          "+15 fresh (5d)",
-          "+5 region EU (geo mix SE40/EU20/US40)",
-          "+6 work rights pass (EU/EEA role)",
-          "+3 skill match 13% from verified claims"
+          "+25 the title is full-stack, product or frontend",
+          "+10 agents are in the title",
+          "+8 a physical product (devices, robots, vehicles, energy)",
+          "+15 posted in the last week (5 days ago)",
+          "+5 based in Europe",
+          "+6 you may work there (EU/EEA)",
+          "+3 13% of what the job asks is in your confirmed facts"
         ],
         "pending": [],
         "seniority": "unknown",
@@ -305,12 +305,12 @@
         "age_days": 11,
         "score": 48,
         "reasons": [
-          "+15 target engineering title",
-          "+6 SI/LLM work",
-          "+12 seniority senior",
-          "+10 recent (11d)",
-          "+5 region remote-anywhere (geo mix SE40/EU20/US40)",
-          "+0 skill match 0% from verified claims"
+          "+15 the title is an engineering role you look for",
+          "+6 the job text mentions SI or language-model work",
+          "+12 senior level",
+          "+10 posted in the last two weeks (11 days ago)",
+          "+5 based in no fixed place (remote, anywhere)",
+          "+0 0% of what the job asks is in your confirmed facts"
         ],
         "pending": [
           "work rights: remote-anywhere role, visa unknown"
@@ -385,11 +385,11 @@
         "age_days": 8,
         "score": 40,
         "reasons": [
-          "+15 target engineering title",
-          "+12 seniority staff",
-          "+10 recent (8d)",
-          "+3 region US (geo mix SE40/EU20/US40)",
-          "+0 skill match 0% from verified claims"
+          "+15 the title is an engineering role you look for",
+          "+12 staff level",
+          "+10 posted in the last two weeks (8 days ago)",
+          "+3 based in the United States",
+          "+0 0% of what the job asks is in your confirmed facts"
         ],
         "pending": [
           "work rights: US role, visa yes"
@@ -486,10 +486,10 @@
         "age_days": null,
         "score": 26,
         "reasons": [
-          "+15 target engineering title",
-          "+5 region EU (geo mix SE40/EU20/US40)",
-          "+6 work rights pass (EU/EEA role)",
-          "+0 skill match 0% from verified claims"
+          "+15 the title is an engineering role you look for",
+          "+5 based in Europe",
+          "+6 you may work there (EU/EEA)",
+          "+0 0% of what the job asks is in your confirmed facts"
         ],
         "pending": [
           "posted date unknown"
