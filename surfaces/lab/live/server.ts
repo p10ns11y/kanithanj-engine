@@ -10,7 +10,7 @@ import { join, resolve, extname, sep } from 'node:path';
 import { parsePack, pickPackFile, dedupePacks, canonUrl, type Pack } from '../src/live/packs';
 import type { Posting } from '../src/live/search';
 
-interface Check { url: string; status: string; posted_date: string | null }
+interface Check { url: string; status: string; posted_date: string | null; checked?: string }
 interface PastRow { url: string | null; firm: string; title: string; kind: 'applied' | 'rejected' }
 // Search filters as the core reads them (crates/app/src/search.rs Filters).
 interface Filters { q: string; region?: string[]; workplace?: string[]; role?: string[]; seniority?: string[]; maxAge: number | null; keepUndated: boolean; minFit: number | null; showPast: boolean }
@@ -46,7 +46,25 @@ const loop: ChildProcess = spawn(C.bin, kj(['serve', '--loop']), { stdio: ['pipe
 const waiting: ((v: any) => void)[] = [];
 createInterface({ input: loop.stdout! }).on('line', (l) => { const w = waiting.shift(); try { w?.(JSON.parse(l)); } catch { w?.({ error: l }); } });
 const send = (line: string) => new Promise<any>((r) => { waiting.push(r); loop.stdin!.write(`${line}\n`); });
-const sendAll = async (lines: string[]) => { const out = []; for (const l of lines) out.push(await send(l)); return out; };
+// One conversation with the core at a time: a sequence (today, approve, prepare) is never interleaved with another
+// request's lines, and a core that stops answering fails the request instead of hanging every later one.
+let coreTurn: Promise<unknown> = Promise.resolve();
+const sendAll = (lines: string[]) => {
+  const turn = coreTurn.then(async () => {
+    const out: any[] = [];
+    for (const l of lines) {
+      let timer: NodeJS.Timeout | undefined;
+      const r = await Promise.race([send(l), new Promise((ok) => { timer = setTimeout(() => ok({ error: 'the core did not answer in time' }), 30_000); })]);
+      clearTimeout(timer); out.push(r);
+      if ((r as any)?.error) break;
+    }
+    return out;
+  });
+  coreTurn = turn.catch(() => undefined);
+  return turn;
+};
+// The core's refusal in a run, if any: every run endpoint fails out loud on it (never a 200 with the error inside).
+const refused = (outs: any[]) => outs.find((o) => o?.error)?.error as string | undefined;
 const agui: ChildProcess = spawn(C.bin, kj(['serve', '--agui', `127.0.0.1:${C.aguiPort}`]), { stdio: ['ignore', 'inherit', 'inherit'] });
 for (const p of [loop, agui]) p.on('exit', (c) => { log('core exited', c); process.exit(1); });
 
@@ -75,13 +93,19 @@ function runPipeline(): string {
 }
 const checksFile = () => join(C.home, 'checks.json');
 let checks: Check[] = existsSync(checksFile()) ? JSON.parse(readFileSync(checksFile(), 'utf8')) : [];
+// A job's open/closed answer is trusted for three days, then asked again (jobs close; old checks without a date count
+// as stale). The newest answer per link wins.
+const FRESH_DAYS = 3;
+const fresh = (c: Check) => !!c.checked && (Date.parse(today()) - Date.parse(c.checked)) / 864e5 < FRESH_DAYS;
 function runChecks(urls: string[]): Check[] {
-  const known = new Set(checks.map((c) => canonUrl(c.url)));
+  const known = new Set(checks.filter(fresh).map((c) => canonUrl(c.url)));
   const todo = urls.filter((u) => !known.has(canonUrl(u)) && /ashbyhq|greenhouse|lever|teamtailor|platsbanken|myworkdayjobs/.test(u)).slice(0, 40);
   if (C.check && todo.length) {
     try {
       const out = JSON.parse(execFileSync('python3', [C.check, ...todo], { encoding: 'utf8', timeout: 120_000 }));
-      checks = [...checks, ...out.map((o: any) => ({ url: o.url, status: o.status, posted_date: o.posted_date ?? null }))];
+      const got = out.map((o: any) => ({ url: o.url, status: o.status, posted_date: o.posted_date ?? null, checked: today() }));
+      const again = new Set(got.map((c: Check) => canonUrl(c.url)));
+      checks = [...checks.filter((c) => !again.has(canonUrl(c.url))), ...got];
       writeFileSync(checksFile(), JSON.stringify(checks));
     } catch (e) { log('posting_check failed', String(e)); }
   }
@@ -218,7 +242,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       claims: C.claims && existsSync(C.claims) ? parseClaims(readFileSync(C.claims, 'utf8')) : [],
       cvs: C.cvDir && existsSync(C.cvDir) ? cvChoices(readdirSync(C.cvDir), r.firm) : [],
       basis: basis?.fields ?? [], basisFrom: basis ? basis.dir : 'no basis pack' });
-    const dir = draftDir(today(), r.firm, r.title);
+    const dir = draftDir(today(), r.firm, r.title, r.url);
     mkdirSync(join(C.packs, dir), { recursive: true });
     const file = join(C.packs, dir, 'PACK-v0-draft.md');
     const existed = existsSync(file);
@@ -227,16 +251,21 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     rebuild();
     return json(res, 200, { pack: dir, existed });
   }
+  // One application per job: the newest run is reused until it is sent; a sent job is never prepared again.
   if (p === '/api/run/prepare' && req.method === 'POST') {
     const { url: u } = await body(req); const r = u && byUrl(u);
     if (!r) return json(res, 404, { error: 'not in index' });
-    const run = runIdOf(r.key, today()), dir = join(C.home, 'lab', run);
+    const last = latestRun(runFiles(), r.key), was = last ? runState(runEvents(last)) : null;
+    if (last && was?.sent) return json(res, 200, { run: last, sent: true, out: [] });
+    const run = last ?? runIdOf(r.key, today()), dir = join(C.home, 'lab', run);
+    if (was?.started) return json(res, 200, { run, sent: false, out: [] });
     mkdirSync(dir, { recursive: true });
     const files = { profile: join(dir, 'profile.json'), postings: join(dir, 'postings.json') };
     writeFileSync(files.profile, JSON.stringify(PROFILE));
     writeFileSync(files.postings, JSON.stringify([corePosting(r, new Date().toISOString())]));
-    const out = existsSync(join(C.home, 'runs', `${run}.jsonl`)) ? [] : await sendAll(loopCmds.prepare(run, postingIdOf(r), files));
-    return json(res, 200, { run, out });
+    const out = await sendAll(loopCmds.prepare(run, postingIdOf(r), files));
+    const no = refused(out);
+    return no ? json(res, 409, { error: no }) : json(res, 200, { run, sent: false, out });
   }
   // Where one application stands, read from its run in the core's own record. Reading never starts a run.
   if (p === '/api/run/status') {
@@ -247,14 +276,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, { run, ...runState(runEvents(run)) });
   }
   if (p === '/api/run/apply' && req.method === 'POST') {
-    const { run } = await body(req); const [o] = await sendAll(loopCmds.apply(run));
-    return json(res, 200, { url: applyUrl(o.ok), out: o });
+    const { run } = await body(req); const out = await sendAll(loopCmds.apply(run)); const no = refused(out);
+    return no ? json(res, 409, { error: no }) : json(res, 200, { url: applyUrl(out[0]?.ok), out: out[0] });
   }
+  // Only his tap, and only for a run the core has open. Already sent is not an error: it is still sent, once.
   if (p === '/api/run/submitted' && req.method === 'POST') {
     const { run, by } = await body(req);
     if (by !== 'you') return json(res, 400, { error: 'only his tap sends submitted' });
-    const [o] = await sendAll(loopCmds.submitted(run)); const [f] = await sendAll(loopCmds.followups());
-    return json(res, 200, { out: o, followups: f });
+    if (typeof run !== 'string' || !runEvents(run).length) return json(res, 409, { error: 'This application was never started here, so it cannot be marked as sent. Open the job page first.' });
+    if (runState(runEvents(run)).sent) return json(res, 200, { already: true, ...runState(runEvents(run)) });
+    const out = await sendAll(loopCmds.submitted(run)); const no = refused(out);
+    return no ? json(res, 409, { error: no }) : json(res, 200, { out: out[0], ...runState(runEvents(run)) });
   }
   if (p === '/api/file') {
     const roots = [C.packs, C.cvDir].filter(Boolean);

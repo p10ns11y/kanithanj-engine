@@ -109,8 +109,23 @@ function tapKeys(keys: string): Promise<void> {
     if (r.ok) took(r.j);
   }));
 }
+// Open a job by its id: where it is in the list now, not where it was when the button was drawn.
+function openRow(id: string, drawnAt: number) {
+  busy = busy.then(async () => {
+    const at = screen?.items.findIndex((x) => x.id === id) ?? -1;
+    const i = at >= 0 ? at : id ? -1 : drawnAt;
+    if (i < 0) return;
+    const r = await req('/api/keys', { keys: screen ? tap(screen.view, onRow(i, '<Enter>')) : onRow(i, '<Enter>') });
+    if (r.ok) took(r.j);
+  });
+}
 function command(text: string) {
-  busy = busy.then(async () => { const r = await req('/api/command', { text }); if (r.ok) took(r.j); });
+  busy = busy.then(async () => {
+    const r = await req('/api/command', { text });
+    if (r.ok) return took(r.j);
+    // Refused (a question waits, perhaps from another tab): show the core's screen as it is now, question included.
+    const v = await req('/api/view'); if (v.ok) show(v.j);
+  });
 }
 
 // ---------- the question before a final step ----------
@@ -128,8 +143,12 @@ function syncAsk() {
 // An answer counts only while the core is still asking; a second tap does nothing.
 function answer(yes: boolean) {
   $<HTMLButtonElement>('ask-yes').disabled = true; $<HTMLButtonElement>('ask-no').disabled = true;
+  const shown = screen?.view.readback ? question(screen.view) : null;
   busy = busy.then(async () => {
     if (!screen?.view.readback) return;
+    // Another tab or the agent may have answered it and a different question may be waiting now: a yes counts only
+    // for the question he read. If it changed, show the new one instead.
+    if (yes) { const v = await req('/api/view'); if (!v.ok || question(v.j.view) !== shown) { if (v.ok) show(v.j); return; } }
     const r = await req('/api/keys', { keys: yes ? 'y' : '<Esc>' });
     if (r.ok) took(r.j); else syncAsk();
   });
@@ -180,14 +199,13 @@ main.addEventListener('input', (e) => {
 });
 
 // ---------- apply: three steps, all his ----------
-const openedKey = (run: string) => `kanithanj.opened.${run}`;
+// Where an application stands comes only from the core's run record, never from this browser's memory: a browser can
+// outlive the data (a new store, another computer), and must not show a step the record does not have.
 async function loadApply(url: string) {
   const e = encodeURIComponent(url);
   const [job, st] = await Promise.all([req(`/api/job?url=${e}`), req(`/api/run/status?url=${e}`)]);
-  let opened = false;
-  try { opened = st.ok && localStorage.getItem(openedKey(st.j.run)) === '1'; } catch { /* this visit only */ }
   ap = { url, row: job.ok ? job.j.row : null, pack: job.ok ? job.j.pack : null, today: job.ok ? job.j.today : live.today, run: st.ok ? st.j.run : '',
-    opened: opened || (st.ok && st.j.sent), sent: st.ok && st.j.sent, due: st.ok ? st.j.due : null, followups: '', problem: '', busy: '' };
+    opened: st.ok && (st.j.opened || st.j.sent), sent: st.ok && st.j.sent, due: st.ok ? st.j.due : null, followups: '', problem: '', busy: '' };
   if (parseRoute(location.hash).name === 'apply') render();
 }
 async function act(name: string) {
@@ -207,22 +225,23 @@ async function act(name: string) {
     const problem = prepareProblem(p.ok ? p.j : { error: p.j.error }, a.url, a.pack);
     if (problem) { tabWin?.close(); a.busy = ''; a.problem = problem; return render(); }
     a.run = p.j.run;
-    const r = await req('/api/run/apply', { run: a.run });
+    // Already sent: just show the job page again; the record is not touched.
+    const r = p.j.sent ? { ok: true, j: { url: a.row!.url } } : await req('/api/run/apply', { run: a.run });
+    if (!r.ok) { tabWin?.close(); a.busy = ''; a.problem = `The job page could not be opened from here (${r.j.error ?? 'no answer'}). Nothing was changed.`; return render(); }
     const target = webUrl(r.j.url) ?? webUrl(a.row!.url);
     if (!target) { tabWin?.close(); a.busy = ''; a.problem = 'This job has no web address, so its page cannot be opened from here.'; return render(); }
     if (tabWin) { tabWin.opener = null; tabWin.location.replace(target); } else a.problem = 'Your browser stopped the new tab. Use “Read the job post” on the Today list, or allow pop-ups for this page and press the button again.';
-    a.opened = true; a.busy = '';
-    try { localStorage.setItem(openedKey(a.run), '1'); } catch { /* this visit only */ }
+    a.opened = true; a.sent = !!p.j.sent; a.busy = '';
     return render();
   }
   if (name === 'sent') {
     a.busy = 'sent'; render();
     const r = await req('/api/run/submitted', { run: a.run, by: 'you' });
     a.busy = '';
-    if (!r.ok) { a.problem = 'That could not be written down just now. Nothing was changed; try again.'; return render(); }
-    a.sent = true; a.followups = '';
-    const st = await req(`/api/run/status?url=${encodeURIComponent(a.url)}`);
-    if (st.ok) a.due = st.j.due;
+    if (!r.ok) { a.problem = `That was not written down: ${r.j.error ?? 'no answer from the app'}. Nothing was changed.`; await loadApply(a.url); ap!.problem = a.problem; return render(); }
+    // Only what the core's record now says: sent, and its follow-up date.
+    a.sent = !!r.j.sent; a.due = r.j.due ?? null; a.followups = '';
+    if (!a.sent) a.problem = 'The record does not show it as sent. Nothing was changed; try again.';
     render(); main.querySelector<HTMLElement>('.now a')?.focus();
   }
 }
@@ -246,7 +265,8 @@ document.addEventListener('click', (e) => {
   if (d.menuKeys !== undefined) { sheet.close(); if (!screenOf(route)) location.hash = '#/today'; return void tapKeys(d.menuKeys); }
   if (d.menuCmd !== undefined) { sheet.close(); return command(d.menuCmd); }
   if (d.go) { sheet.close(); location.hash = d.go; return; }
-  if (d.row !== undefined) return void tapKeys(onRow(Number(d.row), '<Enter>'));
+  if (d.row !== undefined) return void openRow(d.id ?? '', Number(d.row));
+  if (d.cmd !== undefined) return command(d.cmd);
   if (d.rowKeys !== undefined) { const [i, k] = d.rowKeys.split(':'); return void tapKeys(onRow(Number(i), k)); }
   if (d.keys !== undefined) return void tapKeys(d.keys);
   if (d.fix !== undefined) { fixing = d.fix || null; render(); if (fixing) { const i = $<HTMLInputElement>('fx'); i?.focus(); i?.select(); } return; }

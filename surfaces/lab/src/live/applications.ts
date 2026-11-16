@@ -4,14 +4,15 @@
 import { canonUrl, type Pack } from './packs';
 import { hash } from './run';
 
-export interface RunState { started: boolean; sent: boolean; due: string | null }
+export interface RunState { started: boolean; opened: boolean; sent: boolean; due: string | null }
 export interface AppRow { url: string | null; firm: string; role: string; pack: Pack | null; state: RunState }
 
-const NONE: RunState = { started: false, sent: false, due: null };
+const NONE: RunState = { started: false, opened: false, sent: false, due: null };
 
 export function runState(events: any[]): RunState {
   const last = (step: string) => events.filter((e) => e?.step === step).at(-1);
-  return { started: events.length > 0, sent: last('confirm')?.status === 'done', due: last('followup')?.data?.due ?? null };
+  // Opened: the core reached apply (it printed the job page for him). Sent: he confirmed it, on his own tap.
+  return { started: events.length > 0, opened: !!last('apply'), sent: last('confirm')?.status === 'done', due: last('followup')?.data?.due ?? null };
 }
 
 // The newest run for this posting key, by date in the name, or null.

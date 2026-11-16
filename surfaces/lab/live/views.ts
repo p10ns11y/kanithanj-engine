@@ -45,7 +45,7 @@ function jobDetail(r: Row, s: Screen): string {
     <div><h2 id="dt">${esc(c.title)}</h2><p class="quiet">${esc(c.firm)} · ${esc(c.place)} · ${esc(c.posted)}</p></div>
     <div class="scoreline"><b>${c.score}</b><span>out of 100</span><button class="link" data-keys="w" aria-expanded="${s.view.why}" aria-controls="why" data-k="why">${s.view.why ? 'Hide how it adds up' : 'How this score adds up'}</button></div>
     ${s.view.why ? `<ul class="why" id="why">${r.reasons.map((x) => { const p = reason(x); return `<li><b>${esc(p.points)}</b><span>${esc(p.text)}</span></li>`; }).join('')}</ul>` : ''}
-    ${un ? `<div class="note-line ask"><span>Is this true about you? <b>${esc(un.skill)}</b></span><button data-keys="y" data-k="skill-yes">Yes, I have this</button></div>` : ''}
+    ${un ? `<div class="note-line ask"><span>Is this true about you? <b>${esc(un.skill)}</b></span><button data-cmd=":verify ${esc(un.claim)}" data-k="skill-yes">Yes, I have this</button></div>` : ''}
     <p class="note-line ${cov.tone}">${esc(cov.text)}</p>
     ${r.pending.length ? `<p class="small quiet">Not known yet: ${r.pending.map(esc).join('; ')}.</p>` : ''}
     ${reqs ? `<h3>What the job asks for</h3><ol class="reqs">${reqs}</ol>` : ''}
@@ -59,14 +59,16 @@ export function todayView(s: Screen, setup: Setup, today: string): string {
   if (!s.items.length) return `${top}${emptyCard(empty('today', s.view.query, setup))}`;
   const list = s.items.map((it, i) => {
     const c = jobCard(it.row as Row);
-    return `<li><button class="job" data-row="${i}" data-k="row-${i}"${i === s.view.cursor ? ' aria-current="true"' : ''}><span class="score"><b>${c.score}</b><small>of 100</small></span><span class="what"><strong>${esc(c.title)}</strong><span>${esc(c.firm)} · ${esc(c.place)}</span><span class="small quiet">${esc(c.posted)}</span>${c.flags.length ? `<span class="flags">${c.flags.map(chip).join('')}</span>` : ''}</span></button></li>`;
+    return `<li><button class="job" data-row="${i}" data-id="${esc(it.id)}" data-k="row-${i}"${i === s.view.cursor ? ' aria-current="true"' : ''}><span class="score"><b>${c.score}</b><small>of 100</small></span><span class="what"><strong>${esc(c.title)}</strong><span>${esc(c.firm)} · ${esc(c.place)}</span><span class="small quiet">${esc(c.posted)}</span>${c.flags.length ? `<span class="flags">${c.flags.map(chip).join('')}</span>` : ''}</span></button></li>`;
   }).join('');
   const d = s.detail && 'match' in s.detail ? jobDetail(s.detail as Row, s) : `<section class="card detail empty"><h2>Pick a job</h2><p>Tap a job to see why it scored what it did, and to start applying.</p></section>`;
   return `${top}<div class="tools">${filterBox(s, 'Filter today’s jobs')}</div><div class="split"${s.view.open ? ' data-open' : ''}><ol class="list" aria-label="Today’s jobs, best first">${list}</ol>${d}</div>`;
 }
 
 // ---------- Facts ----------
-const ACT: Record<string, [string, string]> = { yes: ['y', 'Yes, true'], no: ['n', 'Not true'], reopen: ['o', 'Check again'] };
+// Fact buttons name the fact by its id (an ex command), never by its place in the list: the list can change under a
+// tap (a re-sort, another tab, a quick second tap), and a place would then point at a different fact.
+const ACT: Record<string, [string, string]> = { yes: ['verify', 'Yes, true'], no: ['reject', 'Not true'], reopen: ['reopen', 'Check again'] };
 export function factsView(s: Screen, setup: Setup, fixing: string | null): string {
   const all = s.view.screen === 'profile', toCheck = setup.facts.check ?? 0;
   const top = `<header class="head"><h1>Your facts</h1><p class="quiet">Only facts you confirm count towards a job’s score or go into an answer. Nothing is deleted.</p></header>
@@ -76,7 +78,7 @@ export function factsView(s: Screen, setup: Setup, fixing: string | null): strin
     const c = it.row as Claim, f = fact(c);
     const acts = fixing === c.id
       ? `<form class="fix" data-form="fix" data-id="${esc(c.id)}"><label for="fx">The right wording</label><input id="fx" type="text" name="value" value="${esc(c.value)}" autocomplete="off" data-k="fx"><div class="row"><button class="primary" data-k="fx-save">Save my wording</button><button type="button" data-fix="" data-k="fx-cancel">Cancel</button></div></form>`
-      : f.actions.length ? `<div class="row">${f.actions.map((a) => a === 'fix' ? `<button data-fix="${esc(c.id)}" data-k="fix-${i}">Fix the wording</button>` : `<button${a === 'yes' ? ' class="primary"' : ''} data-row-keys="${i}:${ACT[a][0]}" data-k="${a}-${i}">${ACT[a][1]}</button>`).join('')}</div>` : '';
+      : f.actions.length ? `<div class="row">${f.actions.map((a) => a === 'fix' ? `<button data-fix="${esc(c.id)}" data-k="fix-${i}">Fix the wording</button>` : `<button${a === 'yes' ? ' class="primary"' : ''} data-cmd=":${ACT[a][0]} ${esc(c.id)}" data-k="${a}-${i}">${ACT[a][1]}</button>`).join('')}</div>` : '';
     return `<li class="fact${f.actions.length ? '' : ' done'}"${i === s.view.cursor ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">${esc(f.kind)}</span>${chip({ text: f.status, tone: f.tone })}</div><h3>${esc(f.title)}</h3>${f.quote ? `<blockquote>“${esc(f.quote)}”<br><span class="small">Source: ${esc(f.from)}</span></blockquote>` : `<p class="small quiet">${esc(f.from)}</p>`}${acts}</li>`;
   }).join('');
   return `${top}<div class="tools">${filterBox(s, 'Filter these facts')}</div><ol class="facts">${cards}</ol>`;
