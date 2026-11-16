@@ -50,12 +50,14 @@ const agui: ChildProcess = spawn(C.bin, kj(['serve', '--agui', `127.0.0.1:${C.ag
 for (const p of [loop, agui]) p.on('exit', (c) => { log('core exited', c); process.exit(1); });
 
 // ---------- data ----------
+// Packs drafted in this run: always shown, whatever KANITHANJ_ONLY says.
+const drafted: string[] = [];
 function loadPacks(): Pack[] {
   const all = readdirSync(C.packs, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'superseded').flatMap((d) => {
     const files = readdirSync(join(C.packs, d.name)); const f = pickPackFile(files);
     return f ? [parsePack(d.name, f, readFileSync(join(C.packs, d.name, f), 'utf8'), files)] : [];
   });
-  return dedupePacks(all, C.only);
+  return dedupePacks(all, C.only, drafted);
 }
 function loadPast(): { past: PastRow[]; seen: number; companies: number } {
   if (!C.appdb || !existsSync(C.appdb)) return { past: [], seen: 0, companies: 0 };
@@ -209,9 +211,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const dir = draftDir(today(), r.firm, r.title);
     mkdirSync(join(C.packs, dir), { recursive: true });
     const file = join(C.packs, dir, 'PACK-v0-draft.md');
-    if (!existsSync(file)) writeFileSync(file, md);
-    C.only.push(r.firm.toLowerCase()); rebuild();
-    return json(res, 200, { pack: dir, existed: false });
+    const existed = existsSync(file);
+    if (!existed) writeFileSync(file, md);
+    if (!drafted.includes(dir)) drafted.push(dir);
+    rebuild();
+    return json(res, 200, { pack: dir, existed });
   }
   if (p === '/api/run/prepare' && req.method === 'POST') {
     const { url: u } = await body(req); const r = u && byUrl(u);

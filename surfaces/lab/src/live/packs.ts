@@ -84,11 +84,13 @@ export function canonUrl(u: string): string {
 }
 
 // One pack per posting: the newest folder (folders are date-prefixed) wins; packs without a URL are kept by id.
-export function dedupePacks(packs: Pack[], only: string[] = []): Pack[] {
+// `only` limits packs to these firms (empty: all); `always` names pack folders shown whatever `only` says, e.g. one
+// he just drafted, whose firm may be spelled differently in the posting and in the pack.
+export function dedupePacks(packs: Pack[], only: string[] = [], always: string[] = []): Pack[] {
   const want = only.map((o) => o.toLowerCase());
   const keep = new Map<string, Pack>();
   for (const p of [...packs].sort((a, b) => (a.dir < b.dir ? -1 : 1))) {
-    if (want.length && !want.some((w) => p.firm.toLowerCase().includes(w))) continue;
+    if (want.length && !always.includes(p.dir) && !want.some((w) => p.firm.toLowerCase().includes(w))) continue;
     keep.set(p.url ? canonUrl(p.url) : p.id, p);
   }
   return [...keep.values()];

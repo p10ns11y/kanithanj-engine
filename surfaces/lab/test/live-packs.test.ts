@@ -116,5 +116,8 @@ describe('canonUrl and dedupe', () => {
     const ps = [mk('2030-01-02-a', 'Acme', 'https://j.test/1'), mk('2030-01-01-a', 'Acme', 'https://j.test/1/'), mk('2030-01-01-b', 'Beta', null), mk('2030-01-03-c', 'Gamma', 'https://j.test/3')];
     expect(dedupePacks(ps).map((p) => p.dir)).toEqual(['2030-01-02-a', '2030-01-01-b', '2030-01-03-c']);
     expect(dedupePacks(ps, ['ACME', 'gam']).map((p) => p.dir)).toEqual(['2030-01-02-a', '2030-01-03-c']);
+    // a pack he just drafted shows whatever the firm filter says; the filter still hides the rest
+    expect(dedupePacks(ps, ['gam'], ['2030-01-01-b']).map((p) => p.dir)).toEqual(['2030-01-01-b', '2030-01-03-c']);
+    expect(dedupePacks(ps, [], ['2030-01-01-b']).map((p) => p.dir)).toEqual(dedupePacks(ps).map((p) => p.dir));
   });
 });
