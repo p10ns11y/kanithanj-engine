@@ -163,7 +163,7 @@ export function startView(setup: Setup, saidText: string): string {
 }
 
 // ---------- More menu and keys ----------
-export function moreMenu(screen: Screen | null, agent: { on: boolean; says: string }): string {
+export function moreMenu(screen: Screen | null, agent: { on: boolean; says: string }, hints: { on: boolean; says: string }): string {
   const mic = screen?.voice?.mic ?? 'muted';
   return `<div class="body"><h2 id="sheet-title">More</h2><div class="menu">
     <button data-go="#/start">Add jobs or facts</button>
@@ -171,9 +171,12 @@ export function moreMenu(screen: Screen | null, agent: { on: boolean; says: stri
     <button data-menu-keys="u">Undo the last change</button>
     <button data-menu-keys="<C-r>">Do it again (redo)</button>
     <button data-menu-cmd="${mic === 'muted' ? ':ptt' : ':mute'}">${mic === 'muted' ? 'Turn on hold-to-talk (voice stays on this computer)' : 'Turn off voice'}</button>
-    <button data-menu="keys">Keyboard shortcuts</button>
-    <button data-menu="agent" data-to="${agent.on ? 'off' : 'on'}">${agent.on ? 'Turn SI agent tools off' : 'Let an SI agent in this browser read Today (it cannot press anything)'}</button></div>
-    <p class="small quiet">${esc(agent.says)}</p>
+    <button data-menu="keys">Keyboard shortcuts</button></div>
+    <h3>Extras</h3><p class="small quiet">Off unless you turn them on. Remembered on this computer. When off, the app is exactly as it is without them.</p>
+    <div class="menu">
+    <button data-menu="agent" data-to="${agent.on ? 'off' : 'on'}" aria-pressed="${agent.on}">${agent.on ? 'Turn SI agent tools off' : 'Let an SI agent in this browser read Today (it cannot press anything)'}</button>
+    <button data-menu="hints" data-to="${hints.on ? 'off' : 'on'}" aria-pressed="${hints.on}">${hints.on ? 'Turn richer hints off' : 'Turn richer hints on (beta)'}</button></div>
+    <p class="small quiet">${esc(agent.says)} ${esc(hints.says)}</p>
     <div class="row"><button data-menu="close" class="primary">Close</button></div></div>`;
 }
 export function keysSheet(screen: Screen['view']['screen']): string {

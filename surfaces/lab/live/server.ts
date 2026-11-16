@@ -171,10 +171,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
         if (!n) return json(res, 400, { error: 'No jobs were found in that file. It needs one job per line, each with a web address.' });
         if (C.jobs !== ownJobs) return json(res, 409, { error: 'This copy was started with its own jobs file, so jobs are added there, not here.' });
         const f = join(dir, 'jobs.jsonl'); writeFileSync(f, text);
-        const said = stateCli(['ingest-postings', f]).trim();
+        const fresh = Number(/^(\d+) new/.exec(stateCli(['ingest-postings', f]))?.[1] ?? n);
         writeFileSync(ownJobs, (existsSync(ownJobs) ? readFileSync(ownJobs, 'utf8') : '') + text.replace(/\s*$/, '\n'));
         rebuild(); coreCall('today', {});
-        return json(res, 200, { added: n, said: `${n} jobs read (${said}).` });
+        return json(res, 200, { added: n, said: fresh === n ? `${n} jobs added.` : `${n} jobs read: ${fresh} new, ${n - fresh} you already had.` });
       }
       return json(res, 400, { error: 'kind must be facts or jobs' });
     } catch (e: any) { return json(res, 400, { error: String(e.stderr ?? e).trim().slice(0, 300) }); }

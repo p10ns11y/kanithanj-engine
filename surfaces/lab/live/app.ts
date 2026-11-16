@@ -7,6 +7,7 @@ import { forward, onRow, tap, filterKeys, fixCommand, question, type Screen, typ
 import { hold, HELD, SETTLE_MS } from '../src/today/gate';
 import { isNew, type Setup } from '../src/app/words';
 import { prepareProblem } from '../src/live/prepare';
+import { extra, wants, extraWords, EXTRA_KEYS, type ExtraState } from '../src/live/extras';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
 import * as V from './views';
@@ -19,7 +20,7 @@ let route: Route = parseRoute(location.hash);
 let screen: Screen | null = null;
 let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt: false, canAdd: false, ownJobs: false };
 let live: { packs: Pack[]; today: string } = { packs: [], today: new Date().toISOString().slice(0, 10) };
-let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' };
+let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' }, hints: ExtraState = 'off';
 let ap: V.Applying & { run: string } | null = null;
 let rows: Posting[] = [], onToday = new Set<string>();
 // When the core's current question (reject, fix) appeared on screen; see src/today/gate.ts.
@@ -236,10 +237,11 @@ document.addEventListener('click', (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('button, a'); if (!t) return;
   const d = t.dataset;
   if (d.retry !== undefined) return void boot();
-  if (t.id === 'more') return openSheet(V.moreMenu(screen, agent));
+  if (t.id === 'more') return openSheet(V.moreMenu(screen, agent, { on: hints !== 'off', says: extraWords('Richer hints', hints) }));
   if (d.menu === 'close') return sheet.close();
   if (d.menu === 'keys') return openSheet(V.keysSheet(screen?.view.screen ?? 'today'));
-  if (d.menu === 'agent') { try { localStorage.setItem('kanithanj.agent', d.to ?? 'off'); } catch { /* cannot be remembered */ } return location.reload(); }
+  // Extras: the choice is remembered on this computer; the page starts again so off is exactly the plain page.
+  if (d.menu === 'agent' || d.menu === 'hints') { try { localStorage.setItem(EXTRA_KEYS[d.menu], d.to ?? 'off'); } catch { /* cannot be remembered */ } return location.reload(); }
   if (d.menuKeys !== undefined) { sheet.close(); if (!screenOf(route)) location.hash = '#/today'; return void tapKeys(d.menuKeys); }
   if (d.menuCmd !== undefined) { sheet.close(); return command(d.menuCmd); }
   if (d.go) { sheet.close(); location.hash = d.go; return; }
@@ -348,3 +350,9 @@ const port = {
   search: async (q: URLSearchParams) => (await req(`/api/search?${q}`)).j,
 };
 import('./enhance').then(({ enhance }) => enhance(port, $('agent-slot'))).then((a) => { agent = a; }).catch(() => {});
+
+// Optional richer hints (ui-sdk): loaded only when he turned them on; a failed load changes nothing.
+let hintsOn = false;
+try { hintsOn = wants(localStorage.getItem(EXTRA_KEYS.hints)); } catch { /* no storage: off */ }
+let ui: typeof import('./enhance-ui') | null = null;
+void extra(hintsOn, async () => { ui = await import('./enhance-ui'); await ui.load(); }, () => ui!.apply()).then((s) => { hints = s; });
