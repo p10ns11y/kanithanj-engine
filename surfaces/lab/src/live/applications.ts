@@ -1,0 +1,35 @@
+// Applications: every job he started, whether from an answer pack or straight from the job page, with where each one
+// stands. Run logs are named run-live-<date>-<hash of the posting key>, one per day it was touched; the newest wins, so
+// "sent" is not forgotten the next day. Pure: the bridge passes file names, events, packs and index rows.
+import { canonUrl, type Pack } from './packs';
+import { hash } from './run';
+
+export interface RunState { started: boolean; sent: boolean; due: string | null }
+export interface AppRow { url: string | null; firm: string; role: string; pack: Pack | null; state: RunState }
+
+const NONE: RunState = { started: false, sent: false, due: null };
+
+export function runState(events: any[]): RunState {
+  const last = (step: string) => events.filter((e) => e?.step === step).at(-1);
+  return { started: events.length > 0, sent: last('confirm')?.status === 'done', due: last('followup')?.data?.due ?? null };
+}
+
+// The newest run for this posting key, by date in the name, or null.
+export function latestRun(files: string[], key: string): string | null {
+  const tail = `-${hash(key)}.jsonl`;
+  return files.filter((f) => f.startsWith('run-live-') && f.endsWith(tail)).sort().at(-1)?.slice(0, -'.jsonl'.length) ?? null;
+}
+
+// Packs and started runs, one row per job (by link). Names come from the job list when it knows the link (the pack
+// title is his own writing), else from the pack. Still to send comes first, then sent, soonest follow-up first.
+type Names = (url: string) => { firm: string; role: string } | null;
+export function applicationsOf(packs: Pack[], runs: { url: string; firm: string; role: string; state: RunState }[], names: Names = () => null): AppRow[] {
+  const rows = new Map<string, AppRow>();
+  for (const p of packs) rows.set(p.url ? canonUrl(p.url) : `pack:${p.id}`, { url: p.url, ...((p.url && names(p.url)) || { firm: p.firm, role: p.role }), pack: p, state: NONE });
+  for (const r of runs) {
+    const k = canonUrl(r.url), had = rows.get(k);
+    rows.set(k, had ? { ...had, state: r.state } : { url: r.url, firm: r.firm, role: r.role, pack: null, state: r.state });
+  }
+  const rank = (a: AppRow) => (a.state.sent ? 1 : 0);
+  return [...rows.values()].sort((a, b) => rank(a) - rank(b) || (a.state.due ?? '9').localeCompare(b.state.due ?? '9'));
+}

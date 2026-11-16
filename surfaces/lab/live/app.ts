@@ -10,6 +10,7 @@ import { prepareProblem } from '../src/live/prepare';
 import { extra, wants, extraWords, EXTRA_KEYS, type ExtraState } from '../src/live/extras';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
+import type { AppRow } from '../src/live/applications';
 import * as V from './views';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,7 +20,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 let route: Route = parseRoute(location.hash);
 let screen: Screen | null = null;
 let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt: false, canAdd: false, ownJobs: false };
-let live: { packs: Pack[]; today: string } = { packs: [], today: new Date().toISOString().slice(0, 10) };
+let live: { packs: Pack[]; applications: AppRow[]; today: string } = { packs: [], applications: [], today: new Date().toISOString().slice(0, 10) };
 let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' }, hints: ExtraState = 'off';
 let ap: V.Applying & { run: string } | null = null;
 let rows: Posting[] = [], onToday = new Set<string>();
@@ -53,7 +54,7 @@ function paintNav() {
 function html(): string {
   if (route.name === 'start') return V.startView(setup, startSaid);
   if (route.name === 'find') return V.findView();
-  if (route.name === 'applications') return V.applicationsView(live.packs);
+  if (route.name === 'applications') return V.applicationsView(live.applications ?? []);
   if (route.name === 'apply') return ap ? V.applyView(ap) : '<p class="quiet">Opening…</p>';
   if (!screen) return '<p class="quiet">Opening…</p>';
   return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today) : V.factsView(screen, setup, fixing);

@@ -5,6 +5,7 @@ import { said } from '../src/today/today';
 import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, type Setup, type Empty } from '../src/app/words';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
+import type { AppRow } from '../src/live/applications';
 import { copyable } from '../src/live/copy';
 import { ageDays } from '../src/live/search';
 import { hashOf, webUrl } from '../src/app/route';
@@ -109,11 +110,20 @@ export function findView(): string {
 }
 
 // ---------- Applications ----------
-export function applicationsView(packs: Pack[]): string {
-  const head = `<header class="head"><h1>Applications</h1><p class="quiet">Jobs you have answers ready for. Sending is always yours, on their site.</p></header>`;
-  if (!packs.length) return `${head}${emptyCard({ title: 'No applications started', text: 'Pick a job from today’s list and press Start application. Your answers for it are kept here.', action: { label: 'See today’s jobs', go: '#/today' } })}`;
-  return `${head}<ol class="results">${packs.map((p) => `<li class="res"><div class="what"><strong>${esc(p.role)}</strong><span>${esc(p.firm)}</span><span class="flags">${chip(p.fields.length ? { text: `${p.fields.length} answers ready`, tone: 'good' } : { text: 'No answers yet', tone: 'plain' })}${note(p.note).ready ? chip({ text: 'Note written', tone: 'good' }) : ''}</span>${p.url ? '' : `<span class="small quiet">This one has no link to its job post, so it cannot be opened from here.</span>`}</div>
-    ${p.url ? `<div class="row"><a class="btn primary" href="${applyHref(p.url)}">Continue</a></div>` : ''}</li>`).join('')}</ol>`;
+export function applicationsView(apps: AppRow[]): string {
+  const head = `<header class="head"><h1>Applications</h1><p class="quiet">Every job you started, and where it stands. Sending is always yours, on their site.</p></header>`;
+  if (!apps.length) return `${head}${emptyCard({ title: 'No applications started', text: 'Pick a job from today’s list and press Start application. It is kept here, with where it stands.', action: { label: 'See today’s jobs', go: '#/today' } })}`;
+  return `${head}<ol class="results">${apps.map((a) => {
+    const p = a.pack, st = a.state;
+    const flags = [
+      st.sent ? chip({ text: 'Sent', tone: 'good' }) : st.started ? chip({ text: 'Started, not sent yet', tone: 'plain' }) : '',
+      st.sent && st.due ? chip({ text: `Follow up on ${st.due}`, tone: 'plain' }) : '',
+      p ? chip(p.fields.length ? { text: `${p.fields.length} answers ready`, tone: 'good' } : { text: 'No answers yet', tone: 'plain' }) : '',
+      p && note(p.note).ready ? chip({ text: 'Note written', tone: 'good' }) : '',
+    ].join('');
+    return `<li class="res"><div class="what"><strong>${esc(a.role)}</strong><span>${esc(a.firm)}</span><span class="flags">${flags}</span>${a.url ? '' : `<span class="small quiet">This one has no link to its job post, so it cannot be opened from here.</span>`}</div>
+    ${a.url ? `<div class="row"><a class="btn${st.sent ? '' : ' primary'}" href="${applyHref(a.url)}">${st.sent ? 'See it' : 'Continue'}</a></div>` : ''}</li>`;
+  }).join('')}</ol>`;
 }
 
 // ---------- Apply ----------

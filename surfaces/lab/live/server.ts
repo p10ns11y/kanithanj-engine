@@ -15,7 +15,8 @@ interface PastRow { url: string | null; firm: string; title: string; kind: 'appl
 // Search filters as the core reads them (crates/app/src/search.rs Filters).
 interface Filters { q: string; region?: string[]; workplace?: string[]; role?: string[]; seniority?: string[]; maxAge: number | null; keepUndated: boolean; minFit: number | null; showPast: boolean }
 import { parseClaims, cvChoices, draftPack, draftDir } from '../src/live/draft';
-import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE } from '../src/live/run';
+import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE, hash } from '../src/live/run';
+import { runState, latestRun, applicationsOf } from '../src/live/applications';
 import { allowed, jobLines } from '../src/live/guard';
 
 const env = (k: string, d = '') => process.env[k] ?? d;
@@ -131,6 +132,15 @@ function rebuild() {
   log(`index ${index.length} open rows, packs ${packs.length}, past ${pastDb.past.length}`);
 }
 
+// ---------- applications: packs plus started runs (newest run per posting) ----------
+const runFiles = () => { const d = join(C.home, 'runs'); return existsSync(d) ? readdirSync(d) : []; };
+const runEvents = (run: string) => { const f = join(C.home, 'runs', `${run}.jsonl`); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : []; };
+function applicationsNow() {
+  const files = runFiles(), started = new Set(files.filter((f) => f.startsWith('run-live-')).map((f) => f.replace(/\.jsonl$/, '').split('-').at(-1)));
+  const runs = index.filter((r) => started.has(hash(r.key))).flatMap((r) => { const run = latestRun(files, r.key); return run ? [{ url: r.url, firm: r.firm, role: r.title, state: runState(runEvents(run)) }] : []; });
+  return applicationsOf(packs, runs, (u) => { const r = byUrl(u); return r ? { firm: r.firm, role: r.title } : null; });
+}
+
 // ---------- http ----------
 const list = <T extends string>(v: string | null) => (v ? (v.split(',').filter(Boolean) as T[]) : undefined);
 const num = (v: string | null) => (v === null || v === '' ? null : Number(v));
@@ -146,7 +156,7 @@ const byUrl = (u: string) => index.find((r) => canonUrl(r.url) === canonUrl(u));
 
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const p = url.pathname;
-  if (p === '/api/state') return json(res, 200, { packs: packs.map((k) => ({ ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) })), past: pastDb.past.length, seen: pastDb.seen, companies: pastDb.companies, index: index.length, today: today(), jobsFile: !!C.jobs && existsSync(C.jobs) });
+  if (p === '/api/state') return json(res, 200, { applications: applicationsNow(), packs: packs.map((k) => ({ ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) })), past: pastDb.past.length, seen: pastDb.seen, companies: pastDb.companies, index: index.length, today: today(), jobsFile: !!C.jobs && existsSync(C.jobs) });
   if (p === '/api/setup') return json(res, 200, setup());
   if (p === '/api/job') {
     const r = byUrl(url.searchParams.get('url') ?? '');
@@ -232,10 +242,9 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (p === '/api/run/status') {
     const r = byUrl(url.searchParams.get('url') ?? '');
     if (!r) return json(res, 404, { error: 'not in index' });
-    const run = runIdOf(r.key, today()), f = join(C.home, 'runs', `${run}.jsonl`);
-    const ev = existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
-    const last = (step: string) => ev.filter((e: any) => e.step === step).at(-1);
-    return json(res, 200, { run, started: ev.length > 0, sent: last('confirm')?.status === 'done', due: last('followup')?.data?.due ?? null });
+    // The newest run for this job, from any day, so a job sent yesterday still reads as sent today.
+    const run = latestRun(runFiles(), r.key) ?? runIdOf(r.key, today());
+    return json(res, 200, { run, ...runState(runEvents(run)) });
   }
   if (p === '/api/run/apply' && req.method === 'POST') {
     const { run } = await body(req); const [o] = await sendAll(loopCmds.apply(run));

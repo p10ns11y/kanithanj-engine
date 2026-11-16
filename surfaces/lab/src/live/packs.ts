@@ -47,11 +47,15 @@ export function parseFields(lines: string[]): PackField[] {
 export function splitTitle(title: string, url: string | null): { firm: string; role: string } {
   const org = url ? new URL(url).pathname.split('/')[1] ?? '' : '';
   const colon = title.indexOf(':');
-  const head = org && title.toLowerCase().startsWith(org.toLowerCase()) ? title.slice(0, org.length)
+  // The link's org slug is often only the first word of the firm ("marigold" for "Marigold Systems: …"): when a few
+  // plain words follow it up to the first colon, they are part of the firm.
+  const rest = org ? title.slice(org.length, colon > 0 ? colon : undefined) : '';
+  const head = org && title.toLowerCase().startsWith(org.toLowerCase())
+    ? (colon > 0 && /^(?:\s+[\p{L}\p{N}&.']+){1,3}$/u.test(rest) ? title.slice(0, colon) : title.slice(0, org.length))
     : colon > 0 ? title.slice(0, colon) : title.split(' ')[0];
   const firm = head.trim() || org;
   const role = title.slice(head.length).replace(/^[:\s]+/, '')
-    .split(/\s+[—–-]\s+v\d|:\s*(?:v\d|pack\b)|\s+\(draft|\s+—\s/i)[0].trim();
+    .split(/\s+[—–-]\s+v\d|:\s*(?:v\d|pack\b|draft\b)|\s+\(draft|\s+—\s/i)[0].trim();
   return { firm, role: role || title };
 }
 
