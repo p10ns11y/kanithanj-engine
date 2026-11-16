@@ -83,11 +83,12 @@ export function factsView(s: Screen, setup: Setup, fixing: string | null): strin
 
 // ---------- Find ----------
 const PLACE: Record<string, string> = { remote: 'Remote', hybrid: 'Part remote', onsite: 'On site' };
-export function resultRows(rows: Posting[], today: string, scores: Map<string, number>): string {
+// No number here: the one score lives on the Today list, where its reasons are. A job on that list just says so.
+export function resultRows(rows: Posting[], today: string, onToday: Set<string>): string {
   return rows.map((r) => {
-    const a = ageDays(r.posted, today), score = scores.get(r.url);
+    const a = ageDays(r.posted, today);
     const flags = [r.status === 'open' ? chip({ text: 'Still open', tone: 'good' }) : '', r.past ? chip({ text: r.past === 'applied' ? 'You applied before' : 'They said no before', tone: 'plain' }) : '',
-      score !== undefined ? chip({ text: `On today’s list · ${score} of 100`, tone: 'plain' }) : '', r.pack ? chip({ text: 'Answers ready', tone: 'good' }) : ''].join('');
+      onToday.has(r.url) ? chip({ text: 'On today’s list', tone: 'plain' }) : '', r.pack ? chip({ text: 'Answers ready', tone: 'good' }) : ''].join('');
     return `<li class="res"><div class="what"><strong>${esc(r.title)}</strong><span>${esc(r.firm)} · ${esc(r.location || 'place not given')} · ${PLACE[r.workplace] ?? esc(r.workplace)}</span><span class="small quiet">Posted ${ago(a)}</span>${flags ? `<span class="flags">${flags}</span>` : ''}</div>
       <div class="row">${out(r.url, 'Job post')}<a class="btn primary" href="${applyHref(r.url)}">${r.pack ? 'Continue' : 'Apply'}</a></div></li>`;
   }).join('');
@@ -119,7 +120,7 @@ export function applicationsView(packs: Pack[]): string {
 export interface Applying { url: string; row: Posting | null; pack: (Pack & { cvAlt?: string[] }) | null; today: string; opened: boolean; sent: boolean; due: string | null; followups: string; problem: string; busy: string }
 function answers(p: Pack & { cvAlt?: string[] }): string {
   const c = cv(p), n = note(p.note), file = (f: string) => `/api/file?path=${encodeURIComponent(f)}`;
-  const cvLine = `<p class="note-line${c.ready ? ' good' : ''}">${esc(c.text)}${c.ready ? ` <a href="${file(`${p.dir}/${p.cv.name}`)}" target="_blank">Open it</a>` : (p.cvAlt ?? []).map((f) => ` <a href="${file(f)}" target="_blank">${esc(f)}</a>`).join(' ·')}</p>`;
+  const cvLine = `<p class="note-line${c.ready ? ' good' : ''}">${esc(c.text)}${c.ready ? ` <a class="tapline" href="${file(`${p.dir}/${p.cv.name}`)}" target="_blank">Open it</a>` : (p.cvAlt ?? []).map((f) => ` <a class="tapline" href="${file(f)}" target="_blank">${esc(f)}</a>`).join(' ·')}</p>`;
   const rows = p.fields.map((f, i) => {
     const k = copyable(f.value);
     return f.his ? `<li class="ans yours"><h3>${esc(f.label)}${f.required ? ' (required)' : ''}</h3><p>You type this one yourself on the job page.</p></li>`
@@ -131,7 +132,7 @@ function answers(p: Pack & { cvAlt?: string[] }): string {
 }
 export function applyView(a: Applying): string {
   const r = a.row;
-  const head = `<header class="head"><p><a href="#/today">← Today</a></p><h1>${r ? esc(r.title) : 'This job'}</h1>${r ? `<p class="quiet">${esc(r.firm)} · ${esc(r.location || 'place not given')} · Posted ${ago(ageDays(r.posted, a.today))}</p>` : ''}</header>`;
+  const head = `<header class="head"><p><a class="tapline" href="#/today">← Today</a></p><h1>${r ? esc(r.title) : 'This job'}</h1>${r ? `<p class="quiet">${esc(r.firm)} · ${esc(r.location || 'place not given')} · Posted ${ago(ageDays(r.posted, a.today))}</p>` : ''}</header>`;
   if (!r) return `${head}<section class="card empty"><h2>This job is not in your list</h2><p>${esc(a.problem || 'It may have closed or been removed.')}</p><div class="row"><a class="btn primary" href="#/find">Find a job</a></div></section>`;
   const steps = applySteps({ ready: !!a.pack, opened: a.opened, sent: a.sent });
   const rail = `<ol class="steps" aria-label="Steps">${steps.map((s) => `<li data-state="${s.state}"${s.state === 'now' ? ' aria-current="step"' : ''}><span>${esc(s.title)}${s.state === 'done' ? '<span class="sr"> (done)</span>' : ''}</span></li>`).join('')}</ol>`;
@@ -139,7 +140,7 @@ export function applyView(a: Applying): string {
   const now = a.sent
     ? `<section class="card now" aria-live="polite"><svg class="tick" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 25l9 9 19-20"/></svg><h2>Sent, and written down.</h2><p>${a.due ? `A reminder to follow up is set for ${esc(a.due)}.` : 'It is in your record.'}</p>${a.followups ? `<pre class="letter">${esc(a.followups)}</pre>` : ''}<div class="row"><a class="btn primary big" href="#/today">Back to today’s jobs</a></div></section>`
     : a.opened
-      ? `<section class="card now"><h2>Did you press Submit on their site?</h2><p class="quiet">Fill their form with the answers below and send it yourself. This app never sends anything for you.</p><div class="row"><button class="primary big" data-act="sent" data-k="sent"${busy}>Yes, I submitted it</button><button data-act="open" data-k="open"${busy}>Open the job page again ↗</button></div></section>`
+      ? `<section class="card now"><h2>Did you press Submit on their site?</h2><p class="quiet">${a.pack ? 'Fill their form with the answers below and send it yourself.' : 'Fill their form and send it yourself.'} This app never sends anything for you.</p><div class="row"><button class="primary big" data-act="sent" data-k="sent"${busy}>Yes, I submitted it</button><button data-act="open" data-k="open"${busy}>Open the job page again ↗</button></div></section>`
       : a.pack
         ? `<section class="card now"><h2>Ready when you are</h2><p class="quiet">The job page opens in a new tab. Fill their form with the answers below, then press Submit there yourself.</p><div class="row"><button class="primary big" data-act="open" data-k="open"${busy}>Open the job page ↗</button></div></section>`
         : `<section class="card now"><h2>No answers are saved for this job yet</h2><p class="quiet">Make a first set from the facts you confirmed, or go straight to the job page and fill it in yourself.</p><div class="row"><button class="primary big" data-act="draft" data-k="draft"${busy}>${a.busy === 'draft' ? 'Getting them ready…' : 'Get my answers ready'}</button><button data-act="open" data-k="open"${busy}>Open the job page ↗</button></div></section>`;
@@ -154,10 +155,10 @@ export function startView(setup: Setup, saidText: string): string {
     facts: setup.canAdd ? `<label class="btn file${steps[1].next ? ' primary' : ''}">Choose a facts file<input type="file" data-add="facts" accept=".md,.txt" aria-label="Choose a facts file"></label>` : '',
     check: `<a class="btn${steps[2].next ? ' primary' : ''}" href="#/facts">Check my facts</a>`,
   };
-  const ready = steps.every((x) => x.done || x.id === 'check') && setup.jobs > 0;
+  const ready = steps.every((x) => x.done);
   return `<header class="head"><h1>${ready ? 'You are set up' : 'Welcome'}</h1><p class="quiet">This app finds the jobs that fit you best, keeps your answers ready, and leaves pressing Submit to you. Everything stays on this computer.</p></header>
     ${saidText ? `<p class="said" role="status">${esc(saidText)}</p>` : ''}
-    <ol class="start">${steps.map((x) => `<li${x.done ? ' data-done' : ''}${x.next ? ' data-next' : ''}><h2>${esc(x.title)}${x.done ? '<span class="sr"> (done)</span>' : ''}</h2><p class="quiet">${esc(x.text)}</p>${x.said ? `<p class="small"><b>${esc(x.said)}</b></p>` : ''}<div class="row">${act[x.id]}</div></li>`).join('')}</ol>
+    <ol class="start">${steps.map((x) => `<li${x.done ? ' data-done' : ''}${x.next ? ' data-next' : ''}><div><h2>${esc(x.title)}${x.done ? '<span class="sr"> (done)</span>' : ''}</h2><p class="quiet">${esc(x.text)}</p>${x.said ? `<p class="small"><b>${esc(x.said)}</b></p>` : ''}${act[x.id] ? `<div class="row">${act[x.id]}</div>` : ''}</div></li>`).join('')}</ol>
     ${setup.jobs > 0 ? '<div class="row"><a class="btn primary big" href="#/today">See today’s jobs</a></div>' : ''}`;
 }
 

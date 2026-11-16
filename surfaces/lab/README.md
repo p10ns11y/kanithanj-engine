@@ -24,23 +24,37 @@ npx vite build proto --outDir dist && python3 -m http.server -d proto/dist 8831
 
 ## Live mode (KSP-55 live)
 
-`live/` is the live page: search with filters, the pack queue, the apply view with answers to copy, and "I submitted it".
-It runs only on 127.0.0.1 and reads all personal data at runtime from local paths; none of it is in git.
-The fixture prototype (`proto/`, `npm run build:web`) is unchanged and keeps its Prototype badge; the live page has none.
+`live/` is the live app: one page with four places and shared navigation. Design note, rubric and evidence: `docs/redesign.md`.
+
+```mermaid
+flowchart LR
+  P((person)) -->|tap or key| A["live/app.ts<br/>one page, #/routes"]
+  A -->|"keys / command"| B["live/server.ts<br/>bridge, 127.0.0.1 only"]
+  B -->|"kanithanj-state call"| C["core: view, notice, question,<br/>one score with reasons"]
+  B -->|"serve --loop"| R["core: runs<br/>prepare, apply, submitted"]
+  A -. "opt-in, read and move only" .-> W["WebMCP tools"]
+  P -->|Submit, on their site| J[(job page)]
+```
 
 ```
-scripts/lab-live.sh PACKS_DIR [DATA_DIR]      # build, one-time history import, then http://127.0.0.1:4180/
+scripts/lab-demo.sh                           # made-up sample data, no arguments, opens the app
+scripts/lab-live.sh PACKS_DIR [DATA_DIR]      # your data: build, one-time history import, then http://127.0.0.1:4180/
 scripts/lab-live-bundle.sh OUT_DIR            # on the box: copy packs + job index + posting-check + history into one folder
 ```
 
-- Pure parts are in `src/live/` (tested on synthetic data): `packs.ts` (newest pack per posting, fields, note, CV),
-  `search.ts` (one index from the pipeline's ingest + select and `KANITHANJ_JOBS`, deduped by URL; rule filters for region,
-  workplace, role, level, freshness and fit; rule ranking), `draft.ts` (a v0 pack from CLAIMS.md rows with a link or a number,
-  verbatim; the note stays for him), `run.ts` (the `serve --loop` lines for one chosen posting, stations from the run).
-- `live/server.ts` is the local bridge: it drives `kanithanj serve --loop` (today, approve, prepare, apply, submitted, followups)
-  and proxies `serve --agui` (`GET /runs/<run_id>`). `apply` only returns the posting URL; `submitted` is sent only on his tap.
-- `scripts/appdb.py` is the local app DB (SQLite): a one-time, read-only (`mode=ro`) import of the old collab-finder DB,
-  the week37 ledger and WATCHLIST.json, idempotent, with counts. Search hides roles he applied to or was rejected from.
+- Places: Today (`#/today`), Find (`#/find`), Applications (`#/applications`, `#/apply?job=…`), Your facts (`#/facts`, `#/facts/all`),
+  and a first-run welcome (`#/start`). A reload or the back button lands where the person was. `/today.html` and `/confirm.html` redirect.
+- Thin client: Today and the fact lists are the core's screens. A tap sends the same key tokens a key press would
+  (`src/today/today.ts`: `onRow`, `tap`, `filterKeys`, `fixCommand`); the page draws `view.notice` and asks `view.readback.question`.
+- Every action has a button. Keys are accelerators (More, Keyboard shortcuts). Tab, and Enter or Space on a control, stay the browser's.
+- One score: the core's Today score out of 100, with its reasons. Find shows no number. Facts show no number.
+- Words live in `src/app/words.ts` (tested); routes in `src/app/route.ts`; HTML in `live/views.ts`; styles and tokens in `live/app.css`.
+- `live/server.ts` is the local bridge: it drives `kanithanj serve --loop` and `kanithanj-state call`, and proxies `serve --agui`.
+  It answers only its own pages (`src/live/guard.ts`: Host and Origin), sends a CSP that forbids outside requests,
+  and never submits: `apply` only returns the posting URL; `submitted` is sent only on his tap.
+- First run: with no folders given the bridge keeps applications and added jobs in its own home; `#/start` takes a jobs
+  file and a facts file picked in the page (`POST /api/add`), and every fact enters as "check".
+- `scripts/appdb.py` is the local app DB (SQLite): a one-time, read-only import of history. Find hides roles he applied to or was rejected from.
 
 ## Agent surface (optional, WebMCP)
 
@@ -60,18 +74,18 @@ flowchart LR
   the next action or a card, `lab_seek` only rewinds the replay.
 - No tool can tap, so every wait stays the person's.
 - Loaded only when the browser has WebMCP; off in Tauri and with `?enhance=off`. Without it the page is unchanged.
-- ui-sdk and agent-browser are not used yet.
+- ui-sdk (the MCP-UI SDK, for hosts that draw UI inside an SI chat) and agent-browser are not used: the lab is its own page.
 - Check: `npm run build:web && npm run check:dist` (the surface is one lazy chunk, absent from the entry chunk).
-- Live pages (real data): off by default. `?agent=on` opts in, stored locally, and a badge shows; `?agent=off` or the
-  badge button turns it off. Read and navigate only.
-- Live tools: `today_view`, `today_nav` (allowlisted view keys only), `jobs_search`. The search page gets `jobs_search` only.
-- Never exposed: claims, undo/redo, `:` commands, voice, open URL, draft/prepare/apply/submitted/check/refresh.
-- The confirm page gets nothing.
+- Live app (real data): off by default. `?agent=on` or the More menu opts in, stored locally; `?agent=off`, the More menu or
+  the badge button turns it off. The badge shows only while tools are registered with the browser.
+- Live tools: `today_view`, `today_nav` (allowlisted view keys only), `jobs_search`.
+- Never exposed: the fact lists (not readable, not enterable: `gq`, `gp`, `h` are off the allowlist), undo/redo, `:` commands,
+  voice, open URL, add/draft/prepare/apply/submitted/check/refresh.
+- `today_nav` refuses while Today asks a yes/no question (reject, fix): that answer is his.
 - Check: `npm run build:live && npm run check:dist:live`.
-- `today_nav` also refuses while Today asks a yes/no question (reject, fix): that answer is his.
 
-### Today safety (live)
+### Safety (live)
 - A y or Enter pressed before a reject/fix question showed, or within 600 ms of it, is held, never sent
-  (`src/today/gate.ts`). Typing a word with a missed `/` can no longer reject a claim.
-- `#keys=` replay links take view keys only, so a link cannot verify, reject, fix or undo.
-- Prepare fails out loud: with no run back, the list stays and says why (`src/live/prepare.ts`).
+  (`src/today/gate.ts`); the dialog's yes button sleeps for the same 600 ms, and a second tap on an answer does nothing.
+- Reject and fix always ask first, in the core's words, naming the fact by its value. The old `/api/claim`, which rejected without asking, is gone.
+- Prepare fails out loud, in plain words (`src/live/prepare.ts`). Links out are web addresses only (`webUrl`).

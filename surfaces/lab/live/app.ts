@@ -3,7 +3,7 @@
 // key tokens, POST /api/keys); search, applications and runs go through the local bridge. Nothing is ever submitted
 // from here: "Open the job page" only opens their site, and "I submitted it" is sent only on the person's own tap.
 import { parseRoute, hashOf, screenOf, routeOfScreen, tabOf, webUrl, GOTO, type Route } from '../src/app/route';
-import { forward, onRow, tap, filterKeys, fixCommand, question, type Screen, type Target, type Row } from '../src/today/today';
+import { forward, onRow, tap, filterKeys, fixCommand, question, type Screen, type Target } from '../src/today/today';
 import { hold, HELD, SETTLE_MS } from '../src/today/gate';
 import { isNew, type Setup } from '../src/app/words';
 import { prepareProblem } from '../src/live/prepare';
@@ -21,7 +21,7 @@ let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt
 let live: { packs: Pack[]; today: string } = { packs: [], today: new Date().toISOString().slice(0, 10) };
 let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' };
 let ap: V.Applying & { run: string } | null = null;
-let rows: Posting[] = [], scores = new Map<string, number>();
+let rows: Posting[] = [], onToday = new Set<string>();
 // When the core's current question (reject, fix) appeared on screen; see src/today/gate.ts.
 let asked = '', askedAt: number | null = null, wasOpen = false;
 
@@ -68,7 +68,7 @@ function render() {
 }
 function paintResults() {
   const list = document.getElementById('results'); if (!list) return;
-  list.innerHTML = V.resultRows(rows, live.today, scores);
+  list.innerHTML = V.resultRows(rows, live.today, onToday);
 }
 
 // ---------- the core's screens ----------
@@ -80,7 +80,6 @@ function show(s: Screen) {
   // Follow the core: if it moved to another screen (a key, or a question that was waiting), the address follows.
   if (screenOf(route) && s.view.screen !== screenOf(route)) { route = routeOfScreen(s.view.screen); history.replaceState(null, '', hashOf(route)); paintNav(); }
   if (fixing && !s.items.some((i) => i.id === fixing)) fixing = null;
-  if (s.view.screen === 'today') scores = new Map(s.items.map((i) => [i.url ?? '', (i.row as Row).score]));
   const opened = s.view.open && !wasOpen; wasOpen = s.view.open;
   if (screenOf(route)) render();
   // On a phone the open job replaces the list: start it at its top.
@@ -163,7 +162,8 @@ async function search() {
   for (const k of ['region', 'workplace', 'role', 'seniority']) q.set(k, f.getAll(k).join(','));
   for (const k of ['undated', 'past']) if (f.get(k)) q.set(k, '1');
   const count = $('count');
-  const r = await req(`/api/search?${q}`);
+  const [r, t] = await Promise.all([req(`/api/search?${q}`), req('/api/today')]);
+  if (t.ok && Array.isArray(t.j?.rows)) onToday = new Set(t.j.rows.map((x: { url: string }) => x.url));
   if (!r.ok) { rows = []; paintResults(); count.textContent = 'The job list could not be read just now. Try again in a moment.'; return; }
   rows = r.j.rows; paintResults();
   const said = (x: any) => (x.shown ? `${x.shown} of ${x.total} jobs match. Jobs you have answers for come first, then the newest.` : x.total ? `None of your ${x.total} jobs match. Try fewer filters or other words.` : 'There are no jobs in your list yet. Add some under More, “Add jobs or facts”.');
@@ -333,7 +333,6 @@ async function boot() {
     // A question left open (it survives a restart) comes back on its own screen, still unanswered.
     if (screen!.view.readback) history.replaceState(null, '', hashOf(routeOfScreen(screen!.view.screen)));
     else if (!location.hash && isNew(setup)) history.replaceState(null, '', '#/start');
-    if (screen!.view.screen === 'today') scores = new Map(screen!.items.map((i) => [i.url ?? '', (i.row as Row).score]));
   }
   paintBanner();
   await go(true);

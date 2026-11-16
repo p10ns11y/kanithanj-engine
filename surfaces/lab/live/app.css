@@ -88,7 +88,7 @@ input[type=search], input[type=text] { font: 16px var(--font); min-height: var(-
 
 /* ---- facts */
 .tabs { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--surface-2); gap: 4px }
-.tabs a { min-height: 40px; padding: 8px 16px; border-radius: 999px; color: var(--ink-2); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px }
+.tabs a { min-height: var(--tap); padding: 8px 16px; border-radius: 999px; color: var(--ink-2); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px }
 .tabs a[aria-current] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12) }
 .facts { display: grid; gap: 10px }
 .fact { background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r); padding: 16px 18px; display: grid; gap: 10px }
@@ -103,7 +103,7 @@ input[type=search], input[type=text] { font: 16px var(--font); min-height: var(-
 .filters summary { cursor: pointer; font-weight: 600; min-height: var(--tap); display: inline-flex; align-items: center; color: var(--accent) }
 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center } legend { font-weight: 650; font-size: 15px; padding: 0 0 6px }
 .pick { position: relative; display: inline-flex } .pick input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer }
-.pick span { min-height: 40px; display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong); font-size: 15px; font-weight: 600; color: var(--ink-2) }
+.pick span { min-height: var(--tap); display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--line-strong); font-size: 15px; font-weight: 600; color: var(--ink-2) }
 .pick input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--ink) } .pick input:checked + span::before { content: "✓ " ; white-space: pre }
 .pick input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px }
 select { font: 16px var(--font); min-height: var(--tap); padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink) }
@@ -128,10 +128,11 @@ select { font: 16px var(--font); min-height: var(--tap); padding: 6px 12px; bord
 /* ---- first run */
 .start { counter-reset: s; display: grid; gap: 12px }
 .start > li { counter-increment: s; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 14px; align-items: start; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--r); padding: 18px }
-.start > li::before { content: counter(s); grid-row: span 3; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--surface-2); color: var(--ink-2) }
+.start > li > div { display: grid; gap: 4px }
+.start > li::before { content: counter(s); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--surface-2); color: var(--ink-2) }
 .start > li[data-done]::before { content: "✓"; background: var(--good-soft); color: var(--good) }
 .start > li[data-next] { border-color: var(--accent) } .start > li[data-next]::before { background: var(--accent); color: var(--accent-ink) }
-.start .row { margin-top: 8px } .file { position: relative; overflow: hidden } .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0 }
+.start .row { margin-top: 8px } .file { position: relative; overflow: hidden } .file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
 .file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px }
 
 /* ---- dialogs */
@@ -170,3 +171,4 @@ dialog form, dialog .body { display: grid; gap: 16px } dialog .row { justify-con
 
 .agent-badge { padding: 10px 16px; border-radius: var(--r-sm); background: var(--accent-soft); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; font-size: 15px }
 .agent-badge button { min-height: 36px; padding: 6px 14px; font-size: 15px }
+.tapline { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap) }
