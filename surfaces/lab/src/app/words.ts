@@ -18,7 +18,13 @@ export function jobCard(r: Row): JobCard {
   const un = r.match.unconfirmed?.length ?? 0;
   if (un) flags.push({ text: `${plural(un, 'skill needs', 'skills need')} your yes`, tone: 'ask' });
   if (r.match.missing.length) flags.push({ text: `${plural(r.match.missing.length, 'requirement', 'requirements')} not in your facts`, tone: 'plain' });
-  return { score: r.score, title: r.title, firm: r.company, place: r.location || 'place not given', posted: `Posted ${ago(r.age_days)}`, flags };
+  return { score: r.score, title: r.title, firm: r.company, place: shortPlace(r.location), posted: `Posted ${ago(r.age_days)}`, flags };
+}
+// A card names at most two places; a job open in twenty countries says how many more (the detail lists them all).
+export function shortPlace(loc: string | null | undefined): string {
+  const parts = (loc ?? '').split(/\s*[\/;|]\s*/).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return 'place not given';
+  return parts.length <= 3 ? parts.join(' / ') : `${parts.slice(0, 2).join(' / ')} and ${parts.length - 2} more`;
 }
 
 // One line of the score, as the core gave it: "+25 fullstack title" -> points and words.
@@ -187,4 +193,15 @@ export function kaniSays(p: { due: AppLike[]; sentWeek: number }, best: { title:
   if (best) return `Your best match today: ${best.title} at ${best.firm}, ${best.score} of 100.`;
   if (p.sentWeek) return `You sent ${plural(p.sentWeek, 'application', 'applications')} this week. Nothing new fits yet.`;
   return daypart(hour) === 'night' ? 'Nothing new tonight. Rest well.' : 'No jobs on today’s list yet. Add some, and I will sort them for you.';
+}
+
+// What Find says about its results. When nothing matches only because the list is older than the date window, it
+// says how old the list is, instead of blaming his filters.
+export function findSays(r: { shown: number; total: number; newest?: string | null }, maxAge: number | null, today: string): string {
+  if (r.shown) return `${r.shown} of ${r.total} jobs match. Jobs you have answers for come first, then the newest.`;
+  if (!r.total) return 'There are no jobs in your list yet. Add some under More, “Add jobs or facts”.';
+  const age = r.newest ? Math.round((Date.parse(today) - Date.parse(r.newest)) / 864e5) : null;
+  if (maxAge !== null && age !== null && age > maxAge)
+    return `None of your ${r.total} jobs were posted in the last ${maxAge} days: the newest is from ${r.newest}. Choose a longer time under More filters, or add fresh jobs.`;
+  return `None of your ${r.total} jobs match. Try fewer filters or other words.`;
 }

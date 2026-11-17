@@ -47,7 +47,7 @@ function jobDetail(r: Row, s: Screen): string {
   const reqs = r.match.items.map((i) => { const q = requirement(i); return `<li><div class="top-line"><span class="kind">${esc(q.kind)}</span>${chip({ text: q.state, tone: q.tone })}</div><p>${esc(q.text)}</p>${q.notes.length ? `<p class="small quiet">${q.notes.map(esc).join(' · ')}</p>` : ''}</li>`; }).join('');
   return `<article class="card detail" aria-labelledby="dt">
     <button class="link back" data-keys="h" data-k="back">← Back to the list</button>
-    <div><h2 id="dt">${esc(c.title)}</h2><p class="quiet">${esc(c.firm)} · ${esc(c.place)} · ${esc(c.posted)}</p></div>
+    <div><h2 id="dt">${esc(c.title)}</h2><p class="quiet">${esc(c.firm)} · ${esc(r.location || c.place)} · ${esc(c.posted)}</p></div>
     <div class="scoreline">${ring(c.score, true)}<b>${c.score}</b><span>out of 100</span><button class="link" data-keys="w" aria-expanded="${s.view.why}" aria-controls="why" data-k="why">${s.view.why ? 'Hide how it adds up' : 'How this score adds up'}</button></div>
     ${s.view.why ? `<ul class="why" id="why">${r.reasons.map((x) => { const p = reason(x); return `<li><b>${esc(p.points)}</b><span>${esc(p.text)}</span></li>`; }).join('')}</ul>` : ''}
     ${un ? `<div class="note-line ask"><span>Is this true about you? <b>${esc(un.skill)}</b></span><button data-cmd=":verify ${esc(un.claim)}" data-k="skill-yes">Yes, I have this</button></div>` : ''}

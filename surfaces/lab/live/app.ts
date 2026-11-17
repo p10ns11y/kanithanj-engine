@@ -5,7 +5,7 @@
 import { parseRoute, hashOf, screenOf, routeOfScreen, tabOf, webUrl, GOTO, type Route } from '../src/app/route';
 import { forward, onRow, tap, filterKeys, fixCommand, question, type Screen, type Target } from '../src/today/today';
 import { hold, HELD } from '../src/today/gate';
-import { isNew, daypart, pulse, kaniSays, jobCard, type Setup } from '../src/app/words';
+import { isNew, daypart, pulse, kaniSays, jobCard, findSays, type Setup } from '../src/app/words';
 import { prepareProblem } from '../src/live/prepare';
 import { extra, wants, extraWords, EXTRA_KEYS, type ExtraState } from '../src/live/extras';
 import type { Posting } from '../src/live/search';
@@ -155,6 +155,8 @@ function took(out: any) {
   for (const a of out.applied ?? []) { const u = webUrl(a.result?.open_url); if (u) window.open(u, '_blank', 'noopener'); }
   if ((out.applied ?? []).some((a: any) => a.op && a.op !== 'nav')) void refreshSetup();
   show(out.screen);
+  // A rebuilt list has a new best match: Kani says the new one, never the old.
+  if ((out.applied ?? []).some((a: any) => a.op === 'today') && route.name === 'today') say(todayLine());
 }
 // Keys typed by the person. A y or Enter pressed before a question was readable is held, never sent.
 function typedKey(t: string, at: number) {
@@ -263,7 +265,8 @@ async function search() {
   if (t.ok && Array.isArray(t.j?.rows)) onToday = new Set(t.j.rows.map((x: { url: string }) => x.url));
   if (!r.ok) { rows = []; paintResults(); count.textContent = 'The job list could not be read just now. Try again in a moment.'; return; }
   rows = r.j.rows; paintResults();
-  const said = (x: any) => (x.shown ? `${x.shown} of ${x.total} jobs match. Jobs you have answers for come first, then the newest.` : x.total ? `None of your ${x.total} jobs match. Try fewer filters or other words.` : 'There are no jobs in your list yet. Add some under More, “Add jobs or facts”.');
+  const age = q.get('maxAge') ? Number(q.get('maxAge')) : null;
+  const said = (x: any) => findSays(x, age, live.today);
   count.textContent = said(r.j);
   // Ask the job sites whether the first results are still open (only when the bridge has a checker).
   const unknown = rows.slice(0, 25).filter((x) => x.status === 'unknown').map((x) => x.url);

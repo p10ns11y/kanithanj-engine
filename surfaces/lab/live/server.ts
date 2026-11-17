@@ -137,6 +137,8 @@ let pastDb = loadPast();
 // The core owns the search index, filters and ranking: we only hand it the inputs (paths and lists) and read
 // the kanithanj.cli/v1 envelope back. `index` is the full unfiltered list, kept for /api/state and drafting.
 let index: Posting[] = [];
+// The newest posting date in the index: when nothing is new enough, the page can say how old the list is.
+let newest: string | null = null;
 function searchInputs() {
   const d = join(C.home, 'store', SEARCH_RUN());
   return {
@@ -156,6 +158,7 @@ function coreSearch(filters: Partial<Filters>, limit: number) {
 function rebuild() {
   packs = loadPacks();
   try { index = coreSearch({ showPast: true }, 1_000_000).rows; } catch (e) { log(String(e)); index = []; }
+  newest = index.reduce<string | null>((m, r) => (r.posted && (!m || r.posted > m) ? r.posted : m), null);
   log(`index ${index.length} open rows, packs ${packs.length}, past ${pastDb.past.length}`);
 }
 
@@ -223,7 +226,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const f = filtersOf(url.searchParams);
     try {
       const r = coreSearch(f, 120);
-      return json(res, 200, { total: r.total, shown: r.matched, rows: r.rows });
+      return json(res, 200, { total: r.total, shown: r.matched, rows: r.rows, newest });
     } catch (e) { return json(res, 503, { error: String(e) }); }
   }
   if (p === '/api/check' && req.method === 'POST') {

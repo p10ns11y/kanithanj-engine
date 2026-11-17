@@ -1,6 +1,6 @@
 // Plain words for the live app: what a first-time person reads (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
+import { findSays, shortPlace, daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
 import type { Row, Claim, Item, Cover } from '../src/today/today';
 
 const cover = (skill: string, extra: Partial<Cover> = {}): Cover => ({ skill, claim: null, tier: 'missing', points: 0, unverified: null, ...extra });
@@ -226,5 +226,28 @@ describe('Kani and the week', () => {
     expect(kaniSays({ due: [], sentWeek: 2 }, null, 9)).toBe('You sent 2 applications this week. Nothing new fits yet.');
     expect(kaniSays({ due: [], sentWeek: 0 }, null, 23)).toBe('Nothing new tonight. Rest well.');
     expect(kaniSays({ due: [], sentWeek: 0 }, null, 10)).toBe('No jobs on today’s list yet. Add some, and I will sort them for you.');
+  });
+});
+
+describe('places on a card', () => {
+  it('names up to three, else two and how many more', () => {
+    expect(shortPlace('Stockholm')).toBe('Stockholm');
+    expect(shortPlace('Berlin / Paris / Rome')).toBe('Berlin / Paris / Rome');
+    expect(shortPlace('A / B / C / D / E')).toBe('A / B and 3 more');
+    expect(shortPlace('A; B|C/ D')).toBe('A / B and 2 more');
+    expect(shortPlace('Remote, EU')).toBe('Remote, EU');
+    for (const x of ['', null, undefined, ' / ']) expect(shortPlace(x)).toBe('place not given');
+  });
+});
+
+describe('what Find says', () => {
+  it('counts, empty list, an old list, or filters', () => {
+    expect(findSays({ shown: 3, total: 10 }, 21, '2030-02-01')).toBe('3 of 10 jobs match. Jobs you have answers for come first, then the newest.');
+    expect(findSays({ shown: 0, total: 0 }, 21, '2030-02-01')).toBe('There are no jobs in your list yet. Add some under More, “Add jobs or facts”.');
+    expect(findSays({ shown: 0, total: 10, newest: '2030-01-01' }, 21, '2030-02-01')).toBe('None of your 10 jobs were posted in the last 21 days: the newest is from 2030-01-01. Choose a longer time under More filters, or add fresh jobs.');
+    expect(findSays({ shown: 0, total: 10, newest: '2030-01-25' }, 21, '2030-02-01')).toBe('None of your 10 jobs match. Try fewer filters or other words.');
+    expect(findSays({ shown: 0, total: 10, newest: '2030-01-11' }, 21, '2030-02-01')).toBe('None of your 10 jobs match. Try fewer filters or other words.');
+    expect(findSays({ shown: 0, total: 10, newest: null }, 21, '2030-02-01')).toBe('None of your 10 jobs match. Try fewer filters or other words.');
+    expect(findSays({ shown: 0, total: 10, newest: '2030-01-01' }, null, '2030-02-01')).toBe('None of your 10 jobs match. Try fewer filters or other words.');
   });
 });
