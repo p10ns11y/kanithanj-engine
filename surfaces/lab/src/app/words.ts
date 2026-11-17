@@ -90,7 +90,7 @@ export function fact(c: Claim): Fact {
 }
 
 // What the bridge knows about a first run (GET /api/setup).
-export interface Setup { boot?: string; demo: boolean; jobs: number; facts: Record<string, number>; applications: number; listBuilt: boolean; canAdd: boolean; ownJobs: boolean }
+export interface Setup { boot?: string; answer?: number; confirmed?: string[]; demo: boolean; jobs: number; facts: Record<string, number>; applications: number; listBuilt: boolean; canAdd: boolean; ownJobs: boolean }
 export const factCount = (s: Setup) => Object.values(s.facts).reduce((a, b) => a + b, 0);
 export const isNew = (s: Setup) => s.jobs === 0 || factCount(s) === 0;
 
@@ -204,4 +204,67 @@ export function findSays(r: { shown: number; total: number; newest?: string | nu
   if (maxAge !== null && age !== null && age > maxAge)
     return `None of your ${r.total} jobs were posted in the last ${maxAge} days: the newest is from ${r.newest}. Choose a longer time under More filters, or add fresh jobs.`;
   return `None of your ${r.total} jobs match. Try fewer filters or other words.`;
+}
+
+// ---------- one skill, many copies ----------
+// A skill found in many places (every GitHub project that uses Node.js, the CV, LinkedIn) is one thing to answer.
+// Facts that name a skill (a project's language or `uses:`) are grouped by name, in list order; others stay single.
+export const isSkillFact = (c: Pick<Claim, 'predicate'>) => c.predicate === 'language' || c.predicate.startsWith('uses:');
+type At<T> = { at: number; item: T };
+export type FactGroup<T> = { type: 'one'; at: number; item: T } | { type: 'skill' | 'role'; key: string; name: string; items: At<T>[] };
+export function groupFacts<T extends { row: unknown }>(items: T[], any = false): FactGroup<T>[] {
+  const out: FactGroup<T>[] = [], groups = new Map<string, Extract<FactGroup<T>, { type: 'skill' | 'role' }>>();
+  items.forEach((item, at) => {
+    const c = item.row as Claim;
+    if (!c || typeof c.predicate !== 'string' || (!any && c.status !== 'check')) return void out.push({ type: 'one', at, item });
+    // A role (its company, title and dates) is one fact; a skill named in many places is one fact.
+    const role = c.id.startsWith('role:') ? c.id.slice(0, c.id.length - c.predicate.length - 1) : '';
+    const type = role ? 'role' as const : isSkillFact(c) ? 'skill' as const : null;
+    if (!type) return void out.push({ type: 'one', at, item });
+    const key = role || c.value.trim().toLowerCase(), g = groups.get(`${type}:${key}`);
+    if (g) return void g.items.push({ at, item });
+    const n = { type, key, name: role ? '' : c.value.trim(), items: [{ at, item }] };
+    groups.set(`${type}:${key}`, n); out.push(n);
+  });
+  return out.map((g) => {
+    if (g.type === 'one') return g;
+    if (g.items.length === 1) return { type: 'one' as const, at: g.items[0].at, item: g.items[0].item };
+    return g.type === 'role' ? { ...g, name: roleName(g.items.map((x) => x.item.row as Claim)) } : g;
+  });
+}
+// A role in one line, from its own facts: "Senior Software Engineer at Acme AB, 2023-01 to 2024-12".
+export function roleName(facts: Pick<Claim, 'predicate' | 'value'>[]): string {
+  const v = (p: string) => facts.find((f) => f.predicate === p)?.value ?? '';
+  const when = v('start') ? `, ${v('start')} to ${v('end') || 'now'}` : '';
+  return `${v('title') || 'A role'}${v('company') ? ` at ${v('company')}` : ''}${when}`;
+}
+const SOURCE: Record<string, [string, string]> = { github: ['GitHub project', 'GitHub projects'], cv: ['CV line', 'CV lines'], linkedin: ['LinkedIn entry', 'LinkedIn entries'] };
+// Where one skill was found, in words: "26 places: 25 GitHub projects, 1 CV line".
+export function foundIn(claims: Pick<Claim, 'evidence' | 'id'>[]): string {
+  const n = new Map<string, number>();
+  for (const c of claims) { const k = (c.evidence[0]?.source ?? c.id).split(':')[0]; n.set(k, (n.get(k) ?? 0) + 1); }
+  const parts = [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => { const w = SOURCE[k] ?? [k, k]; return `${v} ${v === 1 ? w[0] : w[1]}`; });
+  return `Found in ${plural(claims.length, 'place', 'places')}: ${parts.join(', ')}`;
+}
+// What the facts badge counts: things to answer (a skill once, however many copies), not copies.
+export function toAnswer(claims: Pick<Claim, 'id' | 'predicate' | 'value' | 'status'>[]): number {
+  const keys = new Set<string>(), sure = confirmedSkills(claims); let one = 0;
+  for (const c of claims) {
+    if (c.status !== 'check') continue;
+    if (c.id.startsWith('role:')) keys.add(`role:${c.id.slice(0, c.id.length - c.predicate.length - 1)}`);
+    else if (!isSkillFact(c)) one++;
+    else if (!sure.has(c.value.trim().toLowerCase())) keys.add(`skill:${c.value.trim().toLowerCase()}`);
+  }
+  return one + keys.size;
+}
+// Skills he has already confirmed somewhere: further copies only add evidence, they are not new questions.
+export function confirmedSkills(claims: Pick<Claim, 'predicate' | 'value' | 'status'>[]): Set<string> {
+  return new Set(claims.filter((c) => c.status === 'verified' && isSkillFact(c)).map((c) => c.value.trim().toLowerCase()));
+}
+// Scores move after a yes; the list keeps the order it was built in. True when a lower row now outscores one above.
+export const outOfOrder = (scores: number[]) => scores.some((x, i) => i > 0 && x > scores[i - 1]);
+// The statuses of one skill's copies, in words: "3 confirmed, 1 waiting".
+export function groupStatus(claims: Pick<Claim, 'status'>[]): string {
+  const n = (s: string) => claims.filter((c) => c.status === s).length;
+  return [[n('verified'), 'confirmed'], [n('check'), 'waiting'], [n('rejected'), 'not true'], [n('superseded'), 'replaced']].filter(([k]) => k).map(([k, w]) => `${k} ${w}`).join(', ');
 }

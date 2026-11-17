@@ -340,6 +340,24 @@ impl Store {
         Ok(Profile { facts, months: all.len() as u32 })
     }
 
+    /// Every claim that names one skill (by value, any case) from any source: a project's language or `uses:`,
+    /// or a profile/CV skill. The copies of one skill, in a stable order.
+    pub fn skill_claims(&self, skill: &str, status: &str) -> Result<Vec<String>, String> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id FROM claim WHERE status=?2 AND lower(trim(value))=lower(trim(?1)) AND (kind='skill' OR (kind='project' AND (predicate='language' OR predicate LIKE 'uses:%'))) ORDER BY id")
+            .map_err(e)?;
+        let ids = st.query_map([skill, status], |r| r.get::<_, String>(0)).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
+        Ok(ids)
+    }
+
+    /// The claims of one subject (a role: its company, title and dates), in a stable order.
+    pub fn subject_claims(&self, subject: &str, status: &str) -> Result<Vec<String>, String> {
+        let mut st = self.conn.prepare("SELECT id FROM claim WHERE subject=?1 AND status=?2 ORDER BY id").map_err(e)?;
+        let ids = st.query_map([subject, status], |r| r.get::<_, String>(0)).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
+        Ok(ids)
+    }
+
     pub fn set_posted(&mut self, id: i64, date: &str) -> Result<(), String> {
         self.conn
             .execute(

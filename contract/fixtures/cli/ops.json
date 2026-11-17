@@ -48,6 +48,69 @@
       }
     },
     {
+      "name": "skill_verify",
+      "title": "Confirm a skill",
+      "description": "STATEFUL: verifies every copy of one skill still waiting (from each project, CV or profile), one claim at a time through its chart. Undo reopens exactly those.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "skill"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "skill": {
+            "type": "string",
+            "description": "skill name as it appears in the facts, e.g. Node.js"
+          }
+        }
+      }
+    },
+    {
+      "name": "role_verify",
+      "title": "Confirm a role",
+      "description": "STATEFUL: verifies the waiting facts of one role (company, title, dates) together, each through its chart. Undo reopens exactly those.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "subject"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "role subject, e.g. role:acme:engineer:2020-01"
+          }
+        }
+      }
+    },
+    {
+      "name": "claims_reopen",
+      "title": "Reopen claims",
+      "description": "STATEFUL: moves each given verified claim back to check (the inverse of skill_verify).",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "claim ids"
+          }
+        }
+      }
+    },
+    {
       "name": "claim_reopen",
       "title": "Reopen a claim",
       "description": "STATEFUL: moves a verified claim back to check.",

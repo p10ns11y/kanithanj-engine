@@ -456,3 +456,55 @@ fn notice_and_question_are_plain_and_never_promise_an_undo_that_cannot_happen() 
     let v = keys(&mut s, "Z")["screen"]["view"].clone();
     assert_eq!(v["notice"], json!({"text": "Z is not a command", "undo": false}));
 }
+
+/// One skill, every copy: `:verify-skill Rust` confirms each waiting copy (a project's language, a declared skill),
+/// says so in plain words, and one undo reopens exactly those copies; redo confirms them again.
+#[test]
+fn verify_skill_confirms_every_copy_and_undoes_as_one() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let copies = s.skill_claims("rust", "check").unwrap();
+    assert!(copies.len() >= 2, "the fixture has Rust from more than one source: {copies:?}");
+    let r = s.command(":verify-skill Rust").unwrap();
+    assert_eq!(r["applied"][0]["op"], "skill_verify");
+    assert_eq!(r["screen"]["view"]["notice"]["text"], format!("Confirmed Rust ({} places).", copies.len()));
+    assert_eq!(r["screen"]["view"]["notice"]["undo"], true);
+    for id in &copies {
+        assert_eq!(status(&s, id), "verified", "{id}");
+    }
+    assert!(s.skill_claims("RUST", "check").unwrap().is_empty(), "case does not split a skill");
+    keys(&mut s, "u");
+    for id in &copies {
+        assert_eq!(status(&s, id), "check", "undo reopens {id}");
+    }
+    keys(&mut s, "<C-r>");
+    for id in &copies {
+        assert_eq!(status(&s, id), "verified", "redo confirms {id}");
+    }
+    // Nothing left waiting: a plain-word error, nothing changed.
+    let r = s.command(":verify-skill Rust").unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "nothing about Rust is waiting for your yes");
+    // A name with spaces is one skill; an empty name is not a command.
+    let r = s.command(":verify-skill Design systems").unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "nothing about Design systems is waiting for your yes");
+    assert!(s.command(":verify-skill").unwrap()["screen"]["view"]["notice"]["text"].as_str().is_some());
+}
+
+/// A role is one fact to answer: `:verify-role <subject>` confirms its waiting company, title and dates together;
+/// one undo reopens exactly those.
+#[test]
+fn verify_role_confirms_the_role_together_and_undoes_as_one() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let subject = "role:bluefjord-ab:senior-software-engineer:2020-07";
+    let waiting = s.subject_claims(subject, "check").unwrap();
+    assert!(waiting.len() >= 2, "{waiting:?}");
+    let r = s.command(&format!(":verify-role {subject}")).unwrap();
+    assert_eq!(r["applied"][0]["op"], "role_verify");
+    assert_eq!(r["screen"]["view"]["notice"]["text"], format!("Confirmed the role ({} facts).", waiting.len()));
+    assert!(s.subject_claims(subject, "check").unwrap().is_empty());
+    keys(&mut s, "u");
+    assert_eq!(s.subject_claims(subject, "check").unwrap(), waiting, "undo reopens exactly those");
+    let r = s.command(":verify-role skill:rust:declared").unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "skill:rust:declared is not a role");
+}

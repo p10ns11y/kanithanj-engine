@@ -1,6 +1,6 @@
 // Plain words for the live app: what a first-time person reads (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { findSays, shortPlace, daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
+import { roleName, confirmedSkills, outOfOrder, groupStatus, groupFacts, foundIn, toAnswer, isSkillFact, findSays, shortPlace, daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
 import type { Row, Claim, Item, Cover } from '../src/today/today';
 
 const cover = (skill: string, extra: Partial<Cover> = {}): Cover => ({ skill, claim: null, tier: 'missing', points: 0, unverified: null, ...extra });
@@ -249,5 +249,59 @@ describe('what Find says', () => {
     expect(findSays({ shown: 0, total: 10, newest: '2030-01-11' }, 21, '2030-02-01')).toBe('None of your 10 jobs match. Try fewer filters or other words.');
     expect(findSays({ shown: 0, total: 10, newest: null }, 21, '2030-02-01')).toBe('None of your 10 jobs match. Try fewer filters or other words.');
     expect(findSays({ shown: 0, total: 10, newest: '2030-01-01' }, null, '2030-02-01')).toBe('None of your 10 jobs match. Try fewer filters or other words.');
+  });
+});
+
+describe('one skill, many copies', () => {
+  const c = (id: string, predicate: string, value: string, status = 'check', source = id) => ({ row: { id, predicate, value, status, tier: null, evidence: [{ source, locator: '', quote: '' }] } });
+  const items = [c('p1', 'uses:node-js', 'Node.js', 'check', 'github:a'), c('r1', 'title', 'Engineer'), c('p2', 'uses:node-js', 'node.js ', 'check', 'github:b'),
+    c('cv1', 'uses:node-js', 'Node.js', 'check', 'cv:1'), c('p3', 'language', 'Rust', 'check', 'github:c'), c('p4', 'uses:react', 'React', 'verified'), c('p5', 'uses:react', 'React', 'check')];
+  it('groups waiting copies of a skill by name, in list order; others stay single', () => {
+    const g = groupFacts(items);
+    expect(g.map((x) => (x.type === 'one' ? `one:${x.at}` : `skill:${x.name}:${x.items.map((i) => i.at).join(',')}`))).toEqual(['skill:Node.js:0,2,3', 'one:1', 'one:4', 'one:5', 'one:6']);
+    expect(groupFacts([])).toEqual([]);
+    expect(groupFacts([{ row: null }])).toEqual([{ type: 'one', at: 0, item: { row: null } }]);
+  });
+  it('says where a skill was found', () => {
+    expect(foundIn([items[0].row, items[2].row, items[3].row])).toBe('Found in 3 places: 2 GitHub projects, 1 CV line');
+    expect(foundIn([items[0].row])).toBe('Found in 1 place: 1 GitHub project');
+    expect(foundIn([{ id: 'linkedin:x', evidence: [] }, { id: 'li', evidence: [{ source: 'linkedin:9', locator: '', quote: '' }] }])).toBe('Found in 2 places: 2 LinkedIn entries');
+    expect(foundIn([{ id: 'odd:1', evidence: [] }])).toBe('Found in 1 place: 1 odd');
+  });
+  it('counts things to answer, a skill once', () => {
+    expect(toAnswer(items.map((x) => x.row))).toBe(3); // React is confirmed once: its other copy is evidence, not a question
+    expect([...confirmedSkills(items.map((x) => x.row))]).toEqual(['react']);
+    expect(toAnswer([])).toBe(0);
+    expect(isSkillFact({ predicate: 'language' })).toBe(true);
+    expect(isSkillFact({ predicate: 'title' })).toBe(false);
+  });
+});
+
+describe('after a yes', () => {
+  it('knows when the built order no longer matches the scores', () => {
+    expect(outOfOrder([70, 66, 63])).toBe(false);
+    expect(outOfOrder([70, 70, 63])).toBe(false);
+    expect(outOfOrder([70, 64, 67])).toBe(true);
+    expect(outOfOrder([])).toBe(false);
+  });
+  it('groups every status on the all-facts list, and says the mix', () => {
+    const c = (id: string, status: string) => ({ row: { id, predicate: 'uses:rust', value: 'Rust', status, tier: null, evidence: [] } });
+    const g = groupFacts([c('a', 'verified'), c('b', 'check'), c('d', 'rejected')], true);
+    expect(g.length).toBe(1);
+    expect(groupFacts([c('a', 'verified'), c('b', 'check')]).map((x) => x.type)).toEqual(['one', 'one']);
+    expect(groupStatus([{ status: 'verified' }, { status: 'verified' }, { status: 'check' }, { status: 'rejected' }, { status: 'superseded' }])).toBe('2 confirmed, 1 waiting, 1 not true, 1 replaced');
+  });
+});
+
+describe('a role is one fact', () => {
+  const r = (pred: string, value: string, status = 'check') => ({ row: { id: `role:acme:eng:2023-01:${pred}`, predicate: pred, value, status, tier: null, evidence: [] } });
+  it('groups a role by its subject and names it from its facts', () => {
+    const g = groupFacts([r('company', 'Acme AB'), r('title', 'Engineer'), r('start', '2023-01'), r('end', '2024-12'), { row: { id: 'role:beta:x:2020-01:title', predicate: 'title', value: 'Lead', status: 'check', tier: null, evidence: [] } }]);
+    expect(g.map((x) => (x.type === 'one' ? `one:${x.at}` : `${x.type}:${x.key}:${x.name}:${x.items.length}`))).toEqual(['role:role:acme:eng:2023-01:Engineer at Acme AB, 2023-01 to 2024-12:4', 'one:4']);
+    expect(toAnswer([r('company', 'Acme AB').row, r('title', 'Engineer').row, r('end', '', 'verified').row])).toBe(1);
+  });
+  it('names what it has', () => {
+    expect(roleName([{ predicate: 'title', value: 'Engineer' }, { predicate: 'start', value: '2023-01' }])).toBe('Engineer, 2023-01 to now');
+    expect(roleName([{ predicate: 'company', value: 'Acme' }])).toBe('A role at Acme');
   });
 });

@@ -10023,5 +10023,41 @@
     "result": {
       "error": "no pack nope"
     }
+  },
+  {
+    "op": "skill_verify",
+    "result": {
+      "ok": {
+        "skill": "Rust",
+        "ids": [
+          "project:tiny-sqlite-log:language",
+          "skill:rust:declared"
+        ],
+        "count": 2
+      }
+    }
+  },
+  {
+    "op": "role_verify",
+    "result": {
+      "ok": {
+        "subject": "role:bluefjord-ab:senior-software-engineer:2020-07",
+        "ids": [
+          "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+          "role:bluefjord-ab:senior-software-engineer:2020-07:end"
+        ],
+        "count": 2
+      }
+    }
+  },
+  {
+    "op": "claims_reopen",
+    "result": {
+      "ok": {
+        "ids": [
+          "project:statechart-lab:language"
+        ]
+      }
+    }
   }
 ]

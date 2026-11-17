@@ -38,6 +38,18 @@ pub struct Op {
 fn none() -> Value {
     json!({"type": "object", "properties": {}, "additionalProperties": false})
 }
+fn skill_name() -> Value {
+    json!({"type": "object", "required": ["skill"], "additionalProperties": false,
+        "properties": {"skill": {"type": "string", "description": "skill name as it appears in the facts, e.g. Node.js"}}})
+}
+fn role_subject() -> Value {
+    json!({"type": "object", "required": ["subject"], "additionalProperties": false,
+        "properties": {"subject": {"type": "string", "description": "role subject, e.g. role:acme:engineer:2020-01"}}})
+}
+fn claim_ids() -> Value {
+    json!({"type": "object", "required": ["ids"], "additionalProperties": false,
+        "properties": {"ids": {"type": "array", "items": {"type": "string"}, "description": "claim ids"}}})
+}
 fn claim_id() -> Value {
     json!({"type": "object", "required": ["id"], "additionalProperties": false,
         "properties": {"id": {"type": "string", "description": "claim id, as listed by profile"}}})
@@ -121,6 +133,9 @@ pub const OPS: &[Op] = &[
     Op { name: "profile", title: "Profile graph", description: "Every entity and claim with its status (check, verified, rejected, superseded), tier and evidence. Read only.", effect: Effect::Read, idempotent: true, input: none },
     Op { name: "export", title: "Verified profile", description: "Only verified claims, grouped into roles, skills and projects. Read only.", effect: Effect::Read, idempotent: true, input: none },
     Op { name: "claim_verify", title: "Verify a claim", description: "STATEFUL: marks a claim verified (needs evidence). Undo with claim_reopen.", effect: Effect::Stateful, idempotent: false, input: claim_id },
+    Op { name: "skill_verify", title: "Confirm a skill", description: "STATEFUL: verifies every copy of one skill still waiting (from each project, CV or profile), one claim at a time through its chart. Undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: skill_name },
+    Op { name: "role_verify", title: "Confirm a role", description: "STATEFUL: verifies the waiting facts of one role (company, title, dates) together, each through its chart. Undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: role_subject },
+    Op { name: "claims_reopen", title: "Reopen claims", description: "STATEFUL: moves each given verified claim back to check (the inverse of skill_verify).", effect: Effect::Stateful, idempotent: false, input: claim_ids },
     Op { name: "claim_reopen", title: "Reopen a claim", description: "STATEFUL: moves a verified claim back to check.", effect: Effect::Stateful, idempotent: false, input: claim_id },
     Op { name: "claim_reject", title: "Reject a claim", description: "DESTRUCTIVE: rejects a claim. Rejected is final and cannot be undone; the claim is kept, never deleted.", effect: Effect::Destructive, idempotent: false, input: claim_id },
     Op { name: "claim_fix", title: "Fix a claim", description: "DESTRUCTIVE: adds your corrected value as a new verified claim and supersedes the old one (final; kept, never deleted).", effect: Effect::Destructive, idempotent: false, input: claim_fix },
@@ -177,6 +192,7 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
     let inverse = match name {
         "claim_verify" => Some(json!({"op": "claim_reopen", "args": id()})),
         "claim_reopen" => Some(json!({"op": "claim_verify", "args": id()})),
+        "skill_verify" | "role_verify" => Some(json!({"op": "claims_reopen", "args": {"ids": v["ids"]}})),
         "claim_reject" => {
             Some(json!({"final": format!("{} is rejected, which is final", v["id"].as_str().unwrap_or(""))}))
         }
@@ -229,6 +245,42 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         "export" => st.export_verified(),
         "claim_verify" => claim(st, a, "VERIFY"),
         "claim_reopen" => claim(st, a, "REOPEN"),
+        "skill_verify" => {
+            let skill = s(a, "skill")?;
+            let ids = st.skill_claims(skill, "check")?;
+            if ids.is_empty() {
+                return Err(format!("nothing about {skill} is waiting for your yes"));
+            }
+            for id in &ids {
+                if st.claim_event(id, "VERIFY")?.is_none() {
+                    return Err(format!("VERIFY not allowed for {id}"));
+                }
+            }
+            Ok(json!({"skill": skill, "ids": ids, "count": ids.len()}))
+        }
+        "role_verify" => {
+            let subject = s(a, "subject")?;
+            if !subject.starts_with("role:") {
+                return Err(format!("{subject} is not a role"));
+            }
+            let ids = st.subject_claims(subject, "check")?;
+            if ids.is_empty() {
+                return Err("nothing about this role is waiting for your yes".into());
+            }
+            for id in &ids {
+                if st.claim_event(id, "VERIFY")?.is_none() {
+                    return Err(format!("VERIFY not allowed for {id}"));
+                }
+            }
+            Ok(json!({"subject": subject, "ids": ids, "count": ids.len()}))
+        }
+        "claims_reopen" => {
+            let ids: Vec<String> = a["ids"].as_array().ok_or("ids: list required")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+            for id in &ids {
+                st.claim_event(id, "REOPEN")?;
+            }
+            Ok(json!({"ids": ids}))
+        }
         "claim_reject" => claim(st, a, "REJECT"),
         "claim_fix" => Ok(json!({"id": s(a, "id")?, "new_id": st.correct(s(a, "id")?, s(a, "value")?)?})),
         "postings" => Ok(Value::Array(st.postings()?)),

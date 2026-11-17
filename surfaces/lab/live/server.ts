@@ -19,6 +19,7 @@ import { parseClaims, cvChoices, draftPack, draftDir } from '../src/live/draft';
 import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE, hash } from '../src/live/run';
 import { runState, latestRun, applicationsOf } from '../src/live/applications';
 import { pullToJobs } from '../src/live/pull';
+import { toAnswer, confirmedSkills } from '../src/app/words';
 import { allowed, jobLines } from '../src/live/guard';
 
 const env = (k: string, d = '') => process.env[k] ?? d;
@@ -132,12 +133,18 @@ const stateCli = (args: string[]) => execFileSync(C.stateBin, [C.stateDb, ...arg
 // What a first run needs to know: is there anything to look at yet? Counts come from the core and the index.
 function setup() {
   let facts: Record<string, number> = {};
-  let listBuilt = false;
+  let listBuilt = false, answer = 0, confirmed: string[] = [];
   if (C.stateBin && C.stateDb) {
-    try { facts = JSON.parse(stateCli(['profile'])).counts ?? {}; } catch (e) { log(String(e)); }
+    try {
+      const prof = JSON.parse(stateCli(['profile']));
+      facts = prof.counts ?? {};
+      // Things to answer: a skill once, however many projects and files name it.
+      const claims = (prof.entities ?? []).flatMap((e: { claims?: unknown[] }) => e.claims ?? []);
+      answer = toAnswer(claims); confirmed = [...confirmedSkills(claims)];
+    } catch (e) { log(String(e)); }
     const t = coreCall('today_last', {}); listBuilt = !!t.ok && t.data !== null;
   }
-  return { boot: BOOT, demo: C.demo, jobs: index.length, facts, applications: packs.length, listBuilt, canAdd: !!C.stateBin && !!C.stateDb, ownJobs: C.jobs === ownJobs };
+  return { boot: BOOT, demo: C.demo, jobs: index.length, facts, answer, confirmed, applications: packs.length, listBuilt, canAdd: !!C.stateBin && !!C.stateDb, ownJobs: C.jobs === ownJobs };
 }
 
 let packs: Pack[] = loadPacks();

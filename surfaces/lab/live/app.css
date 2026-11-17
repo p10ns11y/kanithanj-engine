@@ -337,3 +337,4 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 }
 .back { background: var(--good-soft) !important; border-color: color-mix(in srgb, var(--good) 35%, transparent) !important }
 button.waking { position: relative; overflow: hidden } button.waking::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: currentColor; opacity: .5; animation: wake .6s linear both } @keyframes wake { from { transform: scaleX(0); transform-origin: left } }
+.fact.group { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)) } .copies { margin-top: 6px; padding-left: 10px; border-left: 3px solid var(--line) }

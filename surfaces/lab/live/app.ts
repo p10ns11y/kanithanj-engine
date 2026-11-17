@@ -23,6 +23,7 @@ let route: Route = parseRoute(location.hash);
 let screen: Screen | null = null;
 let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt: false, canAdd: false, ownJobs: false };
 let live: { packs: Pack[]; applications: AppRow[]; today: string } = { packs: [], applications: [], today: new Date().toISOString().slice(0, 10) };
+const openGroups = new Set<string>();
 let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' }, hints: ExtraState = 'off';
 let rows: Posting[] = [], onToday = new Set<string>();
 // When the core's current question (reject, fix) appeared on screen; see src/today/gate.ts.
@@ -65,7 +66,7 @@ function say(text: string, ms = 6500) {
 }
 function todayLine() {
   const sent = new Set((live.applications ?? []).filter((a) => a.state.sent).map((a) => a.url));
-  const it = screen && screen.view.screen === 'today' ? screen.items.find((x) => !sent.has((x.row as any).url)) : undefined;
+  const it = screen && screen.view.screen === 'today' ? [...screen.items].filter((x) => !sent.has((x.row as any).url)).sort((a, b) => (b.row as any).score - (a.row as any).score)[0] : undefined;
   const best = it ? jobCard(it.row as any) : null;
   return kaniSays(pulse(live.applications ?? [], live.today), best && { title: best.title, firm: best.firm, score: best.score }, new Date().getHours());
 }
@@ -109,7 +110,7 @@ async function refreshLive() { const r = await req('/api/state'); if (r.ok) live
 function paintNav() {
   const tab = tabOf(route);
   for (const a of document.querySelectorAll<HTMLElement>('#nav a')) a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  const n = setup.facts.check ?? 0, c = $('nav-count');
+  const n = setup.answer ?? setup.facts.check ?? 0, c = $('nav-count');
   c.hidden = !n; c.innerHTML = n ? `${n}<span class="sr"> to check</span>` : '';
   document.title = `${{ today: 'Today', find: 'Find a job', applications: 'Applications', facts: 'Your facts' }[tab]} · kanithanj`;
 }
@@ -119,7 +120,7 @@ function html(): string {
   if (route.name === 'applications') return V.applicationsView(live.applications ?? []);
   if (route.name === 'apply') { const a = applyingView(); return a ? V.applyView(a) : V.loading(2); }
   if (!screen) return V.loading();
-  return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing);
+  return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing, openGroups);
 }
 // Redraw, keeping the keyboard focus on the same control and the page where it was.
 function render() {
@@ -364,6 +365,7 @@ document.addEventListener('click', (e) => {
   if (d.go) { sheet.close(); location.hash = d.go; return; }
   if (d.row !== undefined) return void openRow(d.id ?? '', Number(d.row));
   if (d.cmd !== undefined) return command(d.cmd);
+  if (d.group !== undefined) { openGroups.has(d.group) ? openGroups.delete(d.group) : openGroups.add(d.group); return render(); }
   if (d.rowKeys !== undefined) { const [i, k] = d.rowKeys.split(':'); return void tapKeys(onRow(Number(i), k)); }
   if (d.keys !== undefined) return void tapKeys(d.keys);
   if (d.fix !== undefined) { fixing = d.fix || null; render(); if (fixing) { const i = $<HTMLInputElement>('fx'); i?.focus(); i?.select(); } return; }

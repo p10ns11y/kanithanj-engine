@@ -2,7 +2,7 @@
 // src/app/words.ts and every number from the core. Buttons carry data-* names; live/app.ts listens for them.
 import type { Screen, Row, Claim } from '../src/today/today';
 import { said } from '../src/today/today';
-import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, greeting, pulse, factsMeter, weekDots, kaniSays, type Setup, type Empty } from '../src/app/words';
+import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, greeting, pulse, factsMeter, weekDots, kaniSays, groupFacts, foundIn, groupStatus, outOfOrder, type Setup, type Empty } from '../src/app/words';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
 import type { AppRow } from '../src/live/applications';
@@ -50,7 +50,7 @@ function jobDetail(r: Row, s: Screen): string {
     <div><h2 id="dt">${esc(c.title)}</h2><p class="quiet">${esc(c.firm)} · ${esc(r.location || c.place)} · ${esc(c.posted)}</p></div>
     <div class="scoreline">${ring(c.score, true)}<b>${c.score}</b><span>out of 100</span><button class="link" data-keys="w" aria-expanded="${s.view.why}" aria-controls="why" data-k="why">${s.view.why ? 'Hide how it adds up' : 'How this score adds up'}</button></div>
     ${s.view.why ? `<ul class="why" id="why">${r.reasons.map((x) => { const p = reason(x); return `<li><b>${esc(p.points)}</b><span>${esc(p.text)}</span></li>`; }).join('')}</ul>` : ''}
-    ${un ? `<div class="note-line ask"><span>Is this true about you? <b>${esc(un.skill)}</b></span><button data-cmd=":verify ${esc(un.claim)}" data-k="skill-yes">Yes, I have this</button></div>` : ''}
+    ${un ? `<div class="note-line ask"><span>Is this true about you? <b>${esc(un.skill)}</b></span><button data-cmd=":verify-skill ${esc(un.skill)}" data-k="skill-yes">Yes, I use ${esc(un.skill)}</button></div>` : ''}
     <p class="note-line ${cov.tone}">${esc(cov.text)}</p>
     ${r.pending.length ? `<p class="small quiet">Not known yet: ${r.pending.map(esc).join('; ')}.</p>` : ''}
     ${reqs ? `<h3>What the job asks for</h3><ol class="reqs">${reqs}</ol>` : ''}
@@ -78,12 +78,14 @@ export function todayView(s: Screen, setup: Setup, today: string, w: Welcome = {
   const head = listHead(s.meta, today), p = pulse(w.apps, today);
   // A job the record says is sent is never "today's best match" again.
   const sent = new Set(w.apps.filter((a) => a.state.sent && a.url).map((a) => a.url));
-  const bestAt = s.view.query ? -1 : s.items.findIndex((it) => !sent.has((it.row as Row).url));
+  // The best match is the highest score now (a yes can move scores after the list was built), not sent yet.
+  const bestAt = s.view.query ? -1 : s.items.reduce((b, it, i) => (sent.has((it.row as Row).url) || (b >= 0 && (s.items[b].row as Row).score >= (it.row as Row).score) ? b : i), -1);
+  const moved = outOfOrder(s.items.map((it) => (it.row as Row).score));
   const best = bestAt >= 0 ? jobCard(s.items[bestAt].row as Row) : null;
   const follow = p.due.map((a) => `<li><a class="follow" href="${applyHref(a.url!)}"><span class="dot" aria-hidden="true"></span><span><b>Follow up with ${esc(a.firm)}</b><span class="small quiet">${esc(a.role)} · sent ${esc(a.state.sentOn ?? '')}, follow-up due ${esc(a.state.due!)}</span></span><span aria-hidden="true">→</span></a></li>`).join('');
   const top = `<header class="hero"><div class="hero-text"><p class="eyebrow">${esc(greeting(w.hour))}</p><h1>Today</h1>
     <p class="lead">${esc(best ? p.line : kaniSays(p, null, w.hour))}</p>
-    <p class="quiet small"><span class="live" aria-hidden="true"></span>${esc(head.text)} · <button class="link inline" data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : 'Refresh'}</button></p></div>
+    <p class="quiet small"><span class="live" aria-hidden="true"></span>${esc(head.text)}${moved ? ' · scores changed with your answers' : ''} · <button class="link inline" data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : moved ? 'Refresh to re-sort' : 'Refresh'}</button></p></div>
     ${week(w.apps, today)}</header>${follow ? `<ol class="follows">${follow}</ol>` : ''}${saidLine(s)}${typing(s)}`;
   if (!s.items.length) return `${top}${emptyCard(empty('today', s.view.query, setup))}`;
   const list = s.items.map((it, i) => {
@@ -100,19 +102,42 @@ export function todayView(s: Screen, setup: Setup, today: string, w: Welcome = {
 // Fact buttons name the fact by its id (an ex command), never by its place in the list: the list can change under a
 // tap (a re-sort, another tab, a quick second tap), and a place would then point at a different fact.
 const ACT: Record<string, [string, string]> = { yes: ['verify', 'Yes, true'], no: ['reject', 'Not true'], reopen: ['reopen', 'Check again'] };
-export function factsView(s: Screen, setup: Setup, fixing: string | null): string {
-  const all = s.view.screen === 'profile', toCheck = setup.facts.check ?? 0, m = factsMeter(setup.facts);
+export function factsView(s: Screen, setup: Setup, fixing: string | null, open: Set<string> = new Set()): string {
+  const all = s.view.screen === 'profile', toCheck = setup.answer ?? setup.facts.check ?? 0, m = factsMeter(setup.facts);
   const meter = m.total ? `<div class="meter" role="img" aria-label="${esc(m.text)}"><span style="--p:${Math.round((m.done / m.total) * 100)}"></span></div><p class="small quiet">${esc(m.text)}</p>` : '';
   const top = `<header class="head"><h1>Your facts</h1><p class="quiet">Only facts you confirm count towards a job’s score or go into an answer. Nothing is deleted.</p>${meter}</header>
     <nav class="tabs" aria-label="Which facts"><a href="#/facts"${all ? '' : ' aria-current="page"'}>To check${toCheck ? ` <span class="chip ask">${toCheck}</span>` : ''}</a><a href="#/facts/all"${all ? ' aria-current="page"' : ''}>All facts</a></nav>${saidLine(s)}${typing(s)}`;
   if (!s.items.length) return `${top}${emptyCard(empty(s.view.screen, s.view.query, setup))}`;
-  const cards = s.items.map((it, i) => {
+  // Copies of one skill (every project that uses it, the CV, LinkedIn) are one card with one yes; "Show each" lists
+  // the copies, each with its own "Not true" (final, so it stays specific).
+  const card = (it: Screen['items'][number], i: number) => {
     const c = it.row as Claim, f = fact(c);
     const acts = fixing === c.id
       ? `<form class="fix" data-form="fix" data-id="${esc(c.id)}"><label for="fx">The right wording</label><input id="fx" type="text" name="value" value="${esc(c.value)}" autocomplete="off" data-k="fx"><div class="row"><button class="primary" data-k="fx-save">Save my wording</button><button type="button" data-fix="" data-k="fx-cancel">Cancel</button></div></form>`
       : f.actions.length ? `<div class="row">${f.actions.map((a) => a === 'fix' ? `<button data-fix="${esc(c.id)}" data-k="fix-${i}">Fix the wording</button>` : `<button${a === 'yes' ? ' class="primary"' : ''} data-cmd=":${ACT[a][0]} ${esc(c.id)}" data-k="${a}-${i}">${ACT[a][1]}</button>`).join('')}</div>` : '';
     return `<li style="--i:${Math.min(i, 12)}" class="fact${f.actions.length ? '' : ' done'}"${i === s.view.cursor ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">${esc(f.kind)}</span>${chip({ text: f.status, tone: f.tone })}</div><h3>${esc(f.title)}</h3>${f.quote ? `<blockquote>“${esc(f.quote)}”<br><span class="small">Source: ${esc(f.from)}</span></blockquote>` : `<p class="small quiet">${esc(f.from)}</p>`}${acts}</li>`;
+  };
+  const sure = new Set(setup.confirmed ?? []);
+  // On "To check", skills already confirmed elsewhere go last: their copies add evidence, they are not new questions.
+  const groups = groupFacts(s.items, all), later = (g: (typeof groups)[number]) => (!all && g.type === 'skill' && sure.has(g.key) ? 1 : 0);
+  const cards = [...groups].sort((a, b) => later(a) - later(b)).map((g) => {
+    if (g.type === 'one') return card(g.item, g.at);
+    const claims = g.items.map((x) => x.item.row as Claim), shown = open.has(g.key), here = g.items.some((x) => x.at === s.view.cursor);
+    const waiting = claims.some((c) => c.status === 'check');
+    if (g.type === 'role') {
+      const quote = claims[0]?.evidence[0];
+      return `<li class="fact group"${here ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">Role</span>${chip(waiting ? { text: 'Waiting for your answer', tone: 'ask' } : { text: groupStatus(claims), tone: 'good' })}</div>
+      <h3>${esc(g.name)}</h3>${quote ? `<blockquote>“${esc(quote.quote)}”<br><span class="small">Source: ${esc(quote.locator)}</span></blockquote>` : ''}
+      <div class="row">${waiting ? `<button class="primary" data-cmd=":verify-role ${esc(g.key)}" data-k="role-${esc(g.key)}">Yes, all true</button>` : ''}<button data-group="${esc(g.key)}" aria-expanded="${shown}" data-k="each-${esc(g.key)}">${shown ? 'Hide the details' : 'Fix one part'}</button></div>
+      ${shown ? `<ol class="facts copies">${g.items.map((x) => card(x.item, x.at)).join('')}</ol>` : ''}</li>`;
+    }
+    return `<li class="fact group"${here ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">Skill</span>${chip(waiting ? { text: 'Waiting for your answer', tone: 'ask' } : { text: groupStatus(claims), tone: 'good' })}</div>
+      <h3>${esc(g.name)}</h3><p class="small quiet">${!all && sure.has(g.key) ? `You already confirmed ${esc(g.name)}, so it counts. These ${g.items.length} add more evidence. ` : ''}${esc(foundIn(claims))}${all ? ` · ${esc(groupStatus(claims))}` : ''}</p>
+      <div class="row">${waiting ? `<button class="${!all && sure.has(g.key) ? '' : 'primary'}" data-cmd=":verify-skill ${esc(g.name)}" data-k="skill-${esc(g.key)}">${!all && sure.has(g.key) ? `Add these ${g.items.length} too` : `Yes, I use ${esc(g.name)}`}</button>` : ''}
+      <button data-group="${esc(g.key)}" aria-expanded="${shown}" data-k="each-${esc(g.key)}">${shown ? 'Hide the copies' : `Show each (${g.items.length})`}</button></div>
+      ${shown ? `<ol class="facts copies">${g.items.map((x) => card(x.item, x.at)).join('')}</ol>` : ''}</li>`;
   }).join('');
+
   return `${top}<div class="tools">${filterBox(s, 'Filter these facts')}</div><ol class="facts">${cards}</ol>`;
 }
 

@@ -258,6 +258,9 @@ pub fn parse_ex(text: &str, ctx: &Ctx) -> Result<(&'static str, Value), String> 
         "today" => ("today", rest.first().map_or(json!({}), |d| json!({"date": d}))),
         "refresh" => ("today", json!({})),
         "verify" => ("claim_verify", json!({"id": id(&rest)?})),
+        // One skill, every copy of it (the name may have spaces: "Design systems").
+        "verify-skill" if !rest.is_empty() => ("skill_verify", json!({"skill": rest.join(" ")})),
+        "verify-role" if rest.len() == 1 => ("role_verify", json!({"subject": rest[0]})),
         "reject" => ("claim_reject", json!({"id": id(&rest)?})),
         "reopen" => ("claim_reopen", json!({"id": id(&rest)?})),
         "fix" => {
@@ -708,6 +711,14 @@ impl Store {
             (_, Err(e)) => (e.clone(), false),
             ("claim_verify", _) => (format!("Confirmed “{}”.", v()), true),
             ("claim_reopen", _) => (format!("Moved “{}” back to the facts to check.", v()), true),
+            ("role_verify", Ok(x)) => {
+                let n = x["count"].as_u64().unwrap_or(0);
+                (format!("Confirmed the role ({} {}).", n, if n == 1 { "fact" } else { "facts" }), true)
+            }
+            ("skill_verify", Ok(x)) => {
+                let n = x["count"].as_u64().unwrap_or(0);
+                (format!("Confirmed {} ({} {}).", x["skill"].as_str().unwrap_or(""), n, if n == 1 { "place" } else { "places" }), true)
+            }
             ("claim_reject", _) => (format!("Marked “{}” as not true. This is final.", v()), false),
             ("claim_fix", _) => (
                 format!(

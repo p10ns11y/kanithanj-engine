@@ -565,6 +565,26 @@
       "args": {
         "key": "nope"
       }
+    },
+    {
+      "op": "skill_verify",
+      "args": {
+        "skill": "Rust"
+      }
+    },
+    {
+      "op": "role_verify",
+      "args": {
+        "subject": "role:bluefjord-ab:senior-software-engineer:2020-07"
+      }
+    },
+    {
+      "op": "claims_reopen",
+      "args": {
+        "ids": [
+          "project:statechart-lab:language"
+        ]
+      }
     }
   ]
 }
