@@ -1,15 +1,17 @@
-// Model-based path tests for the UI-only flow (xstate/graph createTestModel, the XState v5 successor of @xstate/test).
+// Model-based path tests for the UI-only flow. XState v6's xstate/graph generates the shortest path to every state;
+// each path is replayed here on a fresh actor (v6 moved the runner to @xstate/test; replaying needs no extra package).
 import { describe, it, expect } from 'vitest';
 import { createActor } from 'xstate';
-import { createTestModel } from 'xstate/graph';
+import { getShortestPaths } from 'xstate/graph';
 import { flow } from '../src/flow';
 import { ACTIONS } from '../src/actions';
 import { STATE_VIEW } from '../src/view';
 
-const model = createTestModel(flow);
 const STATES = Object.keys(flow.config.states!);
-const shortest = model.getShortestPaths();
+// undo_fill without a field keeps the context as it is, so the traversal stays finite.
+const shortest = getShortestPaths(flow, { events: { undo_fill: [{}] } });
 const simple = shortest;
+const desc = (p: (typeof shortest)[number]) => `Reaches state ${JSON.stringify(p.state.value)}: ${['xstate.init', ...p.steps.slice(1).map((s) => s.event.type)].join(' → ')}`;
 
 describe('flow paths', () => {
   it('every state is reachable', () => {
@@ -21,12 +23,13 @@ describe('flow paths', () => {
     expect(STATES.filter((s) => !flow.config.states![s].on)).toEqual(['followReady']));
 
   for (const path of simple) {
-    it(`path ${path.description}`, async () => {
+    it(`path ${desc(path)}`, () => {
       const actor = createActor(flow).start();
-      await path.test({
-        states: { '*': (snap) => expect(STATE_VIEW[snap.value as string]).toBeDefined() },
-        events: Object.fromEntries(path.steps.map((s) => [s.event.type, ({ event }: any) => actor.send(event)])),
-      });
+      for (const s of path.steps.slice(1)) {
+        actor.send(s.event);
+        expect(actor.getSnapshot().value).toEqual(s.state.value);
+        expect(STATE_VIEW[actor.getSnapshot().value as string]).toBeDefined();
+      }
       // replaying the same events on a fresh actor lands on the same state
       const end = path.steps.at(-1)!.state.value;
       expect(end).toBe(path.state.value);
