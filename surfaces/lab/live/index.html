@@ -3,6 +3,7 @@
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">
 <title>kanithanj</title><link rel="stylesheet" href="./app.css"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2713%27 fill=%27none%27 stroke=%27%233446b8%27 stroke-width=%274%27 stroke-dasharray=%2758 82%27 transform=%27rotate(-90 16 16)%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%274%27 fill=%27%23e08a3a%27/%3E%3C/svg%3E"></head>
 <body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <a class="skip" href="#main">Skip to the main part</a>
 <header class="top">
   <a class="brand" href="#/today" aria-label="kanithanj, go to Today">kanithanj</a>
@@ -18,6 +19,32 @@
 </header>
 <div class="banner" id="banner"></div><div class="banner" id="agent-slot"></div>
 <main id="main" tabindex="-1"><div class="skeleton" aria-busy="true" aria-label="Opening"><div class="sk sk-h"></div><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div></main>
+<div id="kani" class="kani" data-mood="idle" aria-hidden="false">
+  <p id="kani-says" class="kani-says" role="status" aria-live="polite" hidden></p>
+  <button id="kani-me" class="kani-me" type="button" aria-label="Kani, your companion. Tap to hear what is new.">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <radialGradient id="kb" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="var(--kani-a)"/><stop offset="1" stop-color="var(--kani-b)"/></radialGradient>
+        <radialGradient id="kc" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff8fa3" stop-opacity=".75"/><stop offset="1" stop-color="#ff8fa3" stop-opacity="0"/></radialGradient>
+      </defs>
+      <ellipse class="k-shadow" cx="60" cy="110" rx="30" ry="5"/>
+      <g class="k-body">
+        <g class="k-sprout"><path d="M60 26 C60 16 60 12 60 8" stroke="var(--kani-leaf)" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M60 14 C50 4 40 8 38 12 C46 16 54 16 60 14Z" fill="var(--kani-leaf)"/><path d="M60 11 C70 0 82 4 84 8 C76 13 66 13 60 11Z" fill="var(--kani-leaf)"/></g>
+        <path d="M60 24 C88 24 104 44 104 70 C104 94 86 104 60 104 C34 104 16 94 16 70 C16 44 32 24 60 24Z" fill="url(#kb)"/>
+        <ellipse cx="44" cy="44" rx="12" ry="7" fill="#fff" opacity=".28" transform="rotate(-24 44 44)"/>
+        <circle cx="34" cy="76" r="9" fill="url(#kc)"/><circle cx="86" cy="76" r="9" fill="url(#kc)"/>
+        <g class="k-eyes">
+          <g class="k-eye"><ellipse cx="45" cy="64" rx="8.5" ry="10" fill="#fff"/><circle class="k-pupil" cx="46" cy="65" r="5" fill="#1c1a2e"/><circle cx="48" cy="62" r="1.6" fill="#fff"/></g>
+          <g class="k-eye"><ellipse cx="75" cy="64" rx="8.5" ry="10" fill="#fff"/><circle class="k-pupil" cx="76" cy="65" r="5" fill="#1c1a2e"/><circle cx="78" cy="62" r="1.6" fill="#fff"/></g>
+        </g>
+        <g class="k-happy"><path d="M37 66 Q45 56 53 66" /><path d="M67 66 Q75 56 83 66" /></g>
+        <g class="k-sleep"><path d="M38 66 Q45 70 52 66" /><path d="M68 66 Q75 70 82 66" /></g>
+        <path class="k-mouth" d="M53 84 Q60 90 67 84" />
+      </g>
+      <g class="k-z"><text x="92" y="30">z</text><text x="100" y="18">z</text></g>
+    </svg>
+  </button>
+</div>
 <button id="talk" class="talk primary" type="button" hidden>● Hold to talk</button>
 <dialog id="ask" aria-labelledby="ask-q"><form method="dialog"><h2 id="ask-q"></h2><p class="quiet" id="ask-held" role="status"></p><div class="row"><button value="no" id="ask-no" autofocus>No, keep it</button><button value="yes" id="ask-yes" class="primary">Yes</button></div></form></dialog>
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>

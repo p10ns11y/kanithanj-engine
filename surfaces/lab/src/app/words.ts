@@ -84,7 +84,7 @@ export function fact(c: Claim): Fact {
 }
 
 // What the bridge knows about a first run (GET /api/setup).
-export interface Setup { demo: boolean; jobs: number; facts: Record<string, number>; applications: number; listBuilt: boolean; canAdd: boolean; ownJobs: boolean }
+export interface Setup { boot?: string; demo: boolean; jobs: number; facts: Record<string, number>; applications: number; listBuilt: boolean; canAdd: boolean; ownJobs: boolean }
 export const factCount = (s: Setup) => Object.values(s.facts).reduce((a, b) => a + b, 0);
 export const isNew = (s: Setup) => s.jobs === 0 || factCount(s) === 0;
 
@@ -171,4 +171,20 @@ export function pulse(apps: AppLike[], today: string): { due: AppLike[]; sentWee
 export function factsMeter(counts: Record<string, number>): { done: number; total: number; text: string } {
   const done = (counts.verified ?? 0) + (counts.rejected ?? 0), total = done + (counts.check ?? 0);
   return { done, total, text: total ? (done === total ? `All ${total} facts answered.` : `${done} of ${total} facts answered.`) : 'No facts yet.' };
+}
+
+// His last seven days, oldest first: how many he sent each day, from the record's send dates. Nothing else counts.
+export function weekDots(apps: AppLike[], today: string): { day: string; label: string; sent: number }[] {
+  const t = Date.parse(today), names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(t - (6 - i) * 864e5), day = d.toISOString().slice(0, 10);
+    return { day, label: i === 6 ? 'Today' : names[d.getUTCDay()], sent: apps.filter((a) => a.state.sentOn === day).length };
+  });
+}
+// What Kani says, in one line, from true things only: due follow-ups first, then the best match, then the week.
+export function kaniSays(p: { due: AppLike[]; sentWeek: number }, best: { title: string; firm: string; score: number } | null, hour: number): string {
+  if (p.due.length) return p.due.length === 1 ? `It is time to follow up with ${p.due[0].firm}.` : `${p.due.length} follow-ups are due. The oldest is ${p.due[0].firm}.`;
+  if (best) return `Your best match today: ${best.title} at ${best.firm}, ${best.score} of 100.`;
+  if (p.sentWeek) return `You sent ${plural(p.sentWeek, 'application', 'applications')} this week. Nothing new fits yet.`;
+  return daypart(hour) === 'night' ? 'Nothing new tonight. Rest well.' : 'No jobs on today’s list yet. Add some, and I will sort them for you.';
 }

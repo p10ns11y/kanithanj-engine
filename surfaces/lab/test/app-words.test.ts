@@ -1,6 +1,6 @@
 // Plain words for the live app: what a first-time person reads (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { daypart, greeting, pulse, factsMeter, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
+import { daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
 import type { Row, Claim, Item, Cover } from '../src/today/today';
 
 const cover = (skill: string, extra: Partial<Cover> = {}): Cover => ({ skill, claim: null, tier: 'missing', points: 0, unverified: null, ...extra });
@@ -206,5 +206,25 @@ describe('welcome back', () => {
     expect(factsMeter({ check: 6, verified: 1 })).toEqual({ done: 1, total: 7, text: '1 of 7 facts answered.' });
     expect(factsMeter({ verified: 2, rejected: 1 })).toEqual({ done: 3, total: 3, text: 'All 3 facts answered.' });
     expect(factsMeter({})).toEqual({ done: 0, total: 0, text: 'No facts yet.' });
+  });
+});
+
+describe('Kani and the week', () => {
+  const a = (firm: string, sentOn: string | null, due: string | null = null) => ({ url: `https://jobs.example.test/${firm}`, firm, role: 'Eng', state: { sent: !!sentOn, sentOn, due } });
+  it('seven days, oldest first, counted from send dates only', () => {
+    const w = weekDots([a('x', '2030-01-10'), a('y', '2030-01-10'), a('z', '2030-01-04'), a('old', '2030-01-03'), a('none', null)], '2030-01-10');
+    expect(w.map((d) => d.day)).toEqual(['2030-01-04', '2030-01-05', '2030-01-06', '2030-01-07', '2030-01-08', '2030-01-09', '2030-01-10']);
+    expect(w.map((d) => d.sent)).toEqual([1, 0, 0, 0, 0, 0, 2]);
+    expect(w.map((d) => d.label)).toEqual(['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Today']);
+  });
+  it('says due follow-ups first, then the best match, then the week, then rest', () => {
+    const best = { title: 'Platform Engineer', firm: 'Acme', score: 70 };
+    expect(kaniSays({ due: [a('Acme', '2030-01-01', '2030-01-05')], sentWeek: 0 }, best, 9)).toBe('It is time to follow up with Acme.');
+    expect(kaniSays({ due: [a('B', '2030-01-01', '2030-01-04'), a('C', '2030-01-01', '2030-01-05')], sentWeek: 0 }, best, 9)).toBe('2 follow-ups are due. The oldest is B.');
+    expect(kaniSays({ due: [], sentWeek: 3 }, best, 9)).toBe('Your best match today: Platform Engineer at Acme, 70 of 100.');
+    expect(kaniSays({ due: [], sentWeek: 1 }, null, 9)).toBe('You sent 1 application this week. Nothing new fits yet.');
+    expect(kaniSays({ due: [], sentWeek: 2 }, null, 9)).toBe('You sent 2 applications this week. Nothing new fits yet.');
+    expect(kaniSays({ due: [], sentWeek: 0 }, null, 23)).toBe('Nothing new tonight. Rest well.');
+    expect(kaniSays({ due: [], sentWeek: 0 }, null, 10)).toBe('No jobs on today’s list yet. Add some, and I will sort them for you.');
   });
 });

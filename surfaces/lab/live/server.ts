@@ -6,6 +6,7 @@ import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { join, resolve, extname, sep } from 'node:path';
 import { parsePack, pickPackFile, dedupePacks, canonUrl, type Pack } from '../src/live/packs';
 import type { Posting } from '../src/live/search';
@@ -38,6 +39,8 @@ C.packs ||= join(C.home, 'applications'); mkdirSync(C.packs, { recursive: true }
 const ownJobs = join(C.home, 'jobs.jsonl');
 C.jobs ||= ownJobs;
 const today = () => new Date().toISOString().slice(0, 10);
+// A new id each time the app starts: a page that outlived a start (perhaps on another data store) reads everything again.
+const BOOT = randomUUID();
 const log = (...a: unknown[]) => console.error('[lab-live]', ...a);
 
 // ---------- core: serve --loop (one JSON line in, one out) and serve --agui ----------
@@ -126,7 +129,7 @@ function setup() {
     try { facts = JSON.parse(stateCli(['profile'])).counts ?? {}; } catch (e) { log(String(e)); }
     const t = coreCall('today_last', {}); listBuilt = !!t.ok && t.data !== null;
   }
-  return { demo: C.demo, jobs: index.length, facts, applications: packs.length, listBuilt, canAdd: !!C.stateBin && !!C.stateDb, ownJobs: C.jobs === ownJobs };
+  return { boot: BOOT, demo: C.demo, jobs: index.length, facts, applications: packs.length, listBuilt, canAdd: !!C.stateBin && !!C.stateDb, ownJobs: C.jobs === ownJobs };
 }
 
 let packs: Pack[] = loadPacks();

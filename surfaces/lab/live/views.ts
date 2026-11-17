@@ -2,7 +2,7 @@
 // src/app/words.ts and every number from the core. Buttons carry data-* names; live/app.ts listens for them.
 import type { Screen, Row, Claim } from '../src/today/today';
 import { said } from '../src/today/today';
-import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, greeting, pulse, factsMeter, type Setup, type Empty } from '../src/app/words';
+import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, greeting, pulse, factsMeter, weekDots, kaniSays, type Setup, type Empty } from '../src/app/words';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
 import type { AppRow } from '../src/live/applications';
@@ -59,18 +59,41 @@ function jobDetail(r: Row, s: Screen): string {
 }
 
 type Welcome = { apps: AppRow[]; hour: number };
+// His week as seven dots, lit from send dates in the record.
+function week(apps: AppRow[], today: string): string {
+  const w = weekDots(apps, today), n = w.reduce((a, d) => a + d.sent, 0);
+  return `<figure class="week" aria-label="${n} sent in the last seven days"><ol>${w.map((d) => `<li data-sent="${Math.min(d.sent, 3)}"${d.label === 'Today' ? ' data-today' : ''}><span class="pip" aria-hidden="true"></span><small>${esc(d.label)}</small></li>`).join('')}</ol><figcaption>${n ? `${n} sent this week` : 'Your week'}</figcaption></figure>`;
+}
+// Today's best match, large: the first job of the core's list, with its strongest reasons.
+function spotlight(it: Screen['items'][number], today: string, at = 0): string {
+  const r = it.row as Row, c = jobCard(r);
+  const why = r.reasons.map(reason).filter((x) => x.points.startsWith('+') && x.points !== '+0').slice(0, 3);
+  return `<section class="spotlight" aria-label="Your best match today"><p class="eyebrow">Best match today</p>
+    <div class="spot-main">${`<span class="score big">${ring(c.score, false)}<b data-count="${c.score}">${c.score}</b><small>of 100</small></span>`}
+      <div class="spot-what"><h2>${esc(c.title)}</h2><p>${esc(c.firm)} · ${esc(c.place)} · ${esc(c.posted)}</p>
+      ${why.length ? `<ul class="spot-why">${why.map((x) => `<li><b>${esc(x.points)}</b> ${esc(x.text)}</li>`).join('')}</ul>` : ''}</div></div>
+    <div class="row"><a class="btn primary big" href="${applyHref(r.url)}">Start application</a><button class="ghost" data-row="${at}" data-id="${esc(it.id)}" data-k="spot-why">See why it fits</button></div></section>`;
+}
 export function todayView(s: Screen, setup: Setup, today: string, w: Welcome = { apps: [], hour: 12 }): string {
   const head = listHead(s.meta, today), p = pulse(w.apps, today);
+  // A job the record says is sent is never "today's best match" again.
+  const sent = new Set(w.apps.filter((a) => a.state.sent && a.url).map((a) => a.url));
+  const bestAt = s.view.query ? -1 : s.items.findIndex((it) => !sent.has((it.row as Row).url));
+  const best = bestAt >= 0 ? jobCard(s.items[bestAt].row as Row) : null;
   const follow = p.due.map((a) => `<li><a class="follow" href="${applyHref(a.url!)}"><span class="dot" aria-hidden="true"></span><span><b>Follow up with ${esc(a.firm)}</b><span class="small quiet">${esc(a.role)} · sent ${esc(a.state.sentOn ?? '')}, follow-up due ${esc(a.state.due!)}</span></span><span aria-hidden="true">→</span></a></li>`).join('');
-  const top = `<header class="hero"><p class="eyebrow">${esc(greeting(w.hour))}</p><div class="row"><h1>Today</h1><button data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : 'Refresh'}</button></div>
-    <p class="lead">${esc(p.line)}</p>${follow ? `<ol class="follows">${follow}</ol>` : ''}<p class="quiet small"><span class="live" aria-hidden="true"></span>${esc(head.text)}</p></header>${saidLine(s)}${typing(s)}`;
+  const top = `<header class="hero"><div class="hero-text"><p class="eyebrow">${esc(greeting(w.hour))}</p><h1>Today</h1>
+    <p class="lead">${esc(best ? p.line : kaniSays(p, null, w.hour))}</p>
+    <p class="quiet small"><span class="live" aria-hidden="true"></span>${esc(head.text)} · <button class="link inline" data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : 'Refresh'}</button></p></div>
+    ${week(w.apps, today)}</header>${follow ? `<ol class="follows">${follow}</ol>` : ''}${saidLine(s)}${typing(s)}`;
   if (!s.items.length) return `${top}${emptyCard(empty('today', s.view.query, setup))}`;
   const list = s.items.map((it, i) => {
-    const c = jobCard(it.row as Row);
-    return `<li style="--i:${Math.min(i, 12)}"><button class="job" data-row="${i}" data-id="${esc(it.id)}" data-k="row-${i}"${i === s.view.cursor ? ' aria-current="true"' : ''}><span class="score">${ring(c.score)}<b>${c.score}</b><small class="sr"> of 100</small></span><span class="what"><strong>${esc(c.title)}</strong><span>${esc(c.firm)} · ${esc(c.place)}</span><span class="small quiet">${esc(c.posted)}</span>${c.flags.length ? `<span class="flags">${c.flags.map(chip).join('')}</span>` : ''}</span></button></li>`;
+    const c = jobCard(it.row as Row), done = sent.has((it.row as Row).url);
+    if (done) c.flags = [{ text: 'Sent', tone: 'good' }, ...c.flags];
+    return `<li style="--i:${Math.min(i, 12)}"><button class="job" data-row="${i}" data-id="${esc(it.id)}" data-k="row-${i}"${i === s.view.cursor ? ' aria-current="true"' : ''}><span class="score">${ring(c.score)}<b data-count="${c.score}">${c.score}</b><small class="sr"> of 100</small></span><span class="what"><strong>${esc(c.title)}</strong><span>${esc(c.firm)} · ${esc(c.place)}</span><span class="small quiet">${esc(c.posted)}</span>${c.flags.length ? `<span class="flags">${c.flags.map(chip).join('')}</span>` : ''}</span></button></li>`;
   }).join('');
   const d = s.detail && 'match' in s.detail ? jobDetail(s.detail as Row, s) : `<section class="card detail empty"><h2>Pick a job</h2><p>Tap a job to see why it scored what it did, and to start applying.</p></section>`;
-  return `${top}<div class="tools">${filterBox(s, 'Filter today’s jobs')}</div><div class="split"${s.view.open ? ' data-open' : ''}><ol class="list" aria-label="Today’s jobs, best first">${list}</ol>${d}</div>`;
+  const spot = !s.view.open && bestAt >= 0 ? spotlight(s.items[bestAt], today, bestAt) : '';
+  return `${top}${spot}<div class="tools">${filterBox(s, 'Filter today’s jobs')}</div><div class="split"${s.view.open ? ' data-open' : ''}><ol class="list" aria-label="Today’s jobs, best first">${list}</ol>${d}</div>`;
 }
 
 // ---------- Facts ----------

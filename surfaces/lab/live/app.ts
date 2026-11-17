@@ -4,14 +4,16 @@
 // from here: "Open the job page" only opens their site, and "I submitted it" is sent only on the person's own tap.
 import { parseRoute, hashOf, screenOf, routeOfScreen, tabOf, webUrl, GOTO, type Route } from '../src/app/route';
 import { forward, onRow, tap, filterKeys, fixCommand, question, type Screen, type Target } from '../src/today/today';
-import { hold, HELD, SETTLE_MS } from '../src/today/gate';
-import { isNew, daypart, pulse, type Setup } from '../src/app/words';
+import { hold, HELD } from '../src/today/gate';
+import { isNew, daypart, pulse, kaniSays, jobCard, type Setup } from '../src/app/words';
 import { prepareProblem } from '../src/live/prepare';
 import { extra, wants, extraWords, EXTRA_KEYS, type ExtraState } from '../src/live/extras';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
 import type { AppRow } from '../src/live/applications';
 import * as V from './views';
+import { createActor } from 'xstate';
+import { applyMachine, questionMachine, linkMachine, moodMachine, type ApplyPorts, type ApplyPlace } from '../src/live/machines';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const main = $('main'), banner = $('banner'), ask = $<HTMLDialogElement>('ask'), sheet = $<HTMLDialogElement>('sheet'), talk = $<HTMLButtonElement>('talk');
@@ -22,25 +24,85 @@ let screen: Screen | null = null;
 let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt: false, canAdd: false, ownJobs: false };
 let live: { packs: Pack[]; applications: AppRow[]; today: string } = { packs: [], applications: [], today: new Date().toISOString().slice(0, 10) };
 let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' }, hints: ExtraState = 'off';
-let ap: V.Applying & { run: string } | null = null;
 let rows: Posting[] = [], onToday = new Set<string>();
 // When the core's current question (reject, fix) appeared on screen; see src/today/gate.ts.
 let asked = '', askedAt: number | null = null, wasOpen = false;
 
 // ---------- the bridge ----------
+let inFlight = 0, busyTimer = 0;
 async function req(path: string, body?: unknown): Promise<{ ok: boolean; j: any }> {
+  // Kani thinks only when the app is actually working for more than a moment.
+  if (inFlight++ === 0) busyTimer = window.setTimeout(() => mood.send({ type: 'busy' }), 300);
+  try {
+    return await reqOnce(path, body);
+  } finally { if (--inFlight === 0) { clearTimeout(busyTimer); mood.send({ type: 'done' }); } }
+}
+async function reqOnce(path: string, body?: unknown): Promise<{ ok: boolean; j: any }> {
   try {
     const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (offline) { offline = false; paintBanner(); }
+    if (offline) link.send({ type: 'hello', boot: setup.boot });
     return { ok: r.ok, j };
-  } catch { offline = true; paintBanner(); return { ok: false, j: { error: 'no answer from the app on this computer' } }; }
+  } catch { link.send({ type: 'miss' }); return { ok: false, j: { error: 'no answer from the app on this computer' } }; }
 }
 function paintBanner() {
-  banner.innerHTML = offline ? '<p role="alert"><span><b>Lost contact with the app on this computer.</b> It may have been closed. Start it again, then try once more.</span><button data-retry>Try again</button></p>'
+  const back = !offline && Date.now() - backSaid < 2500;
+  banner.innerHTML = back ? '<p class="back" role="status"><span><b>Back in touch.</b> Everything here is up to date.</span></p>' : offline ? '<p role="alert"><span><b>Lost contact with the app on this computer.</b> It may have been closed. Start it again, then try once more.</span><button data-retry>Try again</button></p>'
     : setup.demo ? '<p><span><b>Sample data.</b> These jobs and facts are made up, so you can look around safely.</span></p>' : '';
 }
-async function refreshSetup() { const r = await req('/api/setup'); if (r.ok) { setup = r.j; paintNav(); paintBanner(); } }
+async function refreshSetup() { const r = await req('/api/setup'); if (r.ok) { setup = r.j; link.send({ type: 'hello', boot: r.j.boot }); paintNav(); paintBanner(); } }
+
+
+// ---------- Kani, the companion (moodMachine): it shows what is true, and says it ----------
+const kani = $('kani'), kaniSaysEl = $('kani-says');
+const mood = createActor(moodMachine).start();
+mood.subscribe((m) => { kani.dataset.mood = String(m.value); });
+let sayTimer = 0, lastSaid = '';
+function say(text: string, ms = 6500) {
+  if (!text) return;
+  lastSaid = text; kaniSaysEl.textContent = text; kaniSaysEl.hidden = false; kani.classList.add('speaking');
+  clearTimeout(sayTimer); sayTimer = window.setTimeout(() => { kaniSaysEl.hidden = true; kani.classList.remove('speaking'); }, ms);
+}
+function todayLine() {
+  const sent = new Set((live.applications ?? []).filter((a) => a.state.sent).map((a) => a.url));
+  const it = screen && screen.view.screen === 'today' ? screen.items.find((x) => !sent.has((x.row as any).url)) : undefined;
+  const best = it ? jobCard(it.row as any) : null;
+  return kaniSays(pulse(live.applications ?? [], live.today), best && { title: best.title, firm: best.firm, score: best.score }, new Date().getHours());
+}
+$('kani-me').addEventListener('click', () => { if (!kaniSaysEl.hidden) { kaniSaysEl.hidden = true; return; } say(todayLine()); });
+// Its eyes follow the pointer a little (not when he asked for less motion).
+let look = 0;
+addEventListener('pointermove', (e) => {
+  if (still.matches || look) return;
+  look = requestAnimationFrame(() => {
+    look = 0;
+    const r = kani.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1;
+    kani.style.setProperty('--lx', `${((dx / d) * Math.min(3, d / 60)).toFixed(2)}px`); kani.style.setProperty('--ly', `${((dy / d) * Math.min(3, d / 60)).toFixed(2)}px`);
+  });
+});
+// Night with nothing waiting: Kani dozes. Morning: awake.
+const dayNight = () => mood.send({ type: daypart(new Date().getHours()) === 'night' ? 'night' : 'day' });
+dayNight(); setInterval(dayNight, 5 * 60_000);
+// Numbers count up to the core's score when a place is entered (the final number is always the core's).
+function countUp() {
+  if (still.matches) return;
+  for (const b of main.querySelectorAll<HTMLElement>('[data-count]')) {
+    const to = Number(b.dataset.count), t0 = performance.now();
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - k, 3); b.textContent = String(Math.round(to * e)); if (k < 1) requestAnimationFrame(step); else b.textContent = String(to); };
+    requestAnimationFrame(step);
+  }
+}
+
+// ---------- the line to the app on this computer (link machine) ----------
+// Lost: say so. Back: say so for a moment and read the page again. Started again (perhaps on another data store):
+// read everything again, so no page shows a step its record does not have (docs/statecharts, Apply.tla).
+const link = createActor(linkMachine).start();
+let backSaid = 0;
+link.subscribe((snap) => { const lost = snap.value === 'lost'; if (lost !== offline) { offline = lost; paintBanner(); } });
+link.on('back', () => { backSaid = Date.now(); paintBanner(); say('Back in touch. Everything is up to date.', 3500); void go(); setTimeout(paintBanner, 2600); });
+link.on('restarted', () => { void boot(); });
+const listen = () => { if (document.visibilityState === 'visible') void refreshSetup(); };
+addEventListener('focus', listen); document.addEventListener('visibilitychange', listen); setInterval(listen, 20_000);
 async function refreshLive() { const r = await req('/api/state'); if (r.ok) live = r.j; }
 
 // ---------- drawing ----------
@@ -55,7 +117,7 @@ function html(): string {
   if (route.name === 'start') return V.startView(setup, startSaid);
   if (route.name === 'find') return V.findView();
   if (route.name === 'applications') return V.applicationsView(live.applications ?? []);
-  if (route.name === 'apply') return ap ? V.applyView(ap) : V.loading(2);
+  if (route.name === 'apply') { const a = applyingView(); return a ? V.applyView(a) : V.loading(2); }
   if (!screen) return V.loading();
   return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing);
 }
@@ -130,25 +192,33 @@ function command(text: string) {
 
 // ---------- the question before a final step ----------
 const YES: Record<string, string> = { claim_reject: 'Yes, mark it not true', claim_fix: 'Yes, save my wording', claim_verify: 'Yes, confirm it', claim_reopen: 'Yes, check it again' };
+// The dialog is a view of the question machine (src/live/machines.ts): while the question is being read (settling)
+// a yes is held and said so; a different question (another tab) must be read first; answering is one request.
+const asking = createActor(questionMachine).start();
+asking.subscribe((snap) => {
+  const yes = $<HTMLButtonElement>('ask-yes'), no = $<HTMLButtonElement>('ask-no'), v = snap.value;
+  yes.disabled = v !== 'ready'; no.disabled = typeof v === 'object';
+  yes.classList.toggle('waking', v === 'settling');
+  $('ask-held').textContent = v === 'settling' && snap.context.held ? HELD : '';
+  if (v === 'closed') { if (ask.open) { ask.close(); mood.send({ type: 'answered' }); } return; }
+  $('ask-q').textContent = snap.context.text;
+  if (!ask.open) { ask.showModal(); no.focus(); mood.send({ type: 'ask' }); }
+});
 function syncAsk() {
-  const q = screen ? question(screen.view) : null, yes = $<HTMLButtonElement>('ask-yes'), no = $<HTMLButtonElement>('ask-no');
-  if (!q) { if (ask.open) ask.close(); return; }
-  $('ask-q').textContent = q; yes.textContent = YES[screen!.view.readback?.op ?? ''] ?? 'Yes'; no.disabled = false;
-  if (ask.open) return;
-  $('ask-held').textContent = '';
-  // The yes button wakes up only after the question has been readable for a moment (same rule as the keys).
-  yes.disabled = true; setTimeout(() => { yes.disabled = false; }, SETTLE_MS);
-  ask.showModal(); no.focus();
+  const q = screen ? question(screen.view) : null;
+  if (!q) return void asking.send({ type: 'gone' });
+  $<HTMLButtonElement>('ask-yes').textContent = YES[screen!.view.readback?.op ?? ''] ?? 'Yes';
+  asking.send({ type: 'ask', text: q });
 }
-// An answer counts only while the core is still asking; a second tap does nothing.
+// An answer counts only while the core is still asking the question that was read.
 function answer(yes: boolean) {
-  $<HTMLButtonElement>('ask-yes').disabled = true; $<HTMLButtonElement>('ask-no').disabled = true;
-  const shown = screen?.view.readback ? question(screen.view) : null;
+  asking.send({ type: yes ? 'yes' : 'no' });
+  const v = asking.getSnapshot().value as { answering?: string } | string;
+  if (typeof v !== 'object') return;
+  const shown = asking.getSnapshot().context.text;
   busy = busy.then(async () => {
-    if (!screen?.view.readback) return;
-    // Another tab or the agent may have answered it and a different question may be waiting now: a yes counts only
-    // for the question he read. If it changed, show the new one instead.
-    if (yes) { const v = await req('/api/view'); if (!v.ok || question(v.j.view) !== shown) { if (v.ok) show(v.j); return; } }
+    if (!screen?.view.readback) return void asking.send({ type: 'gone' });
+    if (yes) { const r = await req('/api/view'); if (!r.ok || question(r.j.view) !== shown) { if (r.ok) show(r.j); return; } }
     const r = await req('/api/keys', { keys: yes ? 'y' : '<Esc>' });
     if (r.ok) took(r.j); else syncAsk();
   });
@@ -169,9 +239,11 @@ async function go(first = false) {
     else if (!screen || screen.view.screen !== want) await tapKeys(GOTO[want]);
     if (want === 'today') void refreshLive().then(() => { if (screenOf(route) === 'today') render(); });
     else render();
-  } else if (route.name === 'apply') { ap = null; render(); await loadApply(route.url); }
+  } else if (route.name === 'apply') { startApply(route.url); render(); }
   else { if (route.name === 'applications') await refreshLive(); if (route.name === 'start') await refreshSetup(); render(); if (route.name === 'find') void search(); }
   if (!first) { main.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); }
+  countUp();
+  if (route.name === 'today') { const l = todayLine(); if (l !== lastSaid) say(l); }
   // Entrances play once per arrival; later redraws (every tap) stay still.
   clearTimeout(entered); entered = window.setTimeout(() => main.classList.remove('enter'), 1200);
 }
@@ -202,53 +274,61 @@ main.addEventListener('input', (e) => {
   clearTimeout(timer); timer = window.setTimeout(() => void search(), 180);
 });
 
-// ---------- apply: three steps, all his ----------
-// Where an application stands comes only from the core's run record, never from this browser's memory: a browser can
-// outlive the data (a new store, another computer), and must not show a step the record does not have.
-async function loadApply(url: string) {
-  const e = encodeURIComponent(url);
-  const [job, st] = await Promise.all([req(`/api/job?url=${e}`), req(`/api/run/status?url=${e}`)]);
-  ap = { url, row: job.ok ? job.j.row : null, pack: job.ok ? job.j.pack : null, today: job.ok ? job.j.today : live.today, run: st.ok ? st.j.run : '',
-    opened: st.ok && (st.j.opened || st.j.sent), sent: st.ok && st.j.sent, due: st.ok ? st.j.due : null, followups: '', problem: '', busy: '' };
-  if (parseRoute(location.hash).name === 'apply') render();
-}
-async function act(name: string) {
-  if (!ap || !ap.row || ap.busy) return;
-  const a = ap;
-  if (name === 'open') {
-    // Open the tab inside the tap itself, so the browser allows it; point it at the job once the core has answered.
-    const tabWin = window.open('about:blank', '_blank');
-    a.busy = 'open'; a.problem = ''; render();
+// ---------- apply: one machine (src/live/machines.ts) owns where an application stands ----------
+// The page draws its snapshot; the record (through the bridge) decides each step, never this browser's memory.
+let applying: ReturnType<typeof createActor<typeof applyMachine>> | null = null, week = 0, pendingTab: Window | null = null;
+const applyPorts: ApplyPorts = {
+  async load(url) {
+    const e = encodeURIComponent(url);
+    const [job, st] = await Promise.all([req(`/api/job?url=${e}`), req(`/api/run/status?url=${e}`)]);
+    if (!job.ok) return null;
+    return { row: job.j.row, pack: job.j.pack, run: st.ok ? st.j.run : '', record: st.ok ? st.j : { started: false, opened: false, sent: false, sentOn: null, due: null } };
+  },
+  async open(url, hasPack) {
     // No answers yet: make them ready first (from confirmed facts only). If that fails, the page still opens.
-    if (!a.pack && !a.sent) {
-      const d = await req('/api/draft', { url: a.url });
-      if (d.ok) { const j = await req(`/api/job?url=${encodeURIComponent(a.url)}`); if (j.ok) a.pack = j.j.pack; void refreshSetup(); }
-      else a.problem = 'Your answers could not be made ready, so fill their form yourself.';
-    }
-    const p = await req('/api/run/prepare', { url: a.url });
-    const problem = prepareProblem(p.ok ? p.j : { error: p.j.error }, a.url, a.pack);
-    if (problem) { tabWin?.close(); a.busy = ''; a.problem = problem; return render(); }
-    a.run = p.j.run;
-    // Already sent: just show the job page again; the record is not touched.
-    const r = p.j.sent ? { ok: true, j: { url: a.row!.url } } : await req('/api/run/apply', { run: a.run });
-    if (!r.ok) { tabWin?.close(); a.busy = ''; a.problem = `The job page could not be opened from here (${r.j.error ?? 'no answer'}). Nothing was changed.`; return render(); }
-    const target = webUrl(r.j.url) ?? webUrl(a.row!.url);
-    if (!target) { tabWin?.close(); a.busy = ''; a.problem = 'This job has no web address, so its page cannot be opened from here.'; return render(); }
-    if (tabWin) { tabWin.opener = null; tabWin.location.replace(target); } else a.problem = 'Your browser stopped the new tab. Use “Read the job post” on the Today list, or allow pop-ups for this page and press the button again.';
-    a.opened = true; a.sent = !!p.j.sent; a.busy = '';
-    return render();
-  }
-  if (name === 'sent') {
-    a.busy = 'sent'; render();
-    const r = await req('/api/run/submitted', { run: a.run, by: 'you' });
-    a.busy = '';
-    if (!r.ok) { a.problem = `That was not written down: ${r.j.error ?? 'no answer from the app'}. Nothing was changed.`; await loadApply(a.url); ap!.problem = a.problem; return render(); }
-    // Only what the core's record now says: sent, and its follow-up date.
-    a.sent = !!r.j.sent; a.due = r.j.due ?? null; a.followups = '';
-    if (a.sent) { await refreshLive(); a.week = pulse(live.applications ?? [], live.today).sentWeek; }
-    if (!a.sent) a.problem = 'The record does not show it as sent. Nothing was changed; try again.';
-    render(); main.querySelector<HTMLElement>('.now a')?.focus();
-  }
+    let pack: unknown = null;
+    if (!hasPack) { const d = await req('/api/draft', { url }); if (d.ok) { const j = await req(`/api/job?url=${encodeURIComponent(url)}`); if (j.ok) pack = j.j.pack; void refreshSetup(); } }
+    const p = await req('/api/run/prepare', { url });
+    const problem = prepareProblem(p.ok ? p.j : { error: p.j.error }, url, null);
+    if (problem) return { ok: false, problem };
+    const job = await req(`/api/job?url=${encodeURIComponent(url)}`);
+    if (p.j.sent) return { ok: true, run: p.j.run, pack, target: webUrl(job.j?.row?.url), sent: true };
+    const r = await req('/api/run/apply', { run: p.j.run });
+    if (!r.ok) return { ok: false, problem: `The job page could not be opened from here (${r.j.error ?? 'no answer'}). Nothing was changed.` };
+    return { ok: true, run: p.j.run, pack, target: webUrl(r.j.url) ?? webUrl(job.j?.row?.url), sent: false };
+  },
+  async send(run) {
+    const r = await req('/api/run/submitted', { run, by: 'you' });
+    if (!r.ok) return { ok: false, problem: `That was not written down: ${r.j.error ?? 'no answer from the app'}. Nothing was changed.` };
+    return { ok: true, record: r.j };
+  },
+};
+function startApply(url: string) {
+  applying?.stop(); week = 0;
+  const a = createActor(applyMachine, { input: { url, ports: applyPorts } });
+  let was = '';
+  a.subscribe((snap) => {
+    const place = snap.value as ApplyPlace, c = snap.context;
+    // The tab opened inside his tap is pointed at their page once the record says it is open; closed if not.
+    if (pendingTab && (place === 'waiting' || place === 'sent') && c.target) { pendingTab.opener = null; pendingTab.location.replace(c.target); pendingTab = null; }
+    else if (pendingTab && place === 'ready') { pendingTab.close(); pendingTab = null; }
+    if (place === 'sent' && was === 'sending') { mood.send({ type: 'sent' }); void refreshLive().then(() => { week = pulse(live.applications ?? [], live.today).sentWeek; say(week > 1 ? `Sent! That makes ${week} this week. Proud of you.` : 'Sent! Your first this week. Well done.'); if (applying === a) render(); }); }
+    was = place;
+    if (applying === a && parseRoute(location.hash).name === 'apply') render();
+  });
+  applying = a; a.start();
+}
+function applyingView(): V.Applying | null {
+  if (!applying) return null;
+  const snap = applying.getSnapshot(), place = snap.value as ApplyPlace, c = snap.context;
+  if (place === 'loading' && !c.row) return null;
+  return { url: c.url, row: c.row as Posting | null, pack: c.pack as V.Applying['pack'], today: live.today, opened: ['waiting', 'sending', 'sent'].includes(place), sent: place === 'sent',
+    due: c.due, followups: '', problem: c.problem || (place === 'missing' ? 'It may have closed or been removed.' : ''), busy: place === 'opening' ? 'open' : place === 'sending' ? 'sent' : '', week };
+}
+function act(name: string) {
+  if (!applying) return;
+  if (name === 'open') { pendingTab = window.open('about:blank', '_blank'); if (!pendingTab) { /* the record still moves; the link is on the page */ } applying.send({ type: 'open' }); return; }
+  if (name === 'sent') applying.send({ type: 'sent' });
 }
 
 // ---------- taps ----------
