@@ -279,6 +279,7 @@ fn tools_are_labelled_and_none_submits() {
             "claim_verify",
             "skill_verify",
             "role_verify",
+            "claims_verify",
             "claims_reopen",
             "claim_reopen",
             "claim_reject",

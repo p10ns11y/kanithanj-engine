@@ -261,6 +261,8 @@ pub fn parse_ex(text: &str, ctx: &Ctx) -> Result<(&'static str, Value), String> 
         // One skill, every copy of it (the name may have spaces: "Design systems").
         "verify-skill" if !rest.is_empty() => ("skill_verify", json!({"skill": rest.join(" ")})),
         "verify-role" if rest.len() == 1 => ("role_verify", json!({"subject": rest[0]})),
+        // One yes for a list he read: `:verify-all <id> <id> ...`.
+        "verify-all" if !rest.is_empty() => ("claims_verify", json!({"ids": rest})),
         "reject" => ("claim_reject", json!({"id": id(&rest)?})),
         "reopen" => ("claim_reopen", json!({"id": id(&rest)?})),
         "fix" => {
@@ -711,6 +713,10 @@ impl Store {
             (_, Err(e)) => (e.clone(), false),
             ("claim_verify", _) => (format!("Confirmed “{}”.", v()), true),
             ("claim_reopen", _) => (format!("Moved “{}” back to the facts to check.", v()), true),
+            ("claims_verify", Ok(x)) => {
+                let n = x["count"].as_u64().unwrap_or(0);
+                (format!("Confirmed {} {}. Your scores count them now.", n, if n == 1 { "fact" } else { "facts" }), true)
+            }
             ("role_verify", Ok(x)) => {
                 let n = x["count"].as_u64().unwrap_or(0);
                 (format!("Confirmed the role ({} {}).", n, if n == 1 { "fact" } else { "facts" }), true)

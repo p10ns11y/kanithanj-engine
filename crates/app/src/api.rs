@@ -135,6 +135,7 @@ pub const OPS: &[Op] = &[
     Op { name: "claim_verify", title: "Verify a claim", description: "STATEFUL: marks a claim verified (needs evidence). Undo with claim_reopen.", effect: Effect::Stateful, idempotent: false, input: claim_id },
     Op { name: "skill_verify", title: "Confirm a skill", description: "STATEFUL: verifies every copy of one skill still waiting (from each project, CV or profile), one claim at a time through its chart. Undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: skill_name },
     Op { name: "role_verify", title: "Confirm a role", description: "STATEFUL: verifies the waiting facts of one role (company, title, dates) together, each through its chart. Undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: role_subject },
+    Op { name: "claims_verify", title: "Confirm many facts", description: "STATEFUL: verifies each given claim that is still waiting (one yes for a list he read), each through its chart. One logged action: undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: claim_ids },
     Op { name: "claims_reopen", title: "Reopen claims", description: "STATEFUL: moves each given verified claim back to check (the inverse of skill_verify).", effect: Effect::Stateful, idempotent: false, input: claim_ids },
     Op { name: "claim_reopen", title: "Reopen a claim", description: "STATEFUL: moves a verified claim back to check.", effect: Effect::Stateful, idempotent: false, input: claim_id },
     Op { name: "claim_reject", title: "Reject a claim", description: "DESTRUCTIVE: rejects a claim. Rejected is final and cannot be undone; the claim is kept, never deleted.", effect: Effect::Destructive, idempotent: false, input: claim_id },
@@ -192,7 +193,7 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
     let inverse = match name {
         "claim_verify" => Some(json!({"op": "claim_reopen", "args": id()})),
         "claim_reopen" => Some(json!({"op": "claim_verify", "args": id()})),
-        "skill_verify" | "role_verify" => Some(json!({"op": "claims_reopen", "args": {"ids": v["ids"]}})),
+        "skill_verify" | "role_verify" | "claims_verify" => Some(json!({"op": "claims_reopen", "args": {"ids": v["ids"]}})),
         "claim_reject" => {
             Some(json!({"final": format!("{} is rejected, which is final", v["id"].as_str().unwrap_or(""))}))
         }
@@ -273,6 +274,23 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
                 }
             }
             Ok(json!({"subject": subject, "ids": ids, "count": ids.len()}))
+        }
+        "claims_verify" => {
+            let want: Vec<String> = a["ids"].as_array().ok_or("ids: list required")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+            // Only the ones still waiting: a list read a moment ago may hold one confirmed since (another tab).
+            let mut ids = vec![];
+            for id in &want {
+                if st.claim_status(id)?.as_deref() == Some("check") {
+                    if st.claim_event(id, "VERIFY")?.is_none() {
+                        return Err(format!("VERIFY not allowed for {id}"));
+                    }
+                    ids.push(id.clone());
+                }
+            }
+            if ids.is_empty() {
+                return Err("none of those facts is waiting for your yes".into());
+            }
+            Ok(json!({"ids": ids, "count": ids.len(), "skipped": want.len() - ids.len()}))
         }
         "claims_reopen" => {
             let ids: Vec<String> = a["ids"].as_array().ok_or("ids: list required")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();

@@ -229,7 +229,7 @@ impl Store {
         Ok(json!({"utterance": n, "focus": focus}))
     }
 
-    fn claim_status(&self, id: &str) -> Result<Option<String>, String> {
+    pub(crate) fn claim_status(&self, id: &str) -> Result<Option<String>, String> {
         self.conn.query_row("SELECT status FROM claim WHERE id=?1", [id], |r| r.get(0)).optional().map_err(e)
     }
 

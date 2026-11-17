@@ -508,3 +508,21 @@ fn verify_role_confirms_the_role_together_and_undoes_as_one() {
     let r = s.command(":verify-role skill:rust:declared").unwrap();
     assert_eq!(r["screen"]["view"]["notice"]["text"], "skill:rust:declared is not a role");
 }
+
+/// One yes for a list: `:verify-all` confirms each listed fact still waiting, skips the rest, and one undo reopens
+/// exactly the ones it confirmed.
+#[test]
+fn verify_all_confirms_a_read_list_as_one_act() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let waiting = s.skill_claims("rust", "check").unwrap();
+    let r = s.command(&format!(":verify-all {} {} no:such:claim", waiting[0], waiting[1])).unwrap();
+    assert_eq!(r["applied"][0]["op"], "claims_verify");
+    assert_eq!(r["applied"][0]["result"]["skipped"], 1);
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "Confirmed 2 facts. Your scores count them now.");
+    assert!(s.skill_claims("rust", "check").unwrap().is_empty());
+    let r = s.command(&format!(":verify-all {}", waiting[0])).unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "none of those facts is waiting for your yes");
+    keys(&mut s, "u");
+    assert_eq!(s.skill_claims("rust", "check").unwrap(), waiting, "undo reopens exactly those two");
+}

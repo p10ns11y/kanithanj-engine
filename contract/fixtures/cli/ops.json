@@ -88,6 +88,29 @@
       }
     },
     {
+      "name": "claims_verify",
+      "title": "Confirm many facts",
+      "description": "STATEFUL: verifies each given claim that is still waiting (one yes for a list he read), each through its chart. One logged action: undo reopens exactly those.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "claim ids"
+          }
+        }
+      }
+    },
+    {
       "name": "claims_reopen",
       "title": "Reopen claims",
       "description": "STATEFUL: moves each given verified claim back to check (the inverse of skill_verify).",

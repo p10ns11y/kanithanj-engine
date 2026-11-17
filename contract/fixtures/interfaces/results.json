@@ -10051,6 +10051,18 @@
     }
   },
   {
+    "op": "claims_verify",
+    "result": {
+      "ok": {
+        "ids": [
+          "skill:typescript:declared"
+        ],
+        "count": 1,
+        "skipped": 2
+      }
+    }
+  },
+  {
     "op": "claims_reopen",
     "result": {
       "ok": {
