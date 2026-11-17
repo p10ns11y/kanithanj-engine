@@ -5,7 +5,7 @@
 import { parseRoute, hashOf, screenOf, routeOfScreen, tabOf, webUrl, GOTO, type Route } from '../src/app/route';
 import { forward, onRow, tap, filterKeys, fixCommand, question, type Screen, type Target } from '../src/today/today';
 import { hold, HELD, SETTLE_MS } from '../src/today/gate';
-import { isNew, type Setup } from '../src/app/words';
+import { isNew, daypart, pulse, type Setup } from '../src/app/words';
 import { prepareProblem } from '../src/live/prepare';
 import { extra, wants, extraWords, EXTRA_KEYS, type ExtraState } from '../src/live/extras';
 import type { Posting } from '../src/live/search';
@@ -55,9 +55,9 @@ function html(): string {
   if (route.name === 'start') return V.startView(setup, startSaid);
   if (route.name === 'find') return V.findView();
   if (route.name === 'applications') return V.applicationsView(live.applications ?? []);
-  if (route.name === 'apply') return ap ? V.applyView(ap) : '<p class="quiet">Opening…</p>';
-  if (!screen) return '<p class="quiet">Opening…</p>';
-  return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today) : V.factsView(screen, setup, fixing);
+  if (route.name === 'apply') return ap ? V.applyView(ap) : V.loading(2);
+  if (!screen) return V.loading();
+  return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing);
 }
 // Redraw, keeping the keyboard focus on the same control and the page where it was.
 function render() {
@@ -167,11 +167,15 @@ async function go(first = false) {
     // A question that is waiting stays in front: show the screen it belongs to instead of leaving it.
     if (screen?.view.readback) show(screen);
     else if (!screen || screen.view.screen !== want) await tapKeys(GOTO[want]);
+    if (want === 'today') void refreshLive().then(() => { if (screenOf(route) === 'today') render(); });
     else render();
   } else if (route.name === 'apply') { ap = null; render(); await loadApply(route.url); }
   else { if (route.name === 'applications') await refreshLive(); if (route.name === 'start') await refreshSetup(); render(); if (route.name === 'find') void search(); }
   if (!first) { main.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); }
+  // Entrances play once per arrival; later redraws (every tap) stay still.
+  clearTimeout(entered); entered = window.setTimeout(() => main.classList.remove('enter'), 1200);
 }
+let entered = 0;
 addEventListener('hashchange', () => void go());
 
 // ---------- find ----------
@@ -211,16 +215,16 @@ async function loadApply(url: string) {
 async function act(name: string) {
   if (!ap || !ap.row || ap.busy) return;
   const a = ap;
-  if (name === 'draft') {
-    a.busy = 'draft'; render();
-    const r = await req('/api/draft', { url: a.url });
-    if (!r.ok) { a.busy = ''; a.problem = 'Your answers could not be made ready just now. You can still open the job page and fill it in yourself.'; return render(); }
-    await loadApply(a.url); void refreshSetup(); return;
-  }
   if (name === 'open') {
     // Open the tab inside the tap itself, so the browser allows it; point it at the job once the core has answered.
     const tabWin = window.open('about:blank', '_blank');
     a.busy = 'open'; a.problem = ''; render();
+    // No answers yet: make them ready first (from confirmed facts only). If that fails, the page still opens.
+    if (!a.pack && !a.sent) {
+      const d = await req('/api/draft', { url: a.url });
+      if (d.ok) { const j = await req(`/api/job?url=${encodeURIComponent(a.url)}`); if (j.ok) a.pack = j.j.pack; void refreshSetup(); }
+      else a.problem = 'Your answers could not be made ready, so fill their form yourself.';
+    }
     const p = await req('/api/run/prepare', { url: a.url });
     const problem = prepareProblem(p.ok ? p.j : { error: p.j.error }, a.url, a.pack);
     if (problem) { tabWin?.close(); a.busy = ''; a.problem = problem; return render(); }
@@ -241,6 +245,7 @@ async function act(name: string) {
     if (!r.ok) { a.problem = `That was not written down: ${r.j.error ?? 'no answer from the app'}. Nothing was changed.`; await loadApply(a.url); ap!.problem = a.problem; return render(); }
     // Only what the core's record now says: sent, and its follow-up date.
     a.sent = !!r.j.sent; a.due = r.j.due ?? null; a.followups = '';
+    if (a.sent) { await refreshLive(); a.week = pulse(live.applications ?? [], live.today).sentWeek; }
     if (!a.sent) a.problem = 'The record does not show it as sent. Nothing was changed; try again.';
     render(); main.querySelector<HTMLElement>('.now a')?.focus();
   }
@@ -345,6 +350,10 @@ talk.addEventListener('pointerdown', async () => {
   rec.start();
 });
 for (const ev of ['pointerup', 'pointerleave'] as const) talk.addEventListener(ev, () => rec?.stop());
+
+// ---------- the light: the page follows the time of day (its real clock, nothing else) ----------
+const light = () => { document.documentElement.dataset.daypart = daypart(new Date().getHours()); };
+light(); setInterval(light, 5 * 60_000);
 
 // ---------- start ----------
 async function boot() {

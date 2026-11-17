@@ -117,10 +117,11 @@ export function startSteps(s: Setup): StartStep[] {
 
 // The apply flow as three steps a person recognises. `sent` comes from the core's run; `opened` is this visit's tap.
 export type StepState = 'done' | 'now' | 'later';
-export function applySteps(a: { ready: boolean; opened: boolean; sent: boolean }): { title: string; state: StepState }[] {
-  const at = a.sent ? 3 : a.opened ? 2 : a.ready ? 1 : 0;
+// Two steps, both his: open their page (answers are made ready on the way, if there are none yet), then send it there.
+export function applySteps(a: { opened: boolean; sent: boolean }): { title: string; state: StepState }[] {
+  const at = a.sent ? 2 : a.opened ? 1 : 0;
   const st = (i: number): StepState => (i < at ? 'done' : i === at ? 'now' : 'later');
-  return [{ title: 'Get your answers ready', state: st(0) }, { title: 'Open the job page', state: st(1) }, { title: 'Send it yourself', state: st(2) }];
+  return [{ title: 'Open the job page', state: st(0) }, { title: 'Send it yourself', state: st(1) }];
 }
 
 // A note that only holds a placeholder is not a note.
@@ -147,4 +148,27 @@ export function shortcuts(screen: View['screen']): [string, string][] {
     ? [['w', 'Show or hide how the score adds up'], ['y', 'Yes to the next skill that needs it'], ['o', 'Open the job post'], ['R', 'Rebuild today’s list']]
     : [['y', 'Yes, this is true'], ['n', 'Not true (asks first)'], ['e', 'Fix the wording (asks first)'], ...(screen === 'profile' ? [['o', 'Move a confirmed fact back to check'] as [string, string]] : [])];
   return [...move, ...here, ...places, ...always];
+}
+
+// ---------- the welcome back: true things only ----------
+export type Daypart = 'morning' | 'day' | 'evening' | 'night';
+export const daypart = (hour: number): Daypart => (hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'day' : hour >= 17 && hour < 22 ? 'evening' : 'night');
+export const greeting = (hour: number) => ({ morning: 'Good morning', day: 'Good afternoon', evening: 'Good evening', night: 'Hello again' })[daypart(hour)];
+
+type AppLike = { url: string | null; firm: string; role: string; state: { sent: boolean; sentOn: string | null; due: string | null } };
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+// What is worth saying when he comes back, from his own record: follow-ups that are due (the oldest first), and how
+// many he sent in the last seven days. Nothing is counted that the record does not have.
+export function pulse(apps: AppLike[], today: string): { due: AppLike[]; sentWeek: number; line: string } {
+  const due = apps.filter((a) => a.state.sent && a.state.due && a.state.due <= today).sort((a, b) => a.state.due!.localeCompare(b.state.due!));
+  const sentWeek = apps.filter((a) => a.state.sentOn && daysBetween(a.state.sentOn, today) >= 0 && daysBetween(a.state.sentOn, today) < 7).length;
+  const line = due.length ? `${plural(due.length, 'follow-up is', 'follow-ups are')} due.`
+    : sentWeek ? `You sent ${plural(sentWeek, 'application', 'applications')} in the last seven days.`
+      : 'Here are the jobs that fit you best today.';
+  return { due, sentWeek, line };
+}
+// The facts meter: how many of his facts he has answered (confirmed or marked not true), out of all.
+export function factsMeter(counts: Record<string, number>): { done: number; total: number; text: string } {
+  const done = (counts.verified ?? 0) + (counts.rejected ?? 0), total = done + (counts.check ?? 0);
+  return { done, total, text: total ? (done === total ? `All ${total} facts answered.` : `${done} of ${total} facts answered.`) : 'No facts yet.' };
 }

@@ -2,7 +2,7 @@
 // src/app/words.ts and every number from the core. Buttons carry data-* names; live/app.ts listens for them.
 import type { Screen, Row, Claim } from '../src/today/today';
 import { said } from '../src/today/today';
-import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, type Setup, type Empty } from '../src/app/words';
+import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, greeting, pulse, factsMeter, type Setup, type Empty } from '../src/app/words';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
 import type { AppRow } from '../src/live/applications';
@@ -36,6 +36,11 @@ function typing(s: Screen): string {
 }
 const filterBox = (s: Screen, label: string) => `<form class="filter" data-form="filter" role="search"><label class="sr" for="flt">${label}</label><input id="flt" type="search" name="q" value="${esc(s.view.query)}" placeholder="${label}" autocomplete="off" data-k="flt"><button data-k="flt-go">Filter</button></form>`;
 
+// A score as a ring that fills to its value (the number is the score; the ring only draws it).
+const ring = (score: number, big = false) => `<span class="ring${big ? ' big' : ''}" style="--p:${Math.max(0, Math.min(100, score))}" aria-hidden="true"></span>`;
+// While the first answer is on its way: the shape of what is coming, not an empty page.
+export const loading = (n = 4) => `<div class="skeleton" aria-busy="true" aria-label="Opening"><div class="sk sk-h"></div>${'<div class="sk sk-card"></div>'.repeat(n)}</div>`;
+
 // ---------- Today ----------
 function jobDetail(r: Row, s: Screen): string {
   const c = jobCard(r), cov = coverage(r.match), un = r.match.unconfirmed?.[0];
@@ -43,7 +48,7 @@ function jobDetail(r: Row, s: Screen): string {
   return `<article class="card detail" aria-labelledby="dt">
     <button class="link back" data-keys="h" data-k="back">← Back to the list</button>
     <div><h2 id="dt">${esc(c.title)}</h2><p class="quiet">${esc(c.firm)} · ${esc(c.place)} · ${esc(c.posted)}</p></div>
-    <div class="scoreline"><b>${c.score}</b><span>out of 100</span><button class="link" data-keys="w" aria-expanded="${s.view.why}" aria-controls="why" data-k="why">${s.view.why ? 'Hide how it adds up' : 'How this score adds up'}</button></div>
+    <div class="scoreline">${ring(c.score, true)}<b>${c.score}</b><span>out of 100</span><button class="link" data-keys="w" aria-expanded="${s.view.why}" aria-controls="why" data-k="why">${s.view.why ? 'Hide how it adds up' : 'How this score adds up'}</button></div>
     ${s.view.why ? `<ul class="why" id="why">${r.reasons.map((x) => { const p = reason(x); return `<li><b>${esc(p.points)}</b><span>${esc(p.text)}</span></li>`; }).join('')}</ul>` : ''}
     ${un ? `<div class="note-line ask"><span>Is this true about you? <b>${esc(un.skill)}</b></span><button data-cmd=":verify ${esc(un.claim)}" data-k="skill-yes">Yes, I have this</button></div>` : ''}
     <p class="note-line ${cov.tone}">${esc(cov.text)}</p>
@@ -53,13 +58,16 @@ function jobDetail(r: Row, s: Screen): string {
   </article>`;
 }
 
-export function todayView(s: Screen, setup: Setup, today: string): string {
-  const head = listHead(s.meta, today);
-  const top = `<header class="head"><div class="row"><h1>Today</h1><button data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : 'Refresh'}</button></div><p class="quiet">${esc(head.text)}</p></header>${saidLine(s)}${typing(s)}`;
+type Welcome = { apps: AppRow[]; hour: number };
+export function todayView(s: Screen, setup: Setup, today: string, w: Welcome = { apps: [], hour: 12 }): string {
+  const head = listHead(s.meta, today), p = pulse(w.apps, today);
+  const follow = p.due.map((a) => `<li><a class="follow" href="${applyHref(a.url!)}"><span class="dot" aria-hidden="true"></span><span><b>Follow up with ${esc(a.firm)}</b><span class="small quiet">${esc(a.role)} · sent ${esc(a.state.sentOn ?? '')}, follow-up due ${esc(a.state.due!)}</span></span><span aria-hidden="true">→</span></a></li>`).join('');
+  const top = `<header class="hero"><p class="eyebrow">${esc(greeting(w.hour))}</p><div class="row"><h1>Today</h1><button data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : 'Refresh'}</button></div>
+    <p class="lead">${esc(p.line)}</p>${follow ? `<ol class="follows">${follow}</ol>` : ''}<p class="quiet small"><span class="live" aria-hidden="true"></span>${esc(head.text)}</p></header>${saidLine(s)}${typing(s)}`;
   if (!s.items.length) return `${top}${emptyCard(empty('today', s.view.query, setup))}`;
   const list = s.items.map((it, i) => {
     const c = jobCard(it.row as Row);
-    return `<li><button class="job" data-row="${i}" data-id="${esc(it.id)}" data-k="row-${i}"${i === s.view.cursor ? ' aria-current="true"' : ''}><span class="score"><b>${c.score}</b><small>of 100</small></span><span class="what"><strong>${esc(c.title)}</strong><span>${esc(c.firm)} · ${esc(c.place)}</span><span class="small quiet">${esc(c.posted)}</span>${c.flags.length ? `<span class="flags">${c.flags.map(chip).join('')}</span>` : ''}</span></button></li>`;
+    return `<li style="--i:${Math.min(i, 12)}"><button class="job" data-row="${i}" data-id="${esc(it.id)}" data-k="row-${i}"${i === s.view.cursor ? ' aria-current="true"' : ''}><span class="score">${ring(c.score)}<b>${c.score}</b><small class="sr"> of 100</small></span><span class="what"><strong>${esc(c.title)}</strong><span>${esc(c.firm)} · ${esc(c.place)}</span><span class="small quiet">${esc(c.posted)}</span>${c.flags.length ? `<span class="flags">${c.flags.map(chip).join('')}</span>` : ''}</span></button></li>`;
   }).join('');
   const d = s.detail && 'match' in s.detail ? jobDetail(s.detail as Row, s) : `<section class="card detail empty"><h2>Pick a job</h2><p>Tap a job to see why it scored what it did, and to start applying.</p></section>`;
   return `${top}<div class="tools">${filterBox(s, 'Filter today’s jobs')}</div><div class="split"${s.view.open ? ' data-open' : ''}><ol class="list" aria-label="Today’s jobs, best first">${list}</ol>${d}</div>`;
@@ -70,8 +78,9 @@ export function todayView(s: Screen, setup: Setup, today: string): string {
 // tap (a re-sort, another tab, a quick second tap), and a place would then point at a different fact.
 const ACT: Record<string, [string, string]> = { yes: ['verify', 'Yes, true'], no: ['reject', 'Not true'], reopen: ['reopen', 'Check again'] };
 export function factsView(s: Screen, setup: Setup, fixing: string | null): string {
-  const all = s.view.screen === 'profile', toCheck = setup.facts.check ?? 0;
-  const top = `<header class="head"><h1>Your facts</h1><p class="quiet">Only facts you confirm count towards a job’s score or go into an answer. Nothing is deleted.</p></header>
+  const all = s.view.screen === 'profile', toCheck = setup.facts.check ?? 0, m = factsMeter(setup.facts);
+  const meter = m.total ? `<div class="meter" role="img" aria-label="${esc(m.text)}"><span style="--p:${Math.round((m.done / m.total) * 100)}"></span></div><p class="small quiet">${esc(m.text)}</p>` : '';
+  const top = `<header class="head"><h1>Your facts</h1><p class="quiet">Only facts you confirm count towards a job’s score or go into an answer. Nothing is deleted.</p>${meter}</header>
     <nav class="tabs" aria-label="Which facts"><a href="#/facts"${all ? '' : ' aria-current="page"'}>To check${toCheck ? ` <span class="chip ask">${toCheck}</span>` : ''}</a><a href="#/facts/all"${all ? ' aria-current="page"' : ''}>All facts</a></nav>${saidLine(s)}${typing(s)}`;
   if (!s.items.length) return `${top}${emptyCard(empty(s.view.screen, s.view.query, setup))}`;
   const cards = s.items.map((it, i) => {
@@ -79,7 +88,7 @@ export function factsView(s: Screen, setup: Setup, fixing: string | null): strin
     const acts = fixing === c.id
       ? `<form class="fix" data-form="fix" data-id="${esc(c.id)}"><label for="fx">The right wording</label><input id="fx" type="text" name="value" value="${esc(c.value)}" autocomplete="off" data-k="fx"><div class="row"><button class="primary" data-k="fx-save">Save my wording</button><button type="button" data-fix="" data-k="fx-cancel">Cancel</button></div></form>`
       : f.actions.length ? `<div class="row">${f.actions.map((a) => a === 'fix' ? `<button data-fix="${esc(c.id)}" data-k="fix-${i}">Fix the wording</button>` : `<button${a === 'yes' ? ' class="primary"' : ''} data-cmd=":${ACT[a][0]} ${esc(c.id)}" data-k="${a}-${i}">${ACT[a][1]}</button>`).join('')}</div>` : '';
-    return `<li class="fact${f.actions.length ? '' : ' done'}"${i === s.view.cursor ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">${esc(f.kind)}</span>${chip({ text: f.status, tone: f.tone })}</div><h3>${esc(f.title)}</h3>${f.quote ? `<blockquote>“${esc(f.quote)}”<br><span class="small">Source: ${esc(f.from)}</span></blockquote>` : `<p class="small quiet">${esc(f.from)}</p>`}${acts}</li>`;
+    return `<li style="--i:${Math.min(i, 12)}" class="fact${f.actions.length ? '' : ' done'}"${i === s.view.cursor ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">${esc(f.kind)}</span>${chip({ text: f.status, tone: f.tone })}</div><h3>${esc(f.title)}</h3>${f.quote ? `<blockquote>“${esc(f.quote)}”<br><span class="small">Source: ${esc(f.from)}</span></blockquote>` : `<p class="small quiet">${esc(f.from)}</p>`}${acts}</li>`;
   }).join('');
   return `${top}<div class="tools">${filterBox(s, 'Filter these facts')}</div><ol class="facts">${cards}</ol>`;
 }
@@ -129,7 +138,7 @@ export function applicationsView(apps: AppRow[]): string {
 }
 
 // ---------- Apply ----------
-export interface Applying { url: string; row: Posting | null; pack: (Pack & { cvAlt?: string[] }) | null; today: string; opened: boolean; sent: boolean; due: string | null; followups: string; problem: string; busy: string }
+export interface Applying { week?: number; url: string; row: Posting | null; pack: (Pack & { cvAlt?: string[] }) | null; today: string; opened: boolean; sent: boolean; due: string | null; followups: string; problem: string; busy: string }
 function answers(p: Pack & { cvAlt?: string[] }): string {
   const c = cv(p), n = note(p.note), file = (f: string) => `/api/file?path=${encodeURIComponent(f)}`;
   const cvLine = `<p class="note-line${c.ready ? ' good' : ''}">${esc(c.text)}${c.ready ? ` <a class="tapline" href="${file(`${p.dir}/${p.cv.name}`)}" target="_blank">Open it</a>` : (p.cvAlt ?? []).map((f) => ` <a class="tapline" href="${file(f)}" target="_blank">${esc(f)}</a>`).join(' ·')}</p>`;
@@ -146,16 +155,14 @@ export function applyView(a: Applying): string {
   const r = a.row;
   const head = `<header class="head"><p><a class="tapline" href="#/today">← Today</a></p><h1>${r ? esc(r.title) : 'This job'}</h1>${r ? `<p class="quiet">${esc(r.firm)} · ${esc(r.location || 'place not given')} · Posted ${ago(ageDays(r.posted, a.today))}</p>` : ''}</header>`;
   if (!r) return `${head}<section class="card empty"><h2>This job is not in your list</h2><p>${esc(a.problem || 'It may have closed or been removed.')}</p><div class="row"><a class="btn primary" href="#/find">Find a job</a></div></section>`;
-  const steps = applySteps({ ready: !!a.pack, opened: a.opened, sent: a.sent });
+  const steps = applySteps({ opened: a.opened, sent: a.sent });
   const rail = `<ol class="steps" aria-label="Steps">${steps.map((s) => `<li data-state="${s.state}"${s.state === 'now' ? ' aria-current="step"' : ''}><span>${esc(s.title)}${s.state === 'done' ? '<span class="sr"> (done)</span>' : ''}</span></li>`).join('')}</ol>`;
   const busy = a.busy ? ' disabled' : '';
   const now = a.sent
-    ? `<section class="card now" aria-live="polite"><svg class="tick" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 25l9 9 19-20"/></svg><h2>Sent, and written down.</h2><p>${a.due ? `A reminder to follow up is set for ${esc(a.due)}.` : 'It is in your record.'}</p>${a.followups ? `<pre class="letter">${esc(a.followups)}</pre>` : ''}<div class="row"><a class="btn primary big" href="#/today">Back to today’s jobs</a></div></section>`
+    ? `<section class="card now sent" aria-live="polite"><span class="burst" aria-hidden="true">${'<i></i>'.repeat(14)}</span><svg class="tick" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 25l9 9 19-20"/></svg><h2>Sent, and written down.</h2><p>${a.due ? `A reminder to follow up is set for ${esc(a.due)}.` : 'It is in your record.'}</p>${a.week ? `<p class="lead">That makes ${a.week === 1 ? 'one' : a.week} in the last seven days. Well done.</p>` : ''}${a.followups ? `<pre class="letter">${esc(a.followups)}</pre>` : ''}<div class="row"><a class="btn primary big" href="#/today">Back to today’s jobs</a></div></section>`
     : a.opened
       ? `<section class="card now"><h2>Did you press Submit on their site?</h2><p class="quiet">${a.pack ? 'Fill their form with the answers below and send it yourself.' : 'Fill their form and send it yourself.'} This app never sends anything for you.</p><div class="row"><button class="primary big" data-act="sent" data-k="sent"${busy}>Yes, I submitted it</button><button data-act="open" data-k="open"${busy}>Open the job page again ↗</button></div></section>`
-      : a.pack
-        ? `<section class="card now"><h2>Ready when you are</h2><p class="quiet">The job page opens in a new tab. Fill their form with the answers below, then press Submit there yourself.</p><div class="row"><button class="primary big" data-act="open" data-k="open"${busy}>Open the job page ↗</button></div></section>`
-        : `<section class="card now"><h2>No answers are saved for this job yet</h2><p class="quiet">Make a first set from the facts you confirmed, or go straight to the job page and fill it in yourself.</p><div class="row"><button class="primary big" data-act="draft" data-k="draft"${busy}>${a.busy === 'draft' ? 'Getting them ready…' : 'Get my answers ready'}</button><button data-act="open" data-k="open"${busy}>Open the job page ↗</button></div></section>`;
+      : `<section class="card now"><h2>Ready when you are</h2><p class="quiet">${a.pack ? 'Your answers are below.' : 'Your answers are made ready from the facts you confirmed as the page opens.'} Their page opens in a new tab: fill their form, then press Submit there yourself.</p><div class="row"><button class="primary big" data-act="open" data-k="open"${busy}>${a.busy === 'open' ? 'Opening…' : 'Open the job page ↗'}</button></div></section>`;
   return `${head}${rail}${a.problem ? `<p class="said" role="alert">${esc(a.problem)}</p>` : ''}${now}${a.pack && !a.sent ? answers(a.pack) : ''}`;
 }
 

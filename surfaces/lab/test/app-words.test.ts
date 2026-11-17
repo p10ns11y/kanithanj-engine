@@ -1,6 +1,6 @@
 // Plain words for the live app: what a first-time person reads (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
+import { daypart, greeting, pulse, factsMeter, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
 import type { Row, Claim, Item, Cover } from '../src/today/today';
 
 const cover = (skill: string, extra: Partial<Cover> = {}): Cover => ({ skill, claim: null, tier: 'missing', points: 0, unverified: null, ...extra });
@@ -140,15 +140,13 @@ describe('first run and empty lists', () => {
 });
 
 describe('applying', () => {
-  it('three steps: one is now, the ones before are done', () => {
-    const states = (a: { ready: boolean; opened: boolean; sent: boolean }) => applySteps(a).map((s) => s.state);
-    expect(applySteps({ ready: false, opened: false, sent: false }).map((s) => s.title)).toEqual(['Get your answers ready', 'Open the job page', 'Send it yourself']);
-    expect(states({ ready: false, opened: false, sent: false })).toEqual(['now', 'later', 'later']);
-    expect(states({ ready: true, opened: false, sent: false })).toEqual(['done', 'now', 'later']);
-    expect(states({ ready: true, opened: true, sent: false })).toEqual(['done', 'done', 'now']);
-    expect(states({ ready: false, opened: true, sent: false })).toEqual(['done', 'done', 'now']);
-    expect(states({ ready: true, opened: true, sent: true })).toEqual(['done', 'done', 'done']);
-    expect(states({ ready: false, opened: false, sent: true })).toEqual(['done', 'done', 'done']);
+  it('two steps: one is now, the ones before are done', () => {
+    const states = (a: { opened: boolean; sent: boolean }) => applySteps(a).map((s) => s.state);
+    expect(applySteps({ opened: false, sent: false }).map((s) => s.title)).toEqual(['Open the job page', 'Send it yourself']);
+    expect(states({ opened: false, sent: false })).toEqual(['now', 'later']);
+    expect(states({ opened: true, sent: false })).toEqual(['done', 'now']);
+    expect(states({ opened: true, sent: true })).toEqual(['done', 'done']);
+    expect(states({ opened: false, sent: true })).toEqual(['done', 'done']);
   });
   it('a placeholder is not a note', () => {
     const none = { ready: false, text: 'No note is written for this job yet. A note is optional: write your own on the job page if you want one.' };
@@ -180,5 +178,33 @@ describe('keyboard shortcuts', () => {
     expect(shortcuts('queue')).toHaveLength(14);
     expect(shortcuts('profile').slice(4, 8)).toEqual([['y', 'Yes, this is true'], ['n', 'Not true (asks first)'], ['e', 'Fix the wording (asks first)'], ['o', 'Move a confirmed fact back to check']]);
     expect(shortcuts('profile')).toHaveLength(15);
+  });
+});
+
+describe('welcome back', () => {
+  it('names the part of the day by the hour', () => {
+    expect([4, 5, 11, 12, 16, 17, 21, 22, 0].map(daypart)).toEqual(['night', 'morning', 'morning', 'day', 'day', 'evening', 'evening', 'night', 'night']);
+    expect([8, 13, 19, 2].map(greeting)).toEqual(['Good morning', 'Good afternoon', 'Good evening', 'Hello again']);
+  });
+  const a = (firm: string, sent: boolean, sentOn: string | null, due: string | null) => ({ url: `https://jobs.example.test/${firm}`, firm, role: 'Eng', state: { sent, sentOn, due } });
+  it('says follow-ups first, oldest first, only for sent jobs that are due', () => {
+    const p = pulse([a('b', true, '2030-01-01', '2030-01-06'), a('a', true, '2030-01-01', '2030-01-05'), a('c', true, '2030-01-02', '2030-01-09'), a('d', false, null, '2030-01-01')], '2030-01-06');
+    expect(p.due.map((x) => x.firm)).toEqual(['a', 'b']);
+    expect(p.line).toBe('2 follow-ups are due.');
+    expect(pulse([a('a', true, '2030-01-01', '2030-01-06')], '2030-01-06').line).toBe('1 follow-up is due.');
+  });
+  it('then what he sent in the last seven days, counted from the record', () => {
+    const p = pulse([a('a', true, '2030-01-10', '2030-01-15'), a('b', true, '2030-01-04', '2030-01-20'), a('c', true, '2030-01-03', '2030-01-20'), a('d', true, '2030-01-11', null), a('e', true, null, null)], '2030-01-10');
+    expect(p.sentWeek).toBe(2);
+    expect(p.line).toBe('You sent 2 applications in the last seven days.');
+    expect(pulse([a('a', true, '2030-01-10', null)], '2030-01-10').line).toBe('You sent 1 application in the last seven days.');
+  });
+  it('and otherwise just the list', () => {
+    expect(pulse([], '2030-01-10')).toEqual({ due: [], sentWeek: 0, line: 'Here are the jobs that fit you best today.' });
+  });
+  it('counts answered facts out of all', () => {
+    expect(factsMeter({ check: 6, verified: 1 })).toEqual({ done: 1, total: 7, text: '1 of 7 facts answered.' });
+    expect(factsMeter({ verified: 2, rejected: 1 })).toEqual({ done: 3, total: 3, text: 'All 3 facts answered.' });
+    expect(factsMeter({})).toEqual({ done: 0, total: 0, text: 'No facts yet.' });
   });
 });

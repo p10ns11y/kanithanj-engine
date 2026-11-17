@@ -6,16 +6,19 @@ import type { Pack } from '../src/live/packs';
 
 const pack = (id: string, url: string | null, fields = 0): Pack =>
   ({ id, dir: id, file: 'PACK.md', title: '', firm: `Firm ${id}`, role: `Role ${id}`, url, cv: { name: null, found: false }, note: '', fields: Array(fields).fill({ label: 'x', value: 'y', required: false, his: false }) }) as unknown as Pack;
-const st = (s: Partial<RunState>): RunState => ({ started: true, opened: false, sent: false, due: null, ...s });
+const st = (s: Partial<RunState>): RunState => ({ started: true, opened: false, sent: false, sentOn: null, due: null, ...s });
 
 describe('run state', () => {
   it('reads started, sent and the follow-up date from the last events', () => {
-    expect(runState([])).toEqual({ started: false, opened: false, sent: false, due: null });
-    expect(runState([{ step: 'pack', status: 'done' }])).toEqual({ started: true, opened: false, sent: false, due: null });
-    expect(runState([{ step: 'apply', status: 'needs_user' }])).toEqual({ started: true, opened: true, sent: false, due: null });
-    expect(runState([{ step: 'confirm', status: 'done' }, { step: 'followup', data: { due: '2030-01-08' } }])).toEqual({ started: true, opened: false, sent: true, due: '2030-01-08' });
-    expect(runState([{ step: 'confirm', status: 'done' }, { step: 'confirm', status: 'waiting' }])).toEqual({ started: true, opened: false, sent: false, due: null });
-    expect(runState([null, { step: 'followup', data: {} }])).toEqual({ started: true, opened: false, sent: false, due: null });
+    expect(runState([])).toEqual({ started: false, opened: false, sent: false, sentOn: null, due: null });
+    expect(runState([{ step: 'pack', status: 'done' }])).toEqual({ started: true, opened: false, sent: false, sentOn: null, due: null });
+    expect(runState([{ step: 'apply', status: 'needs_user' }])).toEqual({ started: true, opened: true, sent: false, sentOn: null, due: null });
+    expect(runState([{ step: 'confirm', status: 'done' }, { step: 'followup', data: { due: '2030-01-08' } }])).toEqual({ started: true, opened: false, sent: true, sentOn: null, due: '2030-01-08' });
+    expect(runState([{ step: 'confirm', status: 'done', ts: '2030-01-03T10:00:00Z' }]).sentOn).toBe('2030-01-03');
+    expect(runState([{ step: 'confirm', status: 'needs_user', ts: '2030-01-03T10:00:00Z' }]).sentOn).toBeNull();
+    expect(runState([{ step: 'confirm', status: 'done', ts: 7 }]).sentOn).toBeNull();
+    expect(runState([{ step: 'confirm', status: 'done' }, { step: 'confirm', status: 'waiting' }])).toEqual({ started: true, opened: false, sent: false, sentOn: null, due: null });
+    expect(runState([null, { step: 'followup', data: {} }])).toEqual({ started: true, opened: false, sent: false, sentOn: null, due: null });
   });
 });
 
@@ -51,6 +54,6 @@ describe('applications', () => {
     expect(rows.map((r) => r.firm)).toEqual(['4', '2', '1', '3']);
   });
   it('keeps pack names when the job list does not know the link', () => {
-    expect(applicationsOf([pack('a', 'https://jobs.example.test/a')], [])[0]).toMatchObject({ firm: 'Firm a', role: 'Role a', state: { started: false, opened: false, sent: false, due: null } });
+    expect(applicationsOf([pack('a', 'https://jobs.example.test/a')], [])[0]).toMatchObject({ firm: 'Firm a', role: 'Role a', state: { started: false, opened: false, sent: false, sentOn: null, due: null } });
   });
 });
