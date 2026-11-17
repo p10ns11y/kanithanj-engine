@@ -18,6 +18,7 @@ interface Filters { q: string; region?: string[]; workplace?: string[]; role?: s
 import { parseClaims, cvChoices, draftPack, draftDir } from '../src/live/draft';
 import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE, hash } from '../src/live/run';
 import { runState, latestRun, applicationsOf } from '../src/live/applications';
+import { pullToJobs } from '../src/live/pull';
 import { allowed, jobLines } from '../src/live/guard';
 
 const env = (k: string, d = '') => process.env[k] ?? d;
@@ -36,6 +37,9 @@ for (const k of ['bin', 'home', 'ui'] as const) if (!C[k]) { console.error(`miss
 mkdirSync(C.home, { recursive: true });
 // With no folders given, applications and added jobs live in the app's own home, so a first run needs no setup.
 C.packs ||= join(C.home, 'applications'); mkdirSync(C.packs, { recursive: true });
+// A pull fetched from inside the app (More, "Get fresh jobs") is newer than the one it was started with: use it.
+{ const mine = join(C.home, 'pull', 'live_roles_desc.json');
+  if (existsSync(mine) && (!C.pull || !existsSync(C.pull) || statSync(mine).mtimeMs > statSync(C.pull).mtimeMs)) C.pull = mine; }
 const ownJobs = join(C.home, 'jobs.jsonl');
 C.jobs ||= ownJobs;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -85,11 +89,15 @@ function loadPast(): { past: PastRow[]; seen: number; companies: number } {
   if (!C.appdb || !existsSync(C.appdb)) return { past: [], seen: 0, companies: 0 };
   return JSON.parse(execFileSync('python3', [C.appdbPy, 'export', '--db', C.appdb], { encoding: 'utf8' }));
 }
-const SEARCH_RUN = () => `run-search-${today()}`;
+// One search run per pull file: a new pull (even the same day) gets its own run, keyed by the file's time.
+const SEARCH_RUN = () => {
+  const t = C.pull && existsSync(C.pull) ? Math.floor(statSync(C.pull).mtimeMs / 1000).toString(36) : 'none';
+  return `run-search-${today()}-${t}`;
+};
 function runPipeline(): string {
   if (!C.pull || !existsSync(C.pull)) return 'no pull file';
   const run = SEARCH_RUN();
-  if (existsSync(join(C.home, 'store', run, 'traces.json'))) return `${run} (already built today)`;
+  if (existsSync(join(C.home, 'store', run, 'traces.json'))) return `${run} (already built)`;
   execFileSync(C.bin, kj(['ingest', '--run', run, '--pull', C.pull, ...(C.sourceRank ? ['--source-rank', C.sourceRank] : [])]), { stdio: 'ignore' });
   if (C.selConfig && C.priv) execFileSync(C.bin, kj(['select', '--run', run, '--config', C.selConfig, '--private', C.priv, '--top', '8']), { stdio: 'ignore' });
   return run;
@@ -160,6 +168,16 @@ function rebuild() {
   try { index = coreSearch({ showPast: true }, 1_000_000).rows; } catch (e) { log(String(e)); index = []; }
   newest = index.reduce<string | null>((m, r) => (r.posted && (!m || r.posted > m) ? r.posted : m), null);
   log(`index ${index.length} open rows, packs ${packs.length}, past ${pastDb.past.length}`);
+}
+
+// The pull file into the core, converted: the core reads company / location / description / posted_at, the pull file
+// says co / loc / desc / age. Merges fill a missing firm or place; nothing is overwritten.
+function ingestPull(file: string): { fresh: number; merged: number } {
+  if (!C.stateBin || !C.stateDb || !existsSync(file)) return { fresh: 0, merged: 0 };
+  const jobs = join(C.home, 'pull-jobs.jsonl');
+  writeFileSync(jobs, pullToJobs(JSON.parse(readFileSync(file, 'utf8'))));
+  const o = stateCli(['ingest-postings', jobs]);
+  return { fresh: Number(/^(\d+) new/.exec(o)?.[1] ?? 0), merged: Number(/(\d+) merged/.exec(o)?.[1] ?? 0) };
 }
 
 // ---------- applications: packs plus started runs (newest run per posting) ----------
@@ -234,10 +252,23 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     runChecks(urls); rebuild();
     return json(res, 200, { checked: checks.length });
   }
+  // Fresh jobs: run his pull script (public job-board reads only) into the app's home, put the new jobs in the core
+  // (where Today's list comes from), build a search run for this pull, and rebuild today's list.
   if (p === '/api/refresh' && req.method === 'POST') {
-    if (C.pullScript) { const dir = join(C.home, 'pull'); mkdirSync(dir, { recursive: true }); execFileSync('python3', [C.pullScript], { cwd: dir, timeout: 300_000, stdio: 'ignore' }); C.pull = join(dir, 'live_roles_desc.json'); }
-    const run = runPipeline(); rebuild();
-    return json(res, 200, { run, index: index.length });
+    if (!C.pullScript) return json(res, 409, { error: 'This copy was started without a pull script, so it cannot fetch jobs.' });
+    const dir = join(C.home, 'pull'); mkdirSync(dir, { recursive: true });
+    let boards: Record<string, boolean> = {};
+    try { execFileSync('python3', [C.pullScript], { cwd: dir, timeout: 300_000, stdio: 'ignore' }); }
+    catch (e) { return json(res, 502, { error: `The job boards could not be read just now (${String(e).slice(0, 120)}). Nothing was changed.` }); }
+    const file = join(dir, 'live_roles_desc.json');
+    try { const f = JSON.parse(readFileSync(file, 'utf8')); boards = f.boards_ok ?? {}; } catch { return json(res, 502, { error: 'The pull wrote no readable file. Nothing was changed.' }); }
+    C.pull = file;
+    let fresh = 0, merged = 0;
+    ({ fresh, merged } = ingestPull(file));
+    const run = runPipeline(); rebuild(); coreCall('today', {});
+    const ok = Object.values(boards).filter(Boolean).length;
+    return json(res, 200, { run, index: index.length, fresh, merged, boards: { ok, all: Object.keys(boards).length },
+      said: `${fresh} new ${fresh === 1 ? 'job' : 'jobs'} from ${ok} of ${Object.keys(boards).length} company job boards${merged ? `; ${merged} you had were updated` : ''}. Today’s list is rebuilt.` });
   }
   if (p === '/api/draft' && req.method === 'POST') {
     const { url: u } = await body(req); const r = u && byUrl(u);
@@ -355,7 +386,7 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream', 'cache-control': 'no-store', ...(extname(f) === '.html' ? { 'content-security-policy': csp, 'referrer-policy': 'no-referrer' } : {}) }); res.end(readFileSync(f));
   } catch (e) { log(e); json(res, 500, { error: String(e) }); }
 }).listen(C.port, '127.0.0.1', () => {
-  try { if (C.pull) log('pipeline', runPipeline()); } catch (e) { log('pipeline failed', String(e)); }
+  try { if (C.pull) { log('pull', JSON.stringify(ingestPull(C.pull))); log('pipeline', runPipeline()); } } catch (e) { log('pipeline failed', String(e)); }
   rebuild();
   // Jobs but no list yet: build today's list once at launch, so the first screen is not empty.
   if (C.stateBin && C.stateDb && index.length && coreCall('today_last', {}).data === null) coreCall('today', {});

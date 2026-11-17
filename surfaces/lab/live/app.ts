@@ -348,6 +348,15 @@ document.addEventListener('click', (e) => {
   if (t.id === 'more') return openSheet(V.moreMenu(screen, agent, { on: hints !== 'off', says: extraWords('Richer hints', hints) }));
   if (d.menu === 'close') return sheet.close();
   if (d.menu === 'keys') return openSheet(V.keysSheet(screen?.view.screen ?? 'today'));
+  if (d.menu === 'fresh') {
+    // Reads public job boards (his own pull script) on this computer; nothing about him is sent.
+    t.textContent = 'Reading the job boards…'; (t as HTMLButtonElement).disabled = true;
+    return void req('/api/refresh', {}).then(async (r) => {
+      sheet.close();
+      say(r.ok ? r.j.said : `Fresh jobs could not be fetched: ${r.j.error ?? 'no answer'}`, 9000);
+      if (r.ok) { await refreshSetup(); const v = await req('/api/view'); if (v.ok) show(v.j); if (!screenOf(route)) location.hash = '#/today'; }
+    });
+  }
   // Extras: the choice is remembered on this computer; the page starts again so off is exactly the plain page.
   if (d.menu === 'agent' || d.menu === 'hints') { try { localStorage.setItem(EXTRA_KEYS[d.menu], d.to ?? 'off'); } catch { /* cannot be remembered */ } return location.reload(); }
   if (d.menuKeys !== undefined) { sheet.close(); if (!screenOf(route)) location.hash = '#/today'; return void tapKeys(d.menuKeys); }

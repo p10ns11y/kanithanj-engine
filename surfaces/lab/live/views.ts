@@ -208,6 +208,7 @@ export function startView(setup: Setup, saidText: string): string {
 export function moreMenu(screen: Screen | null, agent: { on: boolean; says: string }, hints: { on: boolean; says: string }): string {
   const mic = screen?.voice?.mic ?? 'muted';
   return `<div class="body"><h2 id="sheet-title">More</h2><div class="menu">
+    <button data-menu="fresh">Get fresh jobs from company job boards</button>
     <button data-go="#/start">Add jobs or facts</button>
     <button data-menu-keys="gtR">Rebuild today’s list</button>
     <button data-menu-keys="u">Undo the last change</button>

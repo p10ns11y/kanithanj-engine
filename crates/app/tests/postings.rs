@@ -267,3 +267,21 @@ fn other_ats_query_ids_are_kept_and_tracking_is_dropped() {
     assert_ne!(canon_url("https://x.test/jobs?requisitionId=1"), canon_url("https://x.test/jobs?requisitionId=2"));
     assert_eq!(canon_url("https://x.test/jobs/9?utm_campaign=c&lever-source=s"), "x.test/jobs/9");
 }
+
+/// A source that knows the firm and place fills them in on a later merge when they were empty; it never overwrites.
+#[test]
+fn merge_fills_a_missing_firm_and_place_and_never_overwrites() {
+    let d = tempfile::tempdir().unwrap();
+    let mut st = open(&d.path().join("k.db"));
+    let url = "https://jobs.example.test/fill/1";
+    let bare = Incoming { url, source: "pull", company: "", title: "Engineer", location: "", description: "" };
+    let (id, merged) = st.ingest_posting(&bare).unwrap();
+    assert!(!merged);
+    let named = Incoming { company: "Acme", location: "Berlin", ..bare };
+    assert_eq!(st.ingest_posting(&named).unwrap(), (id, true));
+    let other = Incoming { company: "Other", location: "Paris", ..bare };
+    st.ingest_posting(&other).unwrap();
+    let c = rusqlite::Connection::open(d.path().join("k.db")).unwrap();
+    let got: (String, String) = c.query_row("SELECT company, location FROM posting WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(got, ("Acme".into(), "Berlin".into()));
+}

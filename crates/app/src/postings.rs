@@ -173,6 +173,15 @@ impl Store {
         let id = match existing {
             Some(id) => {
                 tx.execute("UPDATE posting SET last_seen=?2 WHERE id=?1", params![id, at]).map_err(e)?;
+                // A source that knows the firm or the place fills them in when they were missing (never overwrites).
+                if !p.company.is_empty() || !p.location.is_empty() {
+                    tx.execute(
+                        "UPDATE posting SET company=CASE WHEN company='' THEN ?2 ELSE company END,
+                                            location=CASE WHEN location='' THEN ?3 ELSE location END WHERE id=?1",
+                        params![id, p.company, p.location],
+                    )
+                    .map_err(e)?;
+                }
                 if direct {
                     tx.execute("UPDATE posting SET url=?2 WHERE id=?1 AND url_direct=0", params![id, p.url])
                         .map_err(e)?;
