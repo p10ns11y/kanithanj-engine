@@ -434,6 +434,9 @@
         "location",
         "region",
         "age_days",
+        "fit_score",
+        "freshness_days",
+        "live",
         "score",
         "reasons",
         "pending",
@@ -466,6 +469,21 @@
             "integer",
             "null"
           ]
+        },
+        "fit_score": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "freshness_days": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "live": {
+          "type": "boolean"
         },
         "score": {
           "type": "integer",

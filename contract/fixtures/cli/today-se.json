@@ -30,6 +30,9 @@
         "location": "Stockholm",
         "region": "SE",
         "age_days": 3,
+        "fit_score": 67.0,
+        "freshness_days": 3,
+        "live": true,
         "score": 85,
         "reasons": [
           "+25 the title is full-stack, product or frontend",
@@ -147,6 +150,9 @@
         "location": "Malmö, Sweden",
         "region": "SE",
         "age_days": 52,
+        "fit_score": 75.0,
+        "freshness_days": 52,
+        "live": true,
         "score": 47,
         "reasons": [
           "+25 the title is full-stack, product or frontend",

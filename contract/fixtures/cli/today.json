@@ -31,6 +31,9 @@
         "location": "Stockholm",
         "region": "SE",
         "age_days": 3,
+        "fit_score": 67.0,
+        "freshness_days": 3,
+        "live": true,
         "score": 85,
         "reasons": [
           "+25 the title is full-stack, product or frontend",
@@ -148,6 +151,9 @@
         "location": "Berlin, Germany",
         "region": "EU",
         "age_days": 5,
+        "fit_score": 47.0,
+        "freshness_days": 5,
+        "live": true,
         "score": 72,
         "reasons": [
           "+25 the title is full-stack, product or frontend",
@@ -303,6 +309,9 @@
         "location": "Remote",
         "region": "remote-anywhere",
         "age_days": 11,
+        "fit_score": 35.0,
+        "freshness_days": 11,
+        "live": true,
         "score": 48,
         "reasons": [
           "+15 the title is an engineering role you look for",
@@ -383,6 +392,9 @@
         "location": "New York, NY",
         "region": "US",
         "age_days": 8,
+        "fit_score": 0.0,
+        "freshness_days": 8,
+        "live": true,
         "score": 40,
         "reasons": [
           "+15 the title is an engineering role you look for",
@@ -484,6 +496,9 @@
         "location": "Amsterdam, Netherlands",
         "region": "EU",
         "age_days": null,
+        "fit_score": 0.0,
+        "freshness_days": null,
+        "live": true,
         "score": 26,
         "reasons": [
           "+15 the title is an engineering role you look for",
