@@ -807,6 +807,46 @@ fn senior_slash_staff_matches_staff_when_profile_is_staff() {
 }
 
 #[test]
+fn synonyms_of_a_possessed_skill_are_not_a_second_penalty() {
+    let profile = concat!(
+        r#"{"id":"skill:typescript","type":"Skill","visibility":"public","label":"TypeScript","aliases":["typescript"]}"#,
+        "\n",
+        r#"{"id":"skill:react","type":"Skill","visibility":"public","label":"React","aliases":["react"]}"#,
+        "\n",
+        r#"{"id":"skill:node","type":"Skill","visibility":"public","label":"Node","aliases":["node"]}"#,
+        "\n",
+        r#"{"id":"skill:postgres","type":"Skill","visibility":"public","label":"Postgres","aliases":["postgres"]}"#,
+        "\n",
+    );
+    let w = default_weights();
+    let tooling = compute(
+        "AI Tooling Engineer",
+        Some("The platform runs on PostgreSQL. Operators query Supabase."),
+        Some(profile),
+        None,
+        &w,
+    )
+    .unwrap();
+    let lacks = tooling.skills["required"]["lacks"].to_string();
+    assert!(!lacks.contains("postgres"), "{tooling:?}");
+    assert!(tooling.score.unwrap() > 0.0, "{tooling:?}");
+    assert_eq!(tooling.components["penalty_total"].as_f64().unwrap(), 0.0, "{tooling:?}");
+
+    let product = compute(
+        "Product Engineer",
+        Some("The work is TS, Node.js and React.js."),
+        Some(profile),
+        None,
+        &w,
+    )
+    .unwrap();
+    let has = product.skills["required"]["has"].to_string();
+    assert!(has.contains("typescript") && has.contains("react") && has.contains("node"), "{product:?}");
+    assert_eq!(product.components["penalty_total"].as_f64().unwrap(), 0.0, "{product:?}");
+    assert!(product.score.unwrap() > 0.0, "{product:?}");
+}
+
+#[test]
 fn highest_specified_title_wins_over_a_slash_range() {
     let ranged = seniority_fit("Principal Engineer (Senior/Staff level)");
     let principal = seniority_fit("Principal Engineer");
