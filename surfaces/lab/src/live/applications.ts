@@ -16,6 +16,32 @@ export function runState(events: any[]): RunState {
   return { started: events.length > 0, opened: !!last('apply'), sent, sentOn: sent && typeof c.ts === 'string' ? c.ts.slice(0, 10) : null, due: last('followup')?.data?.due ?? null };
 }
 
+export interface StartedJob { url: string; firm: string; role: string }
+
+// Every live run on disk, newest day per hash, even when that job has left the search index.
+// `posting` reads the saved posting for the run (null when nothing was saved). Events are the run log.
+export function startedJobs(
+  files: string[],
+  posting: (run: string) => StartedJob | null,
+  events: (run: string) => any[],
+): { url: string; firm: string; role: string; state: RunState }[] {
+  const newest = new Map<string, string>();
+  for (const f of files) {
+    if (!f.startsWith('run-live-') || !f.endsWith('.jsonl')) continue;
+    const run = f.slice(0, -'.jsonl'.length);
+    const id = run.split('-').at(-1) ?? '';
+    const prev = newest.get(id);
+    if (!prev || run > prev) newest.set(id, run);
+  }
+  const out: { url: string; firm: string; role: string; state: RunState }[] = [];
+  for (const run of newest.values()) {
+    const p = posting(run);
+    if (!p?.url) continue;
+    out.push({ url: p.url, firm: p.firm, role: p.role, state: runState(events(run)) });
+  }
+  return out;
+}
+
 // The newest run for this posting key, by date in the name, or null.
 export function latestRun(files: string[], key: string): string | null {
   const tail = `-${hash(key)}.jsonl`;

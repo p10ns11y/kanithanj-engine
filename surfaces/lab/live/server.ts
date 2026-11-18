@@ -17,7 +17,7 @@ interface PastRow { url: string | null; firm: string; title: string; kind: 'appl
 interface Filters { q: string; region?: string[]; workplace?: string[]; role?: string[]; seniority?: string[]; maxAge: number | null; keepUndated: boolean; minFit: number | null; showPast: boolean }
 import { parseClaims, cvChoices, draftPack, draftDir } from '../src/live/draft';
 import { corePosting, postingIdOf, runIdOf, loopCmds, applyUrl, PROFILE, hash } from '../src/live/run';
-import { runState, latestRun, applicationsOf } from '../src/live/applications';
+import { runState, latestRun, applicationsOf, startedJobs } from '../src/live/applications';
 import { pullToJobs } from '../src/live/pull';
 import { toAnswer, confirmedSkills } from '../src/app/words';
 import { allowed, jobLines } from '../src/live/guard';
@@ -215,9 +215,24 @@ function ownActivity(n: number): unknown[] {
 // ---------- applications: packs plus started runs (newest run per posting) ----------
 const runFiles = () => { const d = join(C.home, 'runs'); return existsSync(d) ? readdirSync(d) : []; };
 const runEvents = (run: string) => { const f = join(C.home, 'runs', `${run}.jsonl`); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : []; };
+function savedPosting(run: string): { url: string; firm: string; role: string } | null {
+  const f = join(C.home, 'lab', run, 'postings.json');
+  if (!existsSync(f)) return null;
+  try {
+    const rows = JSON.parse(readFileSync(f, 'utf8'));
+    const r = Array.isArray(rows) ? rows[0] : rows;
+    return r?.url ? { url: String(r.url), firm: String(r.firm ?? ''), role: String(r.title ?? r.role ?? '') } : null;
+  } catch { return null; }
+}
 function applicationsNow() {
-  const files = runFiles(), started = new Set(files.filter((f) => f.startsWith('run-live-')).map((f) => f.replace(/\.jsonl$/, '').split('-').at(-1)));
-  const runs = index.filter((r) => started.has(hash(r.key))).flatMap((r) => { const run = latestRun(files, r.key); return run ? [{ url: r.url, firm: r.firm, role: r.title, state: runState(runEvents(run)) }] : []; });
+  const files = runFiles();
+  const byHash = new Map(index.map((r) => [hash(r.key), r]));
+  const runs = startedJobs(files, (run) => {
+    const saved = savedPosting(run);
+    if (saved) return saved;
+    const row = byHash.get(run.split('-').at(-1) ?? '');
+    return row ? { url: row.url, firm: row.firm, role: row.title } : null;
+  }, runEvents);
   return applicationsOf(packs, runs, (u) => { const r = byUrl(u); return r ? { firm: r.firm, role: r.title } : null; });
 }
 

@@ -1,6 +1,6 @@
 // Applications list: packs plus started runs, newest run per job. Synthetic data only.
 import { describe, it, expect } from 'vitest';
-import { runState, latestRun, applicationsOf, type RunState } from '../src/live/applications';
+import { runState, latestRun, applicationsOf, startedJobs, type RunState } from '../src/live/applications';
 import { hash } from '../src/live/run';
 import type { Pack } from '../src/live/packs';
 
@@ -29,6 +29,22 @@ describe('latest run', () => {
     expect(latestRun(files, k)).toBe(`run-live-2030-01-05-${h}`);
   });
   it('is null when he never started it', () => expect(latestRun([`run-live-2030-01-02-${hash('other')}.jsonl`], k)).toBeNull());
+});
+
+describe('started jobs', () => {
+  const job = { url: 'https://jobs.example.test/new', firm: 'Northwind', role: 'Engineer' };
+  const events = () => [{ step: 'pack', status: 'done' }];
+  it('lists a newly started run that is not in the search index', () => {
+    const files = ['run-live-2030-01-02-abc.jsonl'];
+    const rows = applicationsOf([], startedJobs(files, (run) => (run.endsWith('-abc') ? job : null), events), () => null);
+    expect(rows.map((r) => [r.firm, r.role, r.state.started])).toEqual([['Northwind', 'Engineer', true]]);
+  });
+  it('keeps the newest day and skips a run with no saved posting', () => {
+    const files = ['run-live-2030-01-02-abc.jsonl', 'run-live-2030-01-09-abc.jsonl', 'run-live-2030-01-03-zzz.jsonl'];
+    const seen: string[] = [];
+    startedJobs(files, (run) => { seen.push(run); return run.endsWith('-abc') ? job : null; }, events);
+    expect(seen.sort()).toEqual(['run-live-2030-01-03-zzz', 'run-live-2030-01-09-abc']);
+  });
 });
 
 describe('applications', () => {
