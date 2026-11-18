@@ -12,17 +12,19 @@ files never leave the box.
 Every copied file is redacted (owner name, emails, phones, personal ids,
 home and box paths, private hosts, profile URLs, literals from the local
 standing answers and deny lists), then scanned again with the repo privacy
-and host-alias rules. A file that still has a hit is not written and the run
-exits 1. Hits print the rule and path only, never the value.
+and host-alias rules. If any file still has a hit, nothing is written and the
+run exits 1. Hits print the rule and path only, never the value.
 
 Paths fail closed (exit 2, nothing written): a run name must be one plain
 name under --src-root (no '/', no '..', no leading dot) and not a symlink;
 a symlink inside a run is never followed or copied, and one pointing outside
 --src-root fails the run; every source must resolve inside --src-root and
 every output inside --dest (a symlink there is refused). A source file with
-more than one hard link is refused (stat cannot show where the other links
-are). Every file is read through an O_NOFOLLOW fd that is fstat-checked, and
-all reads finish before the first write.
+more than one hard link, or that is not a regular file (FIFO, device,
+socket), is refused; the lstat check runs before open() and open() uses
+O_NONBLOCK, so a pipe can never hang the run. Every file is read through an
+O_NOFOLLOW fd that is fstat-checked, and all reads finish before the first
+write.
 """
 from __future__ import annotations
 
@@ -221,12 +223,16 @@ def check_single_link(src_root: str, path: str) -> None:
     stat cannot prove where the other links are, so any st_nlink > 1 is refused.
     """
     st = os.lstat(path)
+    if not _stat.S_ISREG(st.st_mode):
+        raise PathError(f"not a regular file: {os.path.relpath(path, src_root)}")
     if st.st_nlink > 1:
         raise PathError(f"hard link refused (st_nlink={st.st_nlink}): {os.path.relpath(path, src_root)}")
 
 
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+NONBLOCK = getattr(os, "O_NONBLOCK", 0)
+DIR_FD_OK = os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd
 
 
 def read_nofollow(src_root: str, rel: str) -> str:
@@ -236,7 +242,7 @@ def read_nofollow(src_root: str, rel: str) -> str:
     O_NOFOLLOW; fstat on that same fd must show a regular file with one link and a size within
     MAX_BYTES. The content comes from that fd, so a swap after collect() cannot change what is read.
     """
-    if not NOFOLLOW or os.open not in os.supports_dir_fd:
+    if not NOFOLLOW or not NONBLOCK or not DIR_FD_OK:
         raise PathError("platform lacks O_NOFOLLOW or dir_fd; refusing to read")
     parts = rel.split(os.sep)
     fds = []
@@ -249,8 +255,13 @@ def read_nofollow(src_root: str, rel: str) -> str:
             except OSError as e:
                 raise PathError(f"cannot open dir without following links: {rel} ({e.strerror})")
             fds.append(fd)
+        # lstat first: a FIFO or device must never reach open(), which could block.
+        pre = os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
+        if not _stat.S_ISREG(pre.st_mode):
+            raise PathError(f"not a regular file: {rel}")
         try:
-            ffd = os.open(parts[-1], os.O_RDONLY | NOFOLLOW | getattr(os, "O_NOCTTY", 0), dir_fd=fd)
+            # O_NONBLOCK: if the entry is swapped for a FIFO after the lstat, open still returns.
+            ffd = os.open(parts[-1], os.O_RDONLY | NOFOLLOW | NONBLOCK | getattr(os, "O_NOCTTY", 0), dir_fd=fd)
         except OSError as e:
             raise PathError(f"cannot open without following links: {rel} ({e.strerror})")
         fds.append(ffd)
@@ -358,7 +369,8 @@ def main(argv: list[str] | None = None) -> int:
     except PathError as e:
         print(f"publish: {e}; nothing written", file=sys.stderr)
         return 2
-    wrote = blocked = 0
+    # Redact and scan everything first. Write only if no file is blocked (all or nothing).
+    ready, blocked = {}, 0
     for rel in rels:
         text = mark_gate_false_positives(redact(texts[rel], contact, hosts), hosts)
         hits = residual_hits(rel, text, denials)
@@ -367,15 +379,19 @@ def main(argv: list[str] | None = None) -> int:
             for h in hits:
                 print(f"BLOCK {h}")
             continue
-        if not a.dry_run:
+        ready[rel] = text
+    if blocked:
+        print(f"blocked {blocked}; nothing written")
+        return 1
+    if not a.dry_run:
+        for rel, text in ready.items():
             out = outs[rel]
             os.makedirs(os.path.dirname(out), exist_ok=True)
             out = out_path(dest_root, rel)  # re-check after creating parents
             with open(out, "w", encoding="utf-8") as f:
                 f.write(text)
-        wrote += 1
-    print(f"{'would write' if a.dry_run else 'wrote'} {wrote} blocked {blocked}")
-    return 1 if blocked else 0
+    print(f"{'would write' if a.dry_run else 'wrote'} {len(ready)} blocked 0")
+    return 0
 
 
 if __name__ == "__main__":
