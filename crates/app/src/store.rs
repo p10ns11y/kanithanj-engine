@@ -211,7 +211,8 @@ impl Store {
         hook: &mut dyn FnMut(&rusqlite::Transaction, &Step) -> Result<(), String>,
     ) -> Result<Option<Step>, String> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
-        let step = apply_event(&self.charts, &self.device, &tx, instance, event, &patch, guard, hook)?;
+        let open = OpenChart { charts: &self.charts, device: &self.device, tx: &tx };
+        let step = apply_event(&open, instance, event, &patch, guard, hook)?;
         if step.is_some() {
             tx.commit().map_err(e)?;
         }
@@ -223,15 +224,14 @@ impl Store {
     /// changed, in request order. Nothing is committed when none change.
     pub fn claim_events(&mut self, ids: &[String], event: &str, require_all: bool) -> Result<Vec<String>, String> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
+        let open = OpenChart { charts: &self.charts, device: &self.device, tx: &tx };
         let mut moved = Vec::new();
         for id in ids {
             let has: i64 =
                 tx.query_row("SELECT count(*) FROM evidence WHERE claim_id=?1", [id], |r| r.get(0)).map_err(e)?;
             let instance = format!("claim:{id}");
             let step = apply_event(
-                &self.charts,
-                &self.device,
-                &tx,
+                &open,
                 &instance,
                 event,
                 &json!({}),
@@ -415,18 +415,24 @@ impl Store {
     }
 }
 
+/// The charts, device and open transaction a batch of events writes through.
+struct OpenChart<'a> {
+    charts: &'a BTreeMap<String, Chart>,
+    device: &'a str,
+    tx: &'a rusqlite::Transaction<'a>,
+}
+
 /// One chart event on an open transaction: the transition_log row, the snapshot, and `hook`.
 /// Unhandled events write nothing and return None. The caller commits or rolls back.
 fn apply_event(
-    charts: &BTreeMap<String, Chart>,
-    device: &str,
-    tx: &rusqlite::Transaction,
+    open: &OpenChart,
     instance: &str,
     event: &str,
     patch: &Value,
     guard: &mut dyn FnMut(&str) -> bool,
     hook: &mut dyn FnMut(&rusqlite::Transaction, &Step) -> Result<(), String>,
 ) -> Result<Option<Step>, String> {
+    let OpenChart { charts, device, tx } = open;
     let (chart_id, snap, seq): (String, String, i64) = tx
         .query_row("SELECT chart, snapshot, seq FROM chart_instance WHERE id=?1", [instance], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))

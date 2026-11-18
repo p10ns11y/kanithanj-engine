@@ -570,9 +570,9 @@ fn mid_list_verify_refusal_rolls_the_batch_back() {
     assert_eq!(call(&mut s, "undo", &json!({})).unwrap_err(), "nothing to undo");
 
     let waiting = s.skill_claims("typescript", "check").unwrap();
-    assert!(waiting.len() >= 1, "{waiting:?}");
+    assert!(!waiting.is_empty(), "{waiting:?}");
     let graphql = s.skill_claims("graphql", "check").unwrap();
-    assert!(graphql.len() >= 1, "{graphql:?}");
+    assert!(!graphql.is_empty(), "{graphql:?}");
     let refused = graphql[0].clone();
     refuse_verify(&mut s, &refused);
     let err = call(&mut s, "claims_verify", &json!({"ids": [waiting[0], "no:such:claim", refused]})).unwrap_err();
