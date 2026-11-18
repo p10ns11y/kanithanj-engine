@@ -56,11 +56,11 @@
   let p = data.person
   let parts = (
     p.location,
-    p.at("citizenship", default: ""),
+    p.at("citizenship", default: "").trim(),
     p.email,
   )
   let link-parts = p.links.map(l => cv-link("link-" + l.label, l.url, l.label))
-  [#parts.filter(x => x != "").join(" · ")#if link-parts.len() > 0 [ · ]#link-parts.join([ · ])]
+  [#parts.filter(x => x.trim() != "").join(" · ")#if link-parts.len() > 0 [ · ]#link-parts.join([ · ])]
 }
 
 #let role-block(role-id, title-line, body) = block(breakable: false, spacing: space.sm)[
