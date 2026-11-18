@@ -1,0 +1,12 @@
+# v3 → v4
+- Spacing uses one scale: 4/8/12/16pt (s1–s4). Every section heading has 16pt above and 8pt below. Roles are 16pt apart, bullets 8pt, lines inside a bullet 6pt.
+- Bullets hang: wrapped lines line up with the text, not the bullet.
+- Dates are right-aligned in one grid column with tabular figures (IBM Plex Sans). The company and location sit on their own line under the title.
+- Every Independent Work link is on its own line under its bullet.
+- Skills moved above Independent Work. Page 1 is now Summary, Skills and Independent Work; Experience starts at the top of page 2. Both pages are full.
+- The header is three tight lines under the name.
+- Wording trimmed to avoid one-word last lines; all of it is still verified:
+  - participatory-mesh: "allowlisted, audited commands".
+  - elomaxz: "powering the premflow and packedbox CLIs".
+  - Portfolio: the 416-commit count is dropped.
+  - thepulimaangani: "Rust/WASM".
