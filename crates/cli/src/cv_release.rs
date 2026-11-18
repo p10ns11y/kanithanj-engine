@@ -2,6 +2,7 @@
 //! Input is parsed once at the boundary; projection, digest and version picking are pure.
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const RELEASE_FORMAT: u64 = 1;
@@ -59,12 +60,32 @@ fn io<T>(r: std::io::Result<T>, what: &Path) -> Result<T, String> {
     r.map_err(|e| format!("{}: {e}", what.display()))
 }
 
-fn versions(out: &Path) -> Result<Vec<u64>, String> {
-    let mut v: Vec<u64> = io(std::fs::read_dir(out), out)?
-        .filter_map(|e| e.ok()?.file_name().to_str()?.strip_prefix('v')?.parse().ok())
-        .collect();
-    v.sort_unstable();
-    Ok(v)
+/// The number lives beside the source (`cv.json` -> `cv.json.releases.json`), not in the output folder.
+fn ledger_path(data: &Path) -> PathBuf {
+    let name = data.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "cv.json".into());
+    data.with_file_name(format!("{name}.releases.json"))
+}
+
+fn version_for(data: &Path, digest: &str) -> Result<u64, String> {
+    let path = ledger_path(data);
+    let mut map: BTreeMap<String, u64> = if path.is_file() {
+        let b = io(std::fs::read(&path), &path)?;
+        serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", path.display()))?
+    } else {
+        BTreeMap::new()
+    };
+    if let Some(n) = map.get(digest) {
+        return Ok(*n);
+    }
+    let n = map.values().copied().max().unwrap_or(0) + 1;
+    map.insert(digest.to_string(), n);
+    let mut bytes = serde_json::to_vec_pretty(&map).map_err(|e| e.to_string())?;
+    bytes.push(b'\n');
+    if let Some(parent) = path.parent() {
+        io(std::fs::create_dir_all(parent), parent)?;
+    }
+    io(std::fs::write(&path, bytes), &path)?;
+    Ok(n)
 }
 
 /// A version dir is reusable only if its manifest names this digest and every file still matches its sha.
@@ -129,12 +150,12 @@ where
             let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
         }
     }
-    let existing = versions(out)?;
-    if let Some(&n) = existing.iter().rev().find(|n| intact(&out.join(format!("v{n}")), &digest)) {
+    let n = version_for(data, &digest)?;
+    let dir = out.join(format!("v{n}"));
+    if intact(&dir, &digest) {
         write_latest(out, n)?;
-        return Ok(Outcome { dir: out.join(format!("v{n}")), version: n, reused: true });
+        return Ok(Outcome { dir, version: n, reused: true });
     }
-    let n = existing.last().map_or(1, |l| l + 1);
     let staging = out.join(format!(".staging-v{n}"));
     io(std::fs::create_dir_all(&staging), &staging)?;
     let result = (|| {
@@ -161,7 +182,9 @@ where
         let _ = std::fs::remove_dir_all(&staging);
         return Err(e);
     }
-    let dir = out.join(format!("v{n}"));
+    if dir.exists() {
+        io(std::fs::remove_dir_all(&dir), &dir)?;
+    }
     io(std::fs::rename(&staging, &dir), &dir)?;
     write_latest(out, n)?;
     Ok(Outcome { dir, version: n, reused: false })
@@ -400,9 +423,33 @@ mod tests {
             .filter(|n| n.to_string_lossy().starts_with('.'))
             .collect();
         assert!(left.is_empty(), "{left:?}");
-        // a v-dir whose files no longer match its manifest is not reused
+        // A tampered copy of the same source is rebuilt under the same number. The number
+        // comes from the source ledger, not from the next free directory in `out`.
         std::fs::write(o.dir.join("cv.pdf"), b"tampered").unwrap();
         let o2 = release(&data, &out, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap();
-        assert_eq!((o2.version, o2.reused), (2, false));
+        assert_eq!((o2.version, o2.reused), (1, false));
+        assert_eq!(std::fs::read(o2.dir.join("cv.pdf")).unwrap()[..10], b"%PDF-fake\n"[..]);
+    }
+
+    #[test]
+    fn the_same_source_keeps_its_number_in_a_fresh_output_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out_a = tmp.path().join("a");
+        let calls = Cell::new(0);
+        let data = write_data(tmp.path(), &fixture());
+        let a = release(&data, &out_a, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap();
+        assert_eq!(a.version, 1);
+        let mut f = fixture();
+        f["person"]["name"] = json!("Sam Sample");
+        let data = write_data(tmp.path(), &f);
+        let a2 = release(&data, &out_a, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap();
+        assert_eq!(a2.version, 2);
+        let out_b = tmp.path().join("b");
+        let b = release(&data, &out_b, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap();
+        assert_eq!((b.version, b.reused), (2, false), "a new folder must not restart at v1");
+        assert!(out_b.join("v2").is_dir());
+        assert!(!out_b.join("v1").exists());
+        let again = release(&data, &out_b, "ledger", "SI", &tfiles(), 0, fake_build(&calls)).unwrap();
+        assert_eq!((again.version, again.reused), (2, true));
     }
 }
