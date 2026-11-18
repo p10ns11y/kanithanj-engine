@@ -20,6 +20,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub mod answers;
 pub mod firecrawl;
 
 pub mod a2a;
@@ -296,11 +297,29 @@ enum Cmd {
     /// Prepare the application pack for the approved posting (alias: prepare).
     #[command(alias = "prepare")]
     Pack {
-        #[arg(long)]
-        run: String,
+        #[arg(long, required_unless_present = "submit_ready")]
+        run: Option<String>,
         /// Claims markdown for text_fit. See `prepare_fit::claims_path` for resolution order.
         #[arg(long)]
         claims: Option<PathBuf>,
+        /// Write a one-page submit sheet from --form and --cv. Does not need a run.
+        #[arg(long)]
+        submit_ready: bool,
+        #[arg(long, required_if_eq("submit_ready", "true"))]
+        form: Option<PathBuf>,
+        #[arg(long)]
+        cv: Option<PathBuf>,
+        #[arg(long, required_if_eq("submit_ready", "true"))]
+        out: Option<PathBuf>,
+    },
+    /// Map each form field to a CV fact. Each answer names its source.
+    Answers {
+        #[arg(long)]
+        form: PathBuf,
+        #[arg(long)]
+        cv: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Record that you submitted (alias: submitted); --not-yet sets a follow-up.
     #[command(alias = "submitted")]
@@ -1344,6 +1363,14 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             return Ok(String::new());
         }
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
+        Cmd::Answers { form, cv, out } => return answers::write_answers(form, cv, out),
+        Cmd::Pack { submit_ready: true, form, cv, out, .. } => {
+            return answers::write_sheet(
+                form.as_deref().ok_or("pack: --form is required")?,
+                cv.as_deref(),
+                out.as_deref().ok_or("pack: --out is required")?,
+            )
+        }
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
             CvCmd::Choose { pdf } => {
@@ -1428,12 +1455,12 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Ingest { run, .. }
         | Cmd::Today { run, .. }
         | Cmd::Approve { run, .. }
-        | Cmd::Pack { run, .. }
         | Cmd::Confirm { run, .. }
         | Cmd::Steer { run, .. }
         | Cmd::Status { run }
         | Cmd::Why { run, .. }
         | Cmd::Apply { run } => open(run)?,
+        Cmd::Pack { run, .. } => open(run.as_deref().ok_or("pack: --run is required")?)?,
     };
     c.claims = match &cli.cmd {
         Cmd::Approve { claims, .. } | Cmd::Pack { claims, .. } | Cmd::Why { claims, .. } => claims.clone(),
@@ -1467,6 +1494,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Demo { .. }
         | Cmd::Serve { .. }
         | Cmd::Followups { .. }
+        | Cmd::Answers { .. }
         | Cmd::SelectEval { .. }
         | Cmd::Score { .. }
         | Cmd::Validate { .. }
