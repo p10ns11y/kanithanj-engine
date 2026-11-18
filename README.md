@@ -6,6 +6,21 @@ It is linked to [collab-finder](https://github.com/p10ns11y/collab-finder), the 
 Design rules: [docs/design-principles.md](docs/design-principles.md).
 Status and plan: see [ROADMAP.md](ROADMAP.md).
 
+## Apply packs
+
+Daily application packs are in [`data/apply-packs/`](data/apply-packs/README.md), redacted markdown only. Any machine reads them with `git pull`. CV PDFs, raw scrapes and the standing answers stay local.
+
+```mermaid
+flowchart LR
+  classDef box fill:#713f12,stroke:#fbbf24,color:#fffbeb
+  classDef gate fill:#4a044e,stroke:#e879f9,color:#fdf4ff
+  classDef git fill:#14532d,stroke:#4ade80,color:#f0fdf4
+  P[Daily prep] --> R[publish.py redact + scan] --> D[data/apply-packs] --> G[git pull on laptop-1 and mac-mini]
+  class P box
+  class R gate
+  class D,G git
+```
+
 ## CV engine
 
 ```mermaid

@@ -128,8 +128,14 @@ def scan_text(rel: str, text: str, denials: list[str], allows: list[tuple[str, s
     return hits
 
 
+# Local-only files (standing answers hold a phone number). Caught by name even if force-added.
+LOCAL_FILE_RE = re.compile(r"(^|/)(standing-answers[^/]*\.json|[^/]+\.local\.[^/]+)$", re.I)
+
+
 def scan_file(root: str, rel: str, denials: list[str], allows: list[tuple[str, str]]) -> list[str]:
     full = os.path.join(root, rel)
+    if LOCAL_FILE_RE.search(rel.replace(os.sep, "/")) and not allowed(rel, "local-file", allows):
+        return [f"{rel}: local-file"]
     if os.path.islink(full):
         return [f"{rel}: symlink"]
     ext = os.path.splitext(rel)[1]
