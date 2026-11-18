@@ -31,20 +31,19 @@ function world(start: RunState = rec()) {
 
 describe('machine names', () => {
   it('each machine starts where its chart says, under its own name', () => {
-    const charts = [
-      [applyMachine, 'apply', 'loading', ['loading', 'missing', 'ready', 'opening', 'waiting', 'sending', 'sent']],
-      [questionMachine, 'question', 'closed', ['closed', 'settling', 'ready', 'answering']],
-      [linkMachine, 'link', 'online', ['online', 'lost']],
-      [moodMachine, 'mood', 'idle', ['idle', 'thinking', 'asking', 'happy', 'sleepy']],
-    ] as const;
-    for (const [machine, id, initial, states] of charts) {
-      expect(machine.id).toBe(id);
-      expect(machine.config.initial).toBe(initial);
-      expect(Object.keys(machine.config.states)).toEqual([...states]);
-      expect(Object.keys(machine.config.schemas.events ?? {})).not.toEqual([]);
-    }
-    expect(questionMachine.config.states.answering.initial).toBe('yes');
-    expect(Object.keys(questionMachine.config.states.answering.states)).toEqual(['yes', 'no']);
+    const chart = (machine: { id: string; config: { initial?: unknown; states?: object; schemas?: { events?: object } } }) => ({
+      id: machine.id,
+      initial: machine.config.initial,
+      states: Object.keys(machine.config.states ?? {}),
+      events: Object.keys(machine.config.schemas?.events ?? {}),
+    });
+    expect(chart(applyMachine)).toEqual({ id: 'apply', initial: 'loading', states: ['loading', 'missing', 'ready', 'opening', 'waiting', 'sending', 'sent'], events: ['open', 'sent', 'reload'] });
+    expect(chart(questionMachine)).toEqual({ id: 'question', initial: 'closed', states: ['closed', 'settling', 'ready', 'answering'], events: ['ask', 'yes', 'no', 'gone'] });
+    expect(chart(linkMachine)).toEqual({ id: 'link', initial: 'online', states: ['online', 'lost'], events: ['hello', 'miss'] });
+    expect(chart(moodMachine)).toEqual({ id: 'mood', initial: 'idle', states: ['idle', 'thinking', 'asking', 'happy', 'sleepy'], events: ['busy', 'done', 'ask', 'answered', 'sent', 'night', 'day'] });
+    const answering = questionMachine.config.states?.answering as { initial?: unknown; states?: object } | undefined;
+    expect(answering?.initial).toBe('yes');
+    expect(Object.keys(answering?.states ?? {})).toEqual(['yes', 'no']);
     const q = createActor(questionMachine).start();
     expect(q.getSnapshot().context).toEqual({ text: '', held: false });
     const link = createActor(linkMachine).start();
