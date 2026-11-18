@@ -35,7 +35,7 @@ export interface Field { by: 's1' | 'undone' | 'escalated' | 's2esc'; value: str
 export function selectView(events: CoreEvent[], actions: UserAction[]) {
   const actor = createActor(flow).start();
   for (const e of events) actor.send({ type: eventType(e) });
-  for (const a of actions) actor.send({ type: a.action, field: a.field });
+  for (const a of actions) actor.send({ type: a.action, field: a.field } as { type: string });
   const snap = actor.getSnapshot(); actor.stop();
   const state = snap.value as string, vw = STATE_VIEW[state];
 

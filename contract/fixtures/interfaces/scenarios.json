@@ -565,6 +565,77 @@
       "args": {
         "key": "nope"
       }
+    },
+    {
+      "op": "skill_verify",
+      "args": {
+        "skill": "Rust"
+      }
+    },
+    {
+      "op": "role_verify",
+      "args": {
+        "subject": "role:bluefjord-ab:senior-software-engineer:2020-07"
+      }
+    },
+    {
+      "op": "claims_verify",
+      "args": {
+        "ids": [
+          "role:bluefjord-ab:senior-software-engineer:2020-07:title",
+          "skill:typescript:declared",
+          "no:such:claim"
+        ]
+      }
+    },
+    {
+      "op": "activity",
+      "args": {
+        "n": 4
+      }
+    },
+    {
+      "op": "consent_set",
+      "args": {
+        "mode": "go"
+      }
+    },
+    {
+      "op": "consent_set",
+      "args": {
+        "mode": "enable"
+      }
+    },
+    {
+      "op": "consent",
+      "args": {
+        "session": "s2"
+      }
+    },
+    {
+      "op": "consent",
+      "args": {
+        "session": "s1"
+      }
+    },
+    {
+      "op": "consent_set",
+      "args": {
+        "mode": "start",
+        "session": "s1"
+      }
+    },
+    {
+      "op": "consent",
+      "args": {}
+    },
+    {
+      "op": "claims_reopen",
+      "args": {
+        "ids": [
+          "project:statechart-lab:language"
+        ]
+      }
     }
   ]
 }

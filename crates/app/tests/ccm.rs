@@ -396,3 +396,233 @@ fn y_on_a_today_card_confirms_the_next_found_skill() {
     let r = keys(&mut s, "y");
     assert_eq!(r["applied"][0]["error"], "nothing on this card needs your yes");
 }
+
+/// Tap clients read `notice` and `readback.question`: plain words, the fact by its value, and an honest undo flag.
+#[test]
+fn notice_and_question_are_plain_and_never_promise_an_undo_that_cannot_happen() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let r = keys(&mut s, "gq");
+    let (id, value) = {
+        let it = &r["screen"]["items"][0];
+        (it["id"].as_str().unwrap().to_string(), it["row"]["value"].as_str().unwrap().to_string())
+    };
+    // verify: undoable, and both the message and the notice say so
+    let v = keys(&mut s, "y")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": format!("Confirmed “{value}”."), "undo": true}));
+    assert!(v["message"].as_str().unwrap().ends_with("· u undoes"));
+    let v = keys(&mut s, "u")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": "Undone.", "undo": false}));
+    assert!(v["message"].as_str().unwrap().ends_with("· Ctrl-r redoes"));
+    assert_eq!(keys(&mut s, "<C-r>")["screen"]["view"]["notice"]["undo"], true);
+    keys(&mut s, "u");
+    // reject asks first, by value, with no key names and no id
+    let v = keys(&mut s, "n")["screen"]["view"].clone();
+    let q = v["readback"]["question"].as_str().unwrap();
+    assert_eq!(q, format!("Mark “{value}” as not true? This is final. It cannot be undone."));
+    assert!(!q.contains(&id) || value.contains(&id));
+    assert!(v["notice"].is_null(), "a question is not an outcome");
+    assert!(
+        v["readback"]["prompt"].as_str().unwrap().starts_with(&format!("Reject {id}?")),
+        "key clients keep their prompt"
+    );
+    // no: nothing changed, and it says so
+    let v = keys(&mut s, "n")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": "Nothing was changed.", "undo": false}));
+    assert_eq!(status(&s, &id), "check");
+    // yes: final. Neither text offers an undo.
+    keys(&mut s, "n");
+    let v = keys(&mut s, "y")["screen"]["view"].clone();
+    assert_eq!(status(&s, &id), "rejected");
+    assert_eq!(v["notice"], json!({"text": format!("Marked “{value}” as not true. This is final."), "undo": false}));
+    let m = v["message"].as_str().unwrap();
+    assert!(m.ends_with("· final, cannot be undone") && !m.contains("u undoes"), "{m}");
+    // an undo that cannot happen says why, with undo false
+    let v = keys(&mut s, "u")["screen"]["view"].clone();
+    assert_eq!(v["notice"]["undo"], false);
+    assert!(v["notice"]["text"].as_str().unwrap().starts_with("can't undo"));
+    // fix: the question names the old and the new wording; moving clears the notice
+    let r = keys(&mut s, "gq");
+    let (id2, old) = {
+        let it = &r["screen"]["items"][0];
+        (it["id"].as_str().unwrap().to_string(), it["row"]["value"].as_str().unwrap().to_string())
+    };
+    let v = call(&mut s, "command", &json!({"text": format!(":fix {id2} Better words")})).unwrap()["screen"]["view"]
+        .clone();
+    assert_eq!(
+        v["readback"]["question"],
+        format!("Change “{old}” to “Better words”? The old wording is kept as replaced. This is final. It cannot be undone.")
+    );
+    let v = keys(&mut s, "y")["screen"]["view"].clone();
+    assert_eq!(
+        v["notice"],
+        json!({"text": "Saved “Better words”. The old wording is kept as replaced. This is final.", "undo": false})
+    );
+    assert!(keys(&mut s, "j")["screen"]["view"]["notice"].is_null());
+    // a key that is not a command: the reason, in both
+    let v = keys(&mut s, "Z")["screen"]["view"].clone();
+    assert_eq!(v["notice"], json!({"text": "Z is not a command", "undo": false}));
+}
+
+/// One skill, every copy: `:verify-skill Rust` confirms each waiting copy (a project's language, a declared skill),
+/// says so in plain words, and one undo reopens exactly those copies; redo confirms them again.
+#[test]
+fn verify_skill_confirms_every_copy_and_undoes_as_one() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let copies = s.skill_claims("rust", "check").unwrap();
+    assert!(copies.len() >= 2, "the fixture has Rust from more than one source: {copies:?}");
+    let r = s.command(":verify-skill Rust").unwrap();
+    assert_eq!(r["applied"][0]["op"], "skill_verify");
+    assert_eq!(r["screen"]["view"]["notice"]["text"], format!("Confirmed Rust ({} places).", copies.len()));
+    assert_eq!(r["screen"]["view"]["notice"]["undo"], true);
+    for id in &copies {
+        assert_eq!(status(&s, id), "verified", "{id}");
+    }
+    assert!(s.skill_claims("RUST", "check").unwrap().is_empty(), "case does not split a skill");
+    keys(&mut s, "u");
+    for id in &copies {
+        assert_eq!(status(&s, id), "check", "undo reopens {id}");
+    }
+    keys(&mut s, "<C-r>");
+    for id in &copies {
+        assert_eq!(status(&s, id), "verified", "redo confirms {id}");
+    }
+    // Nothing left waiting: a plain-word error, nothing changed.
+    let r = s.command(":verify-skill Rust").unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "nothing about Rust is waiting for your yes");
+    // A name with spaces is one skill; an empty name is not a command.
+    let r = s.command(":verify-skill Design systems").unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "nothing about Design systems is waiting for your yes");
+    assert!(s.command(":verify-skill").unwrap()["screen"]["view"]["notice"]["text"].as_str().is_some());
+}
+
+/// A role is one fact to answer: `:verify-role <subject>` confirms its waiting company, title and dates together;
+/// one undo reopens exactly those.
+#[test]
+fn verify_role_confirms_the_role_together_and_undoes_as_one() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let subject = "role:bluefjord-ab:senior-software-engineer:2020-07";
+    let waiting = s.subject_claims(subject, "check").unwrap();
+    assert!(waiting.len() >= 2, "{waiting:?}");
+    let r = s.command(&format!(":verify-role {subject}")).unwrap();
+    assert_eq!(r["applied"][0]["op"], "role_verify");
+    assert_eq!(r["screen"]["view"]["notice"]["text"], format!("Confirmed the role ({} facts).", waiting.len()));
+    assert!(s.subject_claims(subject, "check").unwrap().is_empty());
+    keys(&mut s, "u");
+    assert_eq!(s.subject_claims(subject, "check").unwrap(), waiting, "undo reopens exactly those");
+    let r = s.command(":verify-role skill:rust:declared").unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "skill:rust:declared is not a role");
+}
+
+/// One yes for a list: `:verify-all` confirms each listed fact still waiting, skips the rest, and one undo reopens
+/// exactly the ones it confirmed.
+#[test]
+fn verify_all_confirms_a_read_list_as_one_act() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let waiting = s.skill_claims("rust", "check").unwrap();
+    let r = s.command(&format!(":verify-all {} {} no:such:claim", waiting[0], waiting[1])).unwrap();
+    assert_eq!(r["applied"][0]["op"], "claims_verify");
+    assert_eq!(r["applied"][0]["result"]["skipped"], 1);
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "Confirmed 2 facts. Your scores count them now.");
+    assert!(s.skill_claims("rust", "check").unwrap().is_empty());
+    let r = s.command(&format!(":verify-all {}", waiting[0])).unwrap();
+    assert_eq!(r["screen"]["view"]["notice"]["text"], "none of those facts is waiting for your yes");
+    keys(&mut s, "u");
+    assert_eq!(s.skill_claims("rust", "check").unwrap(), waiting, "undo reopens exactly those two");
+}
+
+/// Leave the claim row waiting, but move its chart where VERIFY is refused.
+fn refuse_verify(s: &mut Store, id: &str) {
+    let step = s.send(&format!("claim:{id}"), "REJECT", json!({}), &mut |_| true).unwrap();
+    assert!(step.is_some(), "{id}: chart should leave the state that accepts VERIFY");
+    assert_eq!(status(s, id), "check", "{id}: the row stays waiting so the batch still asks");
+}
+
+/// A later claim that cannot take VERIFY must roll the whole batch back, with no action_log row.
+#[test]
+fn mid_list_verify_refusal_rolls_the_batch_back() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let copies = s.skill_claims("rust", "check").unwrap();
+    assert!(copies.len() >= 2, "{copies:?}");
+    let refused = copies.last().unwrap().clone();
+    refuse_verify(&mut s, &refused);
+    let err = call(&mut s, "skill_verify", &json!({"skill": "Rust"})).unwrap_err();
+    assert!(err.contains(&refused), "{err}");
+    for id in &copies {
+        assert_eq!(status(&s, id), "check", "skill_verify left {id} verified after {refused} refused");
+    }
+    assert_eq!(call(&mut s, "undo", &json!({})).unwrap_err(), "nothing to undo");
+
+    let subject = "role:bluefjord-ab:senior-software-engineer:2020-07";
+    let facts = s.subject_claims(subject, "check").unwrap();
+    assert!(facts.len() >= 2, "{facts:?}");
+    let refused = facts.last().unwrap().clone();
+    refuse_verify(&mut s, &refused);
+    let err = call(&mut s, "role_verify", &json!({"subject": subject})).unwrap_err();
+    assert!(err.contains(&refused), "{err}");
+    for id in &facts {
+        assert_eq!(status(&s, id), "check", "role_verify left {id} verified after {refused} refused");
+    }
+    assert_eq!(call(&mut s, "undo", &json!({})).unwrap_err(), "nothing to undo");
+
+    let waiting = s.skill_claims("typescript", "check").unwrap();
+    assert!(!waiting.is_empty(), "{waiting:?}");
+    let graphql = s.skill_claims("graphql", "check").unwrap();
+    assert!(!graphql.is_empty(), "{graphql:?}");
+    let refused = graphql[0].clone();
+    refuse_verify(&mut s, &refused);
+    let err = call(&mut s, "claims_verify", &json!({"ids": [waiting[0], "no:such:claim", refused]})).unwrap_err();
+    assert!(err.contains(&refused), "{err}");
+    assert_eq!(status(&s, &waiting[0]), "check", "claims_verify kept the earlier confirm");
+    assert_eq!(status(&s, &refused), "check");
+    assert_eq!(call(&mut s, "undo", &json!({})).unwrap_err(), "nothing to undo");
+}
+
+/// Reopen names only claims that moved. Undo of one successful batch restores exactly those.
+#[test]
+fn reopen_reports_only_claims_that_moved() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let rust = s.skill_claims("rust", "check").unwrap();
+    assert!(rust.len() >= 2, "{rust:?}");
+    let (a, b) = (rust[0].clone(), rust[1].clone());
+    let kept = s.skill_claims("typescript", "check").unwrap()[0].clone();
+    let still = s.skill_claims("graphql", "check").unwrap()[0].clone();
+
+    call(&mut s, "claim_verify", &json!({"id": &kept})).unwrap();
+    let verified = call(&mut s, "claims_verify", &json!({"ids": [&a, "no:such:claim", &b]})).unwrap();
+    assert_eq!(verified["ids"], json!([a, b]));
+    assert_eq!(verified["skipped"], 1);
+    call(&mut s, "undo", &json!({})).unwrap();
+    assert_eq!(status(&s, &a), "check");
+    assert_eq!(status(&s, &b), "check");
+    assert_eq!(status(&s, &kept), "verified", "undo restores only the claims that batch changed");
+    call(&mut s, "redo", &json!({})).unwrap();
+    assert_eq!(status(&s, &a), "verified");
+    assert_eq!(status(&s, &b), "verified");
+    assert_eq!(status(&s, &kept), "verified");
+
+    let reopened = call(&mut s, "claims_reopen", &json!({"ids": [&a, &still, &b]})).unwrap();
+    assert_eq!(reopened["ids"], json!([a, b]), "already-checked claims are not reported as reopened");
+    assert_eq!(status(&s, &a), "check");
+    assert_eq!(status(&s, &b), "check");
+    assert_eq!(status(&s, &still), "check");
+    assert_eq!(status(&s, &kept), "verified");
+    let err = call(&mut s, "claims_reopen", &json!({"ids": [&still]})).unwrap_err();
+    assert_eq!(err, "none of those facts can be reopened");
+    call(&mut s, "undo", &json!({})).unwrap();
+    assert_eq!(status(&s, &a), "verified", "undo re-verifies only the claims the reopen moved");
+    assert_eq!(status(&s, &b), "verified");
+    assert_eq!(status(&s, &still), "check");
+    assert_eq!(status(&s, &kept), "verified");
+
+    let err = call(&mut s, "claims_reopen", &json!({"ids": [&a, "no:such:claim"]})).unwrap_err();
+    assert!(err.contains("no:such:claim"), "{err}");
+    assert_eq!(status(&s, &a), "verified", "a missing id rolls back the claims that had already reopened");
+    let undone = call(&mut s, "undo", &json!({})).unwrap();
+    assert_eq!(undone["undone"]["op"], "claims_verify");
+}

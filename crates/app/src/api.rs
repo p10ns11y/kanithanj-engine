@@ -38,6 +38,30 @@ pub struct Op {
 fn none() -> Value {
     json!({"type": "object", "properties": {}, "additionalProperties": false})
 }
+fn skill_name() -> Value {
+    json!({"type": "object", "required": ["skill"], "additionalProperties": false,
+        "properties": {"skill": {"type": "string", "description": "skill name as it appears in the facts, e.g. Node.js"}}})
+}
+fn role_subject() -> Value {
+    json!({"type": "object", "required": ["subject"], "additionalProperties": false,
+        "properties": {"subject": {"type": "string", "description": "role subject, e.g. role:acme:engineer:2020-01"}}})
+}
+fn consent_args() -> Value {
+    json!({"type": "object", "additionalProperties": false,
+        "properties": {"session": {"type": "string", "description": "the running app's id; consent given with start lasts for it only"}}})
+}
+fn consent_set_args() -> Value {
+    json!({"type": "object", "required": ["mode"], "additionalProperties": false,
+        "properties": {"mode": {"type": "string", "enum": ["start", "stop", "enable", "disable"]},
+            "session": {"type": "string", "description": "the running app's id (needed for start)"}}})
+}
+fn activity_args() -> Value {
+    json!({"type": "object", "additionalProperties": false, "properties": {"n": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}})
+}
+fn claim_ids() -> Value {
+    json!({"type": "object", "required": ["ids"], "additionalProperties": false,
+        "properties": {"ids": {"type": "array", "items": {"type": "string"}, "description": "claim ids"}}})
+}
 fn claim_id() -> Value {
     json!({"type": "object", "required": ["id"], "additionalProperties": false,
         "properties": {"id": {"type": "string", "description": "claim id, as listed by profile"}}})
@@ -121,6 +145,13 @@ pub const OPS: &[Op] = &[
     Op { name: "profile", title: "Profile graph", description: "Every entity and claim with its status (check, verified, rejected, superseded), tier and evidence. Read only.", effect: Effect::Read, idempotent: true, input: none },
     Op { name: "export", title: "Verified profile", description: "Only verified claims, grouped into roles, skills and projects. Read only.", effect: Effect::Read, idempotent: true, input: none },
     Op { name: "claim_verify", title: "Verify a claim", description: "STATEFUL: marks a claim verified (needs evidence). Undo with claim_reopen.", effect: Effect::Stateful, idempotent: false, input: claim_id },
+    Op { name: "skill_verify", title: "Confirm a skill", description: "STATEFUL: verifies every copy of one skill still waiting (from each project, CV or profile), one claim at a time through its chart. Undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: skill_name },
+    Op { name: "role_verify", title: "Confirm a role", description: "STATEFUL: verifies the waiting facts of one role (company, title, dates) together, each through its chart. Undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: role_subject },
+    Op { name: "consent", title: "What the app may do on its own", description: "Where consent stands: off (only what he taps), session (on until stop or the next start), trusted (every start until the next version). Read only.", effect: Effect::Read, idempotent: true, input: consent_args },
+    Op { name: "consent_set", title: "Start, stop, enable or disable background work", description: "STATEFUL: start (this session only), stop, enable (until the next version), disable. Only he decides; work he taps always runs. Kept in the consent history, not the undo log.", effect: Effect::Stateful, idempotent: true, input: consent_set_args },
+    Op { name: "activity", title: "What changed", description: "The newest changes first: his changes with undo state, every fact's status change, and consent changes. Read only.", effect: Effect::Read, idempotent: true, input: activity_args },
+    Op { name: "claims_verify", title: "Confirm many facts", description: "STATEFUL: verifies each given claim that is still waiting (one yes for a list he read), each through its chart. One logged action: undo reopens exactly those.", effect: Effect::Stateful, idempotent: false, input: claim_ids },
+    Op { name: "claims_reopen", title: "Reopen claims", description: "STATEFUL: moves each given verified claim back to check (the inverse of skill_verify).", effect: Effect::Stateful, idempotent: false, input: claim_ids },
     Op { name: "claim_reopen", title: "Reopen a claim", description: "STATEFUL: moves a verified claim back to check.", effect: Effect::Stateful, idempotent: false, input: claim_id },
     Op { name: "claim_reject", title: "Reject a claim", description: "DESTRUCTIVE: rejects a claim. Rejected is final and cannot be undone; the claim is kept, never deleted.", effect: Effect::Destructive, idempotent: false, input: claim_id },
     Op { name: "claim_fix", title: "Fix a claim", description: "DESTRUCTIVE: adds your corrected value as a new verified claim and supersedes the old one (final; kept, never deleted).", effect: Effect::Destructive, idempotent: false, input: claim_fix },
@@ -177,6 +208,10 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
     let inverse = match name {
         "claim_verify" => Some(json!({"op": "claim_reopen", "args": id()})),
         "claim_reopen" => Some(json!({"op": "claim_verify", "args": id()})),
+        "skill_verify" | "role_verify" | "claims_verify" => {
+            Some(json!({"op": "claims_reopen", "args": {"ids": v["ids"]}}))
+        }
+        "claims_reopen" => Some(json!({"op": "claims_verify", "args": {"ids": v["ids"]}})),
         "claim_reject" => {
             Some(json!({"final": format!("{} is rejected, which is final", v["id"].as_str().unwrap_or(""))}))
         }
@@ -229,6 +264,60 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         "export" => st.export_verified(),
         "claim_verify" => claim(st, a, "VERIFY"),
         "claim_reopen" => claim(st, a, "REOPEN"),
+        "skill_verify" => {
+            let skill = s(a, "skill")?;
+            let waiting = st.skill_claims(skill, "check")?;
+            if waiting.is_empty() {
+                return Err(format!("nothing about {skill} is waiting for your yes"));
+            }
+            let ids = st.claim_events(&waiting, "VERIFY", true)?;
+            Ok(json!({"skill": skill, "ids": ids, "count": ids.len()}))
+        }
+        "role_verify" => {
+            let subject = s(a, "subject")?;
+            if !subject.starts_with("role:") {
+                return Err(format!("{subject} is not a role"));
+            }
+            let waiting = st.subject_claims(subject, "check")?;
+            if waiting.is_empty() {
+                return Err("nothing about this role is waiting for your yes".into());
+            }
+            let ids = st.claim_events(&waiting, "VERIFY", true)?;
+            Ok(json!({"subject": subject, "ids": ids, "count": ids.len()}))
+        }
+        "claims_verify" => {
+            let want: Vec<String> = a["ids"]
+                .as_array()
+                .ok_or("ids: list required")?
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
+            // Only the ones still waiting: a list read a moment ago may hold one confirmed since (another tab).
+            let mut waiting = vec![];
+            for id in &want {
+                if st.claim_status(id)?.as_deref() == Some("check") {
+                    waiting.push(id.clone());
+                }
+            }
+            if waiting.is_empty() {
+                return Err("none of those facts is waiting for your yes".into());
+            }
+            let ids = st.claim_events(&waiting, "VERIFY", true)?;
+            Ok(json!({"ids": ids, "count": ids.len(), "skipped": want.len() - ids.len()}))
+        }
+        "claims_reopen" => {
+            let want: Vec<String> = a["ids"]
+                .as_array()
+                .ok_or("ids: list required")?
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
+            let ids = st.claim_events(&want, "REOPEN", false)?;
+            if ids.is_empty() {
+                return Err("none of those facts can be reopened".into());
+            }
+            Ok(json!({"ids": ids}))
+        }
         "claim_reject" => claim(st, a, "REJECT"),
         "claim_fix" => Ok(json!({"id": s(a, "id")?, "new_id": st.correct(s(a, "id")?, s(a, "value")?)?})),
         "postings" => Ok(Value::Array(st.postings()?)),
@@ -243,6 +332,9 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
             st.build_today(&f, n, &day)
         }
         "today_last" => Ok(json!(st.last_today()?)),
+        "consent" => st.consent(a["session"].as_str()),
+        "consent_set" => st.consent_set(s(a, "mode")?, a["session"].as_str()),
+        "activity" => st.activity(a["n"].as_u64().unwrap_or(50) as usize),
         "filters" => Ok(json!(crate::today::Filters::default())),
         "view" => st.render(),
         "parse" => st.parse_keys(s(a, "keys")?),

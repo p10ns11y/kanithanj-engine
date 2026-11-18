@@ -36,6 +36,8 @@ pub struct View {
     pub last: Option<String>,
     pub history: Vec<String>,
     pub message: Option<String>,
+    /// The same outcome in plain words for tap clients: `{text, undo}`. `undo` is true only when undo would work.
+    pub notice: Option<Value>,
     /// A risky command waiting for yes (y / Enter / "yes") or no (n / Esc / "no"). Survives restarts, unapplied.
     pub readback: Option<Value>,
 }
@@ -53,6 +55,7 @@ impl Default for View {
             last: None,
             history: vec![],
             message: None,
+            notice: None,
             readback: None,
         }
     }
@@ -255,6 +258,11 @@ pub fn parse_ex(text: &str, ctx: &Ctx) -> Result<(&'static str, Value), String> 
         "today" => ("today", rest.first().map_or(json!({}), |d| json!({"date": d}))),
         "refresh" => ("today", json!({})),
         "verify" => ("claim_verify", json!({"id": id(&rest)?})),
+        // One skill, every copy of it (the name may have spaces: "Design systems").
+        "verify-skill" if !rest.is_empty() => ("skill_verify", json!({"skill": rest.join(" ")})),
+        "verify-role" if rest.len() == 1 => ("role_verify", json!({"subject": rest[0]})),
+        // One yes for a list he read: `:verify-all <id> <id> ...`.
+        "verify-all" if !rest.is_empty() => ("claims_verify", json!({"ids": rest})),
         "reject" => ("claim_reject", json!({"id": id(&rest)?})),
         "reopen" => ("claim_reopen", json!({"id": id(&rest)?})),
         "fix" => {
@@ -379,6 +387,7 @@ impl Store {
         let last = len.saturating_sub(1);
         let mut out = json!({});
         v.message = None;
+        v.notice = None;
         if let Some(m) = a["motion"].as_str() {
             let n = a["count"].as_u64().unwrap_or(1) as usize;
             v.cursor = match m {
@@ -486,9 +495,10 @@ impl Store {
                     let r = api::call(self, &op, &args);
                     let mut v = self.view_state()?;
                     v.message = Some(match &r {
-                        Ok(x) => format!("{op}: {} · u undoes", short(x)),
+                        Ok(x) => format!("{op}: {}{}", short(x), after(&op)),
                         Err(e) => e.clone(),
                     });
+                    v.notice = Some(self.notice(&op, &args, &r));
                     said = v.message.clone();
                     self.save_view(&v)?;
                     applied.push(match r {
@@ -499,6 +509,7 @@ impl Store {
                     continue;
                 }
                 v.message = Some(format!("cancelled: {}", rb["prompt"].as_str().unwrap_or("")));
+                v.notice = Some(json!({"text": "Nothing was changed.", "undo": false}));
                 said = v.message.clone();
                 self.save_view(&v)?;
                 applied.push(json!({"keys": t, "cancels": rb["keys"]}));
@@ -525,6 +536,7 @@ impl Store {
                 Step::Bad { keys, reason } => {
                     let mut v = v;
                     v.message = Some(reason.clone());
+                    v.notice = Some(json!({"text": reason, "undo": false}));
                     if v.mode == "cmdline" {
                         v.mode = "normal".into();
                         v.pending.clear();
@@ -542,13 +554,15 @@ impl Store {
                 Step::Call { keys, op, args } if risky(op, source) => {
                     let mut v = v;
                     let prompt = readback_prompt(op, &args);
+                    let question = self.question(op, &args);
                     if v.mode == "cmdline" && keys.starts_with(':') {
                         v.mode = "normal".into();
                         v.pending.clear();
                     }
-                    v.readback =
-                        Some(json!({"keys": keys, "op": op, "args": args, "source": source, "prompt": prompt}));
+                    v.readback = Some(json!({"keys": keys, "op": op, "args": args, "source": source, "prompt": prompt,
+                        "question": question}));
                     v.message = Some(prompt.clone());
+                    v.notice = None;
                     said = v.message.clone();
                     if !keys.starts_with(':') {
                         v.last = Some(keys.clone());
@@ -569,9 +583,12 @@ impl Store {
                     }
                     v.message = match &r {
                         Ok(_) if op == "nav" => v.message.clone().or(said.clone()),
-                        Ok(x) => Some(format!("{op}: {} · u undoes", short(x))),
+                        Ok(x) => Some(format!("{op}: {}{}", short(x), after(op))),
                         Err(e) => Some(e.clone()),
                     };
+                    if op != "nav" || r.is_err() {
+                        v.notice = Some(self.notice(op, &args, &r));
+                    }
                     if op != "nav" || r.is_err() {
                         said = v.message.clone();
                     }
@@ -647,6 +664,94 @@ pub fn readback_prompt(op: &str, args: &Value) -> String {
         _ => format!("Run {op}?"),
     };
     format!("{what} · y or Enter: yes · n or Esc: no")
+}
+
+/// What a key client can do next, said truthfully: reject and fix are final, so nothing undoes them.
+fn after(op: &str) -> &'static str {
+    match op {
+        "claim_reject" | "claim_fix" => " · final, cannot be undone",
+        "undo" => " · Ctrl-r redoes",
+        _ => " · u undoes",
+    }
+}
+
+impl Store {
+    /// The value of a claim, for plain-word questions and notices; the id when it is not found.
+    fn claim_value(&self, id: &str) -> String {
+        let p = self.profile_view().unwrap_or(Value::Null);
+        p["entities"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|ent| ent["claims"].as_array().into_iter().flatten())
+            .find(|c| c["id"] == id)
+            .and_then(|c| c["value"].as_str())
+            .filter(|v| !v.is_empty())
+            .unwrap_or(id)
+            .to_string()
+    }
+
+    /// The readback as a plain question for tap clients: the fact by its value, never by its id, and no key names.
+    pub fn question(&self, op: &str, args: &Value) -> String {
+        let v = self.claim_value(args["id"].as_str().unwrap_or(""));
+        match op {
+            "claim_reject" => format!("Mark “{v}” as not true? This is final. It cannot be undone."),
+            "claim_fix" => format!(
+                "Change “{v}” to “{}”? The old wording is kept as replaced. This is final. It cannot be undone.",
+                args["value"].as_str().unwrap_or("")
+            ),
+            "claim_verify" => format!("Confirm “{v}” as true?"),
+            "claim_reopen" => format!("Move “{v}” back to the facts to check?"),
+            _ => format!("Run {op}?"),
+        }
+    }
+
+    /// The outcome of one call in plain words. `undo` is true only when undo would bring the change back.
+    fn notice(&self, op: &str, args: &Value, r: &Result<Value, String>) -> Value {
+        let v = || self.claim_value(args["id"].as_str().unwrap_or(""));
+        let (text, undo) = match (op, r) {
+            (_, Err(e)) => (e.clone(), false),
+            ("claim_verify", _) => (format!("Confirmed “{}”.", v()), true),
+            ("claim_reopen", _) => (format!("Moved “{}” back to the facts to check.", v()), true),
+            ("claims_verify", Ok(x)) => {
+                let n = x["count"].as_u64().unwrap_or(0);
+                (
+                    format!("Confirmed {} {}. Your scores count them now.", n, if n == 1 { "fact" } else { "facts" }),
+                    true,
+                )
+            }
+            ("role_verify", Ok(x)) => {
+                let n = x["count"].as_u64().unwrap_or(0);
+                (format!("Confirmed the role ({} {}).", n, if n == 1 { "fact" } else { "facts" }), true)
+            }
+            ("skill_verify", Ok(x)) => {
+                let n = x["count"].as_u64().unwrap_or(0);
+                (
+                    format!(
+                        "Confirmed {} ({} {}).",
+                        x["skill"].as_str().unwrap_or(""),
+                        n,
+                        if n == 1 { "place" } else { "places" }
+                    ),
+                    true,
+                )
+            }
+            ("claim_reject", _) => (format!("Marked “{}” as not true. This is final.", v()), false),
+            ("claim_fix", _) => (
+                format!(
+                    "Saved “{}”. The old wording is kept as replaced. This is final.",
+                    args["value"].as_str().unwrap_or("")
+                ),
+                false,
+            ),
+            ("today", _) => ("Today's list is rebuilt.".to_string(), true),
+            ("undo", _) => ("Undone.".to_string(), false),
+            ("redo", _) => ("Done again.".to_string(), true),
+            ("mic", Ok(x)) => (format!("Voice: {}.", x["mic"].as_str().unwrap_or("changed")), false),
+            (_, Ok(_)) => ("Done.".to_string(), false),
+        };
+        json!({"text": text, "undo": undo})
+    }
 }
 
 fn short(v: &Value) -> String {

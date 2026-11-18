@@ -1,0 +1,16 @@
+{
+ "jMovesTo": 2,
+ "tabFocus": "BUTTON:60of 100Frontend Eng",
+ "helpOpens": true,
+ "strayEnterAfterN": {
+  "dialogStillOpen": true,
+  "question": "Mark “statechart-lab: TypeScript and Node.js service with Vue front end” as not true? This is final. It cannot be undone."
+ },
+ "escCloses": true,
+ "said": "Nothing was changed.",
+ "toCheckStill": 7,
+ "afterYes": "Confirmed “statechart-lab: TypeScript and Node.js service with Vue front end”.\nUndo",
+ "afterUndo": "Undone.",
+ "backTo": 7,
+ "reloadStaysOn": "#/facts / Your facts / tab Your facts\n7\nto check"
+}

@@ -48,6 +48,157 @@
       }
     },
     {
+      "name": "skill_verify",
+      "title": "Confirm a skill",
+      "description": "STATEFUL: verifies every copy of one skill still waiting (from each project, CV or profile), one claim at a time through its chart. Undo reopens exactly those.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "skill"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "skill": {
+            "type": "string",
+            "description": "skill name as it appears in the facts, e.g. Node.js"
+          }
+        }
+      }
+    },
+    {
+      "name": "role_verify",
+      "title": "Confirm a role",
+      "description": "STATEFUL: verifies the waiting facts of one role (company, title, dates) together, each through its chart. Undo reopens exactly those.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "subject"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "role subject, e.g. role:acme:engineer:2020-01"
+          }
+        }
+      }
+    },
+    {
+      "name": "consent",
+      "title": "What the app may do on its own",
+      "description": "Where consent stands: off (only what he taps), session (on until stop or the next start), trusted (every start until the next version). Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "type": "string",
+            "description": "the running app's id; consent given with start lasts for it only"
+          }
+        }
+      }
+    },
+    {
+      "name": "consent_set",
+      "title": "Start, stop, enable or disable background work",
+      "description": "STATEFUL: start (this session only), stop, enable (until the next version), disable. Only he decides; work he taps always runs. Kept in the consent history, not the undo log.",
+      "effect": "stateful",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop",
+              "enable",
+              "disable"
+            ]
+          },
+          "session": {
+            "type": "string",
+            "description": "the running app's id (needed for start)"
+          }
+        }
+      }
+    },
+    {
+      "name": "activity",
+      "title": "What changed",
+      "description": "The newest changes first: his changes with undo state, every fact's status change, and consent changes. Read only.",
+      "effect": "read",
+      "idempotent": true,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "claims_verify",
+      "title": "Confirm many facts",
+      "description": "STATEFUL: verifies each given claim that is still waiting (one yes for a list he read), each through its chart. One logged action: undo reopens exactly those.",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "claim ids"
+          }
+        }
+      }
+    },
+    {
+      "name": "claims_reopen",
+      "title": "Reopen claims",
+      "description": "STATEFUL: moves each given verified claim back to check (the inverse of skill_verify).",
+      "effect": "stateful",
+      "idempotent": false,
+      "input": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "claim ids"
+          }
+        }
+      }
+    },
+    {
       "name": "claim_reopen",
       "title": "Reopen a claim",
       "description": "STATEFUL: moves a verified claim back to check.",

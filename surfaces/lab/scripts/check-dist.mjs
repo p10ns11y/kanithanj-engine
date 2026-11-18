@@ -1,6 +1,6 @@
 // Build check for the optional WebMCP agent surface. Reads proto/dist (or the dir given as the first argument,
 // e.g. live/dist) and asserts, for every html page there: the surface stays in one lazy chunk, out of each page's
-// entry chunk; ui-sdk is not bundled; and a confirm page, if present, statically loads nothing of the surface.
+// entry chunk; ui-sdk (an optional extra) is only ever in lazy chunks; and a confirm page, if present, statically loads nothing of the surface.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, basename, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,8 +40,20 @@ for (const p of pages) {
 const reg = chunks.filter((f) => text.get(f).includes('registerTool'));
 check(reg.length === 1 && !entries.includes(reg[0]), 'registerTool is in exactly one chunk, and not an entry',
   reg.length ? `found in ${reg.map((f) => rel(f) + (entries.includes(f) ? ' (entry)' : '')).join(', ')}` : 'found in no chunk; the agent surface was not built');
-const sdk = files.filter((f) => text.get(f).includes('ui-sdk'));
-check(sdk.length === 0, 'no file mentions ui-sdk', sdk.map(rel).join(', '));
+// ui-sdk is an optional extra: its elements (ui-tooltip) may only be in lazy chunks, never in an entry chunk, never
+// preloaded by a page and never named in a page's HTML. So a page that does not turn the extra on never loads it,
+// and if the lazy chunk is missing or fails to load the page is unchanged (the loader is src/live/extras.ts).
+const SDK = /ui-tooltip|@ui-sdk/;
+const sdk = files.filter((f) => SDK.test(text.get(f)));
+const sdkBad = sdk.filter((f) => !chunks.includes(f) || entries.includes(f));
+check(sdkBad.length === 0, `ui-sdk is only in lazy chunks (${sdk.length} file(s))`, sdkBad.map(rel).join(', '));
+const pre = pages.filter((p) => p.preload.some((h) => { const c = chunk(h); return c && SDK.test(text.get(c)); }));
+check(pre.length === 0, 'no page preloads a ui-sdk chunk', pre.map((p) => p.name).join(', '));
+// Every static import reachable from an entry chunk must be free of ui-sdk too.
+const reach = new Set(), q = [...entries];
+while (q.length) { const f = q.pop(); if (!f || reach.has(f)) continue; reach.add(f); for (const m of text.get(f).matchAll(/\b(?:import|from)\s*["']([^"']+\.js)["']/g)) q.push(chunk(m[1])); }
+const stat = [...reach].filter((f) => SDK.test(text.get(f)));
+check(stat.length === 0, `no statically loaded chunk holds ui-sdk (${reach.size} checked)`, stat.map(rel).join(', '));
 
 // The confirm page (profile claims) gets nothing: follow its entry, modulepreload links and static imports only.
 const confirm = pages.find((p) => p.name === 'confirm.html');

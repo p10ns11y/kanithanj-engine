@@ -1,0 +1,10 @@
+ok   the title names the place
+ok   shared navigation: Today
+ok   shared navigation: Find
+ok   shared navigation: Applications
+ok   shared navigation: Your facts
+ok   a More button
+ok   the address names the place (Find)
+ok   extras are off: no ui-sdk element on the page
+ok   extras are off: no agent badge
+skip WebMCP: this browser has no WebMCP (it needs a flag); nothing was registered

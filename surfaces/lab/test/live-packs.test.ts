@@ -96,6 +96,13 @@ describe('splitTitle', () => {
     expect(splitTitle('Eta: Eng - v5 x', null)).toEqual({ firm: 'Eta', role: 'Eng' });
   });
   it('no colon: first word; empty role falls back to the title', () => {
+    // the link's slug is the firm's first word: the words up to the colon still belong to the firm
+    expect(splitTitle('Marigold Systems: Senior Platform Engineer: v1', 'https://jobs.ashbyhq.com/marigold/1')).toEqual({ firm: 'Marigold Systems', role: 'Senior Platform Engineer' });
+    expect(splitTitle('Brightline Robotics: Senior Full-stack Engineer, Fleet: DRAFT v0', 'https://jobs.ashbyhq.com/brightline/1')).toEqual({ firm: 'Brightline Robotics', role: 'Senior Full-stack Engineer, Fleet' });
+    expect(splitTitle('Acme Co & Sons: Eng', 'https://jobs.ashbyhq.com/acme/1')).toEqual({ firm: 'Acme Co & Sons', role: 'Eng' });
+    // more than three words, or punctuation, before the colon: only the slug is the firm
+    expect(splitTitle('Acme one two three four: Eng', 'https://jobs.ashbyhq.com/acme/1')).toEqual({ firm: 'Acme', role: 'one two three four: Eng' });
+    expect(splitTitle('Acme: Eng', 'https://jobs.ashbyhq.com/acme/1')).toEqual({ firm: 'Acme', role: 'Eng' });
     expect(splitTitle('Solo', null)).toEqual({ firm: 'Solo', role: 'Solo' });
     expect(splitTitle('Two words', null)).toEqual({ firm: 'Two', role: 'words' });
     expect(splitTitle('Other: Eng', 'https://jobs.ashbyhq.com/zz/1')).toEqual({ firm: 'Other', role: 'Eng' });
@@ -116,5 +123,8 @@ describe('canonUrl and dedupe', () => {
     const ps = [mk('2030-01-02-a', 'Acme', 'https://j.test/1'), mk('2030-01-01-a', 'Acme', 'https://j.test/1/'), mk('2030-01-01-b', 'Beta', null), mk('2030-01-03-c', 'Gamma', 'https://j.test/3')];
     expect(dedupePacks(ps).map((p) => p.dir)).toEqual(['2030-01-02-a', '2030-01-01-b', '2030-01-03-c']);
     expect(dedupePacks(ps, ['ACME', 'gam']).map((p) => p.dir)).toEqual(['2030-01-02-a', '2030-01-03-c']);
+    // a pack he just drafted shows whatever the firm filter says; the filter still hides the rest
+    expect(dedupePacks(ps, ['gam'], ['2030-01-01-b']).map((p) => p.dir)).toEqual(['2030-01-01-b', '2030-01-03-c']);
+    expect(dedupePacks(ps, [], ['2030-01-01-b']).map((p) => p.dir)).toEqual(dedupePacks(ps).map((p) => p.dir));
   });
 });

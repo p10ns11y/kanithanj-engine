@@ -65,6 +65,10 @@ describe('draftPack', () => {
     expect(draftDir('2030-01-05', 'Acme Inc.', 'Senior Widget Engineer (Remote)')).toBe('2030-01-05-acme-inc-senior-widget-engineer-remote');
     expect(draftDir('d', 'A', 'x'.repeat(60))).toBe(`d-a-${'x'.repeat(46)}`);
     expect(draftDir('d', 'A', `${'x'.repeat(45)} y`)).toBe(`d-a-${'x'.repeat(45)}`);
+    // two jobs that cut to the same slug get different folders once their links are given
+    const a = draftDir('d', 'A', 'x'.repeat(60), 'https://jobs.example.test/1'), b = draftDir('d', 'A', 'x'.repeat(60), 'https://jobs.example.test/2');
+    expect(a).not.toBe(b);
+    expect(a.startsWith(`d-a-${'x'.repeat(46)}-`)).toBe(true);
   });
 });
 

@@ -1,0 +1,41 @@
+---
+title: "A final question, with two tabs open"
+---
+stateDiagram-v2
+  s0: No question waits#59; A shows nothing#59; B shows nothing
+  s1: A question waits#59; A shows the question#59; B shows nothing
+  s2: A question waits#59; A shows nothing#59; B shows the question
+  s3: A question waits#59; A shows the question#59; B shows the question
+  s4: A question waits#59; A shows the question#59; B shows an old question
+  s5: A question waits#59; A shows an old question#59; B shows the question
+  s6: No question waits#59; A shows an old question#59; B shows nothing
+  s7: No question waits#59; A shows nothing#59; B shows an old question
+  [*] --> s0
+  s0 --> s1: you press Not true in a tab
+  s0 --> s2: you press Not true in a tab
+  s1 --> s0: you say no or you say yes and a fact is rejected
+  s1 --> s3: you press Not true in a tab
+  s1 --> s5: you press Not true in a tab
+  s2 --> s0: you say no or you say yes and a fact is rejected
+  s2 --> s3: you press Not true in a tab
+  s2 --> s4: you press Not true in a tab
+  s3 --> s5: you press Not true in a tab
+  s3 --> s4: you press Not true in a tab
+  s3 --> s6: you say yes and a fact is rejected or you say no
+  s3 --> s7: you say yes and a fact is rejected or you say no
+  s4 --> s1: you say no
+  s4 --> s3: you press Not true in a tab or you say yes, the question had changed, it is shown again
+  s4 --> s5: you press Not true in a tab
+  s4 --> s7: you say yes and a fact is rejected or you say no
+  s5 --> s2: you say no
+  s5 --> s3: you press Not true in a tab or you say yes, the question had changed, it is shown again
+  s5 --> s4: you press Not true in a tab
+  s5 --> s6: you say yes and a fact is rejected or you say no
+  s6 --> s0: you say no or you say yes, the question had changed, it is shown again
+  s6 --> s1: you press Not true in a tab
+  s6 --> s5: you press Not true in a tab
+  s6 --> s3: you press Not true in a tab
+  s7 --> s0: you say no or you say yes, the question had changed, it is shown again
+  s7 --> s2: you press Not true in a tab
+  s7 --> s4: you press Not true in a tab
+  s7 --> s3: you press Not true in a tab

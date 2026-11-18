@@ -1,13 +1,9 @@
-// UI-only XState v5 machine, ported from Fernway. Core events move it; user actions only enter "sent" states
-// until core answers. No ranking, scoring, thresholds or wording here.
-import { setup, assign } from 'xstate';
+// UI-only XState v6 machine, ported from Fernway. Core events move it; user actions only enter "sent" states
+// until core answers. No ranking, scoring, thresholds or wording here. The table below is the whole flow: each state
+// and, per event, the state it goes to; `undo_fill` only records a field and never moves.
+import { createMachine, types } from 'xstate';
 
-type Ev = { type: string; field?: string };
-export const flow = setup({ types: { context: {} as { undone: string[] }, events: {} as Ev } }).createMachine({
-  id: 'flow', initial: 'idle', context: { undone: [] },
-  on: { undo_fill: { actions: assign({ undone: ({ context, event }) =>
-    event.field && !context.undone.includes(event.field) ? [...context.undone, event.field] : context.undone }) } },
-  states: {
+const TABLE = {
     idle: { on: { 'find.started': 'finding' } },
     finding: { on: { 'find.done': 'found' } },
     found: { on: { 'pick.hint': 'ranked' } },
@@ -35,6 +31,22 @@ export const flow = setup({ types: { context: {} as { undone: string[] }, events
     timed: { on: { 'followup.thinking': 'followDrafting' } },
     followDrafting: { on: { 'followup.done': 'followReady' } },
     followReady: {},
+} as const;
+export type FlowState = keyof typeof TABLE;
+
+type Node = { on?: Record<string, { target: string }> };
+const states = Object.fromEntries(Object.entries(TABLE).map(([name, n]) => [name,
+  'on' in n ? { on: Object.fromEntries(Object.entries(n.on as Record<string, string>).map(([e, t]) => [e, { target: t }])) } : {}])) as Record<FlowState, Node>;
+
+export const flow = createMachine({
+  id: 'flow', initial: 'idle',
+  schemas: { context: types<{ undone: string[] }>() },
+  context: { undone: [] as string[] },
+  on: {
+    undo_fill: ({ context, event }) => {
+      const field = (event as { field?: string }).field;
+      return { context: { undone: field && !context.undone.includes(field) ? [...context.undone, field] : context.undone } };
+    },
   },
+  states,
 });
-export type FlowState = keyof typeof flow.config.states;

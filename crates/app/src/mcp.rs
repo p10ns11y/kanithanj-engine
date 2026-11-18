@@ -10,6 +10,39 @@ use std::net::{TcpListener, TcpStream};
 
 pub const PROTOCOL: &str = "2025-06-18";
 
+/// This server's session: consent given with `start` lasts for this process only.
+fn session() -> String {
+    static S: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    S.get_or_init(|| format!("mcp-{}-{}", std::process::id(), crate::store::now())).clone()
+}
+
+/// Slash commands for bot hosts (MCP prompts): `/kanithanj start` and friends. Each returns the instruction the
+/// host's model follows with the tools below; nothing here acts by itself, and none submits an application.
+pub fn prompts() -> Value {
+    json!([
+        {"name": "start", "title": "kanithanj start", "description": "Let kanithanj work on its own for this session only (until stop, or this bot session ends)."},
+        {"name": "stop", "title": "kanithanj stop", "description": "Stop kanithanj working on its own. What you tap still works."},
+        {"name": "enable", "title": "kanithanj enable", "description": "Let kanithanj work on its own on every start, until the next version."},
+        {"name": "disable", "title": "kanithanj disable", "description": "Turn off kanithanj's own work until you start or enable it again."},
+        {"name": "today", "title": "kanithanj today", "description": "Today's best jobs for you, with why each one fits."},
+        {"name": "facts", "title": "kanithanj facts", "description": "The facts about you that wait for your yes, to read once and confirm together."},
+        {"name": "activity", "title": "kanithanj activity", "description": "What changed recently, newest first, and what can still be undone."}
+    ])
+}
+fn prompt(name: &str) -> Option<String> {
+    let s = session();
+    Some(match name {
+        "start" => format!("Call the kanithanj tool consent_set with mode \"start\" and session \"{s}\". Then tell me in one sentence what it said."),
+        "stop" => "Call the kanithanj tool consent_set with mode \"stop\". Then tell me in one sentence what it said.".to_string(),
+        "enable" => "Ask me first: \"Let kanithanj work on its own on every start until the next version?\" Only if I say yes, call consent_set with mode \"enable\".".to_string(),
+        "disable" => "Call the kanithanj tool consent_set with mode \"disable\". Then tell me in one sentence what it said.".to_string(),
+        "today" => "Call the kanithanj tool today_last. Show me the five best jobs with their score and the top reasons in plain words. Do not confirm, reject or change anything.".to_string(),
+        "facts" => "Call the kanithanj tool profile. List the facts with status check, a skill once however many places name it, and a role once. Ask me which are NOT right. Only after I answer, call claims_verify with the ids of the rest. Never call claim_reject unless I name the fact and say it is not true.".to_string(),
+        "activity" => "Call the kanithanj tool activity with n 20. Tell me what changed, newest first, in plain words, and which changes can still be undone.".to_string(),
+        _ => return None,
+    })
+}
+
 pub fn tools() -> Value {
     Value::Array(
         api::OPS
@@ -38,12 +71,17 @@ pub fn handle(st: &mut Store, msg: &Value) -> Option<Value> {
     Some(match msg["method"].as_str().unwrap_or("") {
         "initialize" => ok(
             &id,
-            json!({"protocolVersion": PROTOCOL, "capabilities": {"tools": {"listChanged": false}},
+            json!({"protocolVersion": PROTOCOL, "capabilities": {"tools": {"listChanged": false}, "prompts": {"listChanged": false}},
             "serverInfo": {"name": "kanithanj", "title": "kanithanj core", "version": env!("CARGO_PKG_VERSION")},
             "instructions": "Local kanithanj core. Read tools are safe; STATEFUL and DESTRUCTIVE tools change the local profile store. No tool submits an application."}),
         ),
         "ping" => ok(&id, json!({})),
         "tools/list" => ok(&id, json!({"tools": tools()})),
+        "prompts/list" => ok(&id, json!({"prompts": prompts()})),
+        "prompts/get" => match prompt(p["name"].as_str().unwrap_or("")) {
+            Some(text) => ok(&id, json!({"messages": [{"role": "user", "content": {"type": "text", "text": text}}]})),
+            None => err(&id, -32602, &format!("unknown prompt {}", p["name"].as_str().unwrap_or(""))),
+        },
         "tools/call" => {
             let name = p["name"].as_str().unwrap_or("");
             if api::op(name).is_none() {

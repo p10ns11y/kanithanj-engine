@@ -47,11 +47,15 @@ export function parseFields(lines: string[]): PackField[] {
 export function splitTitle(title: string, url: string | null): { firm: string; role: string } {
   const org = url ? new URL(url).pathname.split('/')[1] ?? '' : '';
   const colon = title.indexOf(':');
-  const head = org && title.toLowerCase().startsWith(org.toLowerCase()) ? title.slice(0, org.length)
+  // The link's org slug is often only the first word of the firm ("marigold" for "Marigold Systems: …"): when a few
+  // plain words follow it up to the first colon, they are part of the firm.
+  const rest = org ? title.slice(org.length, colon > 0 ? colon : undefined) : '';
+  const head = org && title.toLowerCase().startsWith(org.toLowerCase())
+    ? (colon > 0 && /^(?:\s+[\p{L}\p{N}&.']+){1,3}$/u.test(rest) ? title.slice(0, colon) : title.slice(0, org.length))
     : colon > 0 ? title.slice(0, colon) : title.split(' ')[0];
   const firm = head.trim() || org;
   const role = title.slice(head.length).replace(/^[:\s]+/, '')
-    .split(/\s+[—–-]\s+v\d|:\s*(?:v\d|pack\b)|\s+\(draft|\s+—\s/i)[0].trim();
+    .split(/\s+[—–-]\s+v\d|:\s*(?:v\d|pack\b|draft\b)|\s+\(draft|\s+—\s/i)[0].trim();
   return { firm, role: role || title };
 }
 
@@ -84,11 +88,13 @@ export function canonUrl(u: string): string {
 }
 
 // One pack per posting: the newest folder (folders are date-prefixed) wins; packs without a URL are kept by id.
-export function dedupePacks(packs: Pack[], only: string[] = []): Pack[] {
+// `only` limits packs to these firms (empty: all); `always` names pack folders shown whatever `only` says, e.g. one
+// he just drafted, whose firm may be spelled differently in the posting and in the pack.
+export function dedupePacks(packs: Pack[], only: string[] = [], always: string[] = []): Pack[] {
   const want = only.map((o) => o.toLowerCase());
   const keep = new Map<string, Pack>();
   for (const p of [...packs].sort((a, b) => (a.dir < b.dir ? -1 : 1))) {
-    if (want.length && !want.some((w) => p.firm.toLowerCase().includes(w))) continue;
+    if (want.length && !always.includes(p.dir) && !want.some((w) => p.firm.toLowerCase().includes(w))) continue;
     keep.set(p.url ? canonUrl(p.url) : p.id, p);
   }
   return [...keep.values()];

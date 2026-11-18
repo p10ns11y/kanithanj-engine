@@ -1036,14 +1036,14 @@
             "age_days": 3,
             "score": 79,
             "reasons": [
-              "+25 fullstack/product/frontend title",
-              "+4 explicit quality/craft bar",
-              "+2 useful product with real users",
-              "+12 seniority senior",
-              "+15 fresh (3d)",
-              "+10 region SE (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+5 skill match 24% from verified claims"
+              "+25 the title is full-stack, product or frontend",
+              "+4 the job text asks for quality and craft",
+              "+2 a product with real users",
+              "+12 senior level",
+              "+15 posted in the last week (3 days ago)",
+              "+10 based in Sweden",
+              "+6 you may work there (EU/EEA)",
+              "+5 24% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "senior",
@@ -1161,13 +1161,13 @@
             "age_days": 5,
             "score": 72,
             "reasons": [
-              "+25 fullstack/product/frontend title",
-              "+10 agentic in title",
-              "+8 physical product (devices/robots/vehicles/energy)",
-              "+15 fresh (5d)",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+3 skill match 13% from verified claims"
+              "+25 the title is full-stack, product or frontend",
+              "+10 agents are in the title",
+              "+8 a physical product (devices, robots, vehicles, energy)",
+              "+15 posted in the last week (5 days ago)",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+3 13% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -1316,12 +1316,12 @@
             "age_days": 11,
             "score": 48,
             "reasons": [
-              "+15 target engineering title",
-              "+6 SI/LLM work",
-              "+12 seniority senior",
-              "+10 recent (11d)",
-              "+5 region remote-anywhere (geo mix SE40/EU20/US40)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+6 the job text mentions SI or language-model work",
+              "+12 senior level",
+              "+10 posted in the last two weeks (11 days ago)",
+              "+5 based in no fixed place (remote, anywhere)",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [
               "work rights: remote-anywhere role, visa unknown"
@@ -1396,11 +1396,11 @@
             "age_days": 8,
             "score": 40,
             "reasons": [
-              "+15 target engineering title",
-              "+12 seniority staff",
-              "+10 recent (8d)",
-              "+3 region US (geo mix SE40/EU20/US40)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+12 staff level",
+              "+10 posted in the last two weeks (8 days ago)",
+              "+3 based in the United States",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [
               "work rights: US role, visa yes"
@@ -1497,10 +1497,10 @@
             "age_days": null,
             "score": 26,
             "reasons": [
-              "+15 target engineering title",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [
               "posted date unknown"
@@ -1611,13 +1611,13 @@
             "age_days": 5,
             "score": 72,
             "reasons": [
-              "+25 fullstack/product/frontend title",
-              "+10 agentic in title",
-              "+8 physical product (devices/robots/vehicles/energy)",
-              "+15 fresh (5d)",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+3 skill match 13% from verified claims"
+              "+25 the title is full-stack, product or frontend",
+              "+10 agents are in the title",
+              "+8 a physical product (devices, robots, vehicles, energy)",
+              "+15 posted in the last week (5 days ago)",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+3 13% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -1766,10 +1766,10 @@
             "age_days": null,
             "score": 26,
             "reasons": [
-              "+15 target engineering title",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -1878,13 +1878,13 @@
             "age_days": 5,
             "score": 72,
             "reasons": [
-              "+25 fullstack/product/frontend title",
-              "+10 agentic in title",
-              "+8 physical product (devices/robots/vehicles/energy)",
-              "+15 fresh (5d)",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+3 skill match 13% from verified claims"
+              "+25 the title is full-stack, product or frontend",
+              "+10 agents are in the title",
+              "+8 a physical product (devices, robots, vehicles, energy)",
+              "+15 posted in the last week (5 days ago)",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+3 13% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -2033,10 +2033,10 @@
             "age_days": null,
             "score": 26,
             "reasons": [
-              "+15 target engineering title",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -2301,6 +2301,7 @@
           "last": null,
           "history": [],
           "message": null,
+          "notice": null,
           "readback": null
         },
         "meta": {
@@ -2341,13 +2342,13 @@
               "age_days": 5,
               "score": 72,
               "reasons": [
-                "+25 fullstack/product/frontend title",
-                "+10 agentic in title",
-                "+8 physical product (devices/robots/vehicles/energy)",
-                "+15 fresh (5d)",
-                "+5 region EU (geo mix SE40/EU20/US40)",
-                "+6 work rights pass (EU/EEA role)",
-                "+3 skill match 13% from verified claims"
+                "+25 the title is full-stack, product or frontend",
+                "+10 agents are in the title",
+                "+8 a physical product (devices, robots, vehicles, energy)",
+                "+15 posted in the last week (5 days ago)",
+                "+5 based in Europe",
+                "+6 you may work there (EU/EEA)",
+                "+3 13% of what the job asks is in your confirmed facts"
               ],
               "pending": [],
               "seniority": "unknown",
@@ -2503,10 +2504,10 @@
               "age_days": null,
               "score": 26,
               "reasons": [
-                "+15 target engineering title",
-                "+5 region EU (geo mix SE40/EU20/US40)",
-                "+6 work rights pass (EU/EEA role)",
-                "+0 skill match 0% from verified claims"
+                "+15 the title is an engineering role you look for",
+                "+5 based in Europe",
+                "+6 you may work there (EU/EEA)",
+                "+0 0% of what the job asks is in your confirmed facts"
               ],
               "pending": [],
               "seniority": "unknown",
@@ -2596,13 +2597,13 @@
             "age_days": 5,
             "score": 72,
             "reasons": [
-              "+25 fullstack/product/frontend title",
-              "+10 agentic in title",
-              "+8 physical product (devices/robots/vehicles/energy)",
-              "+15 fresh (5d)",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+3 skill match 13% from verified claims"
+              "+25 the title is full-stack, product or frontend",
+              "+10 agents are in the title",
+              "+8 a physical product (devices, robots, vehicles, energy)",
+              "+15 posted in the last week (5 days ago)",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+3 13% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -2829,6 +2830,10 @@
               "today"
             ],
             "message": "claim_verify: project:tiny-sqlite-log:repo verified · u undoes",
+            "notice": {
+              "text": "Confirmed “https://github.com/synthetic-dev/tiny-sqlite-log”.",
+              "undo": true
+            },
             "readback": null
           },
           "meta": null,
@@ -3241,6 +3246,10 @@
               "today"
             ],
             "message": "claim_verify: role:bluefjord-ab:engineering-team-lead:2019-04:company verified · u undoes",
+            "notice": {
+              "text": "Confirmed “Bluefjord AB”.",
+              "undo": true
+            },
             "readback": null
           },
           "meta": null,
@@ -3663,7 +3672,11 @@
             "history": [
               "today"
             ],
-            "message": "undo: {\"undone\":{\"op\":\"claim_verify\",\"args\":{\"id\":\"project:tiny-sqlite-log:repo\"}}} · u undoes",
+            "message": "undo: {\"undone\":{\"op\":\"claim_verify\",\"args\":{\"id\":\"project:tiny-sqlite-log:repo\"}}} · Ctrl-r redoes",
+            "notice": {
+              "text": "Undone.",
+              "undo": false
+            },
             "readback": null
           },
           "meta": null,
@@ -4088,6 +4101,10 @@
               "today"
             ],
             "message": "claim_verify: skill:xstate:declared verified · u undoes",
+            "notice": {
+              "text": "Confirmed “XState”.",
+              "undo": true
+            },
             "readback": null
           },
           "meta": null,
@@ -4494,6 +4511,7 @@
               "today"
             ],
             "message": "Reject skill:accessibility:declared? Rejected is final · y or Enter: yes · n or Esc: no",
+            "notice": null,
             "readback": {
               "keys": ":reject skill:accessibility:declared<Enter>",
               "op": "claim_reject",
@@ -4501,7 +4519,8 @@
                 "id": "skill:accessibility:declared"
               },
               "source": "keys",
-              "prompt": "Reject skill:accessibility:declared? Rejected is final · y or Enter: yes · n or Esc: no"
+              "prompt": "Reject skill:accessibility:declared? Rejected is final · y or Enter: yes · n or Esc: no",
+              "question": "Mark “Accessibility” as not true? This is final. It cannot be undone."
             }
           },
           "meta": null,
@@ -4905,7 +4924,11 @@
             "history": [
               "today"
             ],
-            "message": "claim_reject: skill:accessibility:declared rejected · u undoes",
+            "message": "claim_reject: skill:accessibility:declared rejected · final, cannot be undone",
+            "notice": {
+              "text": "Marked “Accessibility” as not true. This is final.",
+              "undo": false
+            },
             "readback": null
           },
           "meta": null,
@@ -5317,6 +5340,7 @@
               "queue"
             ],
             "message": null,
+            "notice": null,
             "readback": null
           },
           "meta": {
@@ -5357,13 +5381,13 @@
                 "age_days": 5,
                 "score": 72,
                 "reasons": [
-                  "+25 fullstack/product/frontend title",
-                  "+10 agentic in title",
-                  "+8 physical product (devices/robots/vehicles/energy)",
-                  "+15 fresh (5d)",
-                  "+5 region EU (geo mix SE40/EU20/US40)",
-                  "+6 work rights pass (EU/EEA role)",
-                  "+3 skill match 13% from verified claims"
+                  "+25 the title is full-stack, product or frontend",
+                  "+10 agents are in the title",
+                  "+8 a physical product (devices, robots, vehicles, energy)",
+                  "+15 posted in the last week (5 days ago)",
+                  "+5 based in Europe",
+                  "+6 you may work there (EU/EEA)",
+                  "+3 13% of what the job asks is in your confirmed facts"
                 ],
                 "pending": [],
                 "seniority": "unknown",
@@ -5519,10 +5543,10 @@
                 "age_days": null,
                 "score": 26,
                 "reasons": [
-                  "+15 target engineering title",
-                  "+5 region EU (geo mix SE40/EU20/US40)",
-                  "+6 work rights pass (EU/EEA role)",
-                  "+0 skill match 0% from verified claims"
+                  "+15 the title is an engineering role you look for",
+                  "+5 based in Europe",
+                  "+6 you may work there (EU/EEA)",
+                  "+0 0% of what the job asks is in your confirmed facts"
                 ],
                 "pending": [],
                 "seniority": "unknown",
@@ -5612,10 +5636,10 @@
               "age_days": null,
               "score": 26,
               "reasons": [
-                "+15 target engineering title",
-                "+5 region EU (geo mix SE40/EU20/US40)",
-                "+6 work rights pass (EU/EEA role)",
-                "+0 skill match 0% from verified claims"
+                "+15 the title is an engineering role you look for",
+                "+5 based in Europe",
+                "+6 you may work there (EU/EEA)",
+                "+0 0% of what the job asks is in your confirmed facts"
               ],
               "pending": [],
               "seniority": "unknown",
@@ -5698,10 +5722,10 @@
             "age_days": null,
             "score": 26,
             "reasons": [
-              "+15 target engineering title",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -5806,6 +5830,10 @@
               "queue"
             ],
             "message": "counts work only on moves",
+            "notice": {
+              "text": "counts work only on moves",
+              "undo": false
+            },
             "readback": null
           },
           "meta": {
@@ -5846,13 +5874,13 @@
                 "age_days": 5,
                 "score": 72,
                 "reasons": [
-                  "+25 fullstack/product/frontend title",
-                  "+10 agentic in title",
-                  "+8 physical product (devices/robots/vehicles/energy)",
-                  "+15 fresh (5d)",
-                  "+5 region EU (geo mix SE40/EU20/US40)",
-                  "+6 work rights pass (EU/EEA role)",
-                  "+3 skill match 13% from verified claims"
+                  "+25 the title is full-stack, product or frontend",
+                  "+10 agents are in the title",
+                  "+8 a physical product (devices, robots, vehicles, energy)",
+                  "+15 posted in the last week (5 days ago)",
+                  "+5 based in Europe",
+                  "+6 you may work there (EU/EEA)",
+                  "+3 13% of what the job asks is in your confirmed facts"
                 ],
                 "pending": [],
                 "seniority": "unknown",
@@ -6008,10 +6036,10 @@
                 "age_days": null,
                 "score": 26,
                 "reasons": [
-                  "+15 target engineering title",
-                  "+5 region EU (geo mix SE40/EU20/US40)",
-                  "+6 work rights pass (EU/EEA role)",
-                  "+0 skill match 0% from verified claims"
+                  "+15 the title is an engineering role you look for",
+                  "+5 based in Europe",
+                  "+6 you may work there (EU/EEA)",
+                  "+0 0% of what the job asks is in your confirmed facts"
                 ],
                 "pending": [],
                 "seniority": "unknown",
@@ -6101,10 +6129,10 @@
               "age_days": null,
               "score": 26,
               "reasons": [
-                "+15 target engineering title",
-                "+5 region EU (geo mix SE40/EU20/US40)",
-                "+6 work rights pass (EU/EEA role)",
-                "+0 skill match 0% from verified claims"
+                "+15 the title is an engineering role you look for",
+                "+5 based in Europe",
+                "+6 you may work there (EU/EEA)",
+                "+0 0% of what the job asks is in your confirmed facts"
               ],
               "pending": [],
               "seniority": "unknown",
@@ -6187,10 +6215,10 @@
             "age_days": null,
             "score": 26,
             "reasons": [
-              "+15 target engineering title",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -6296,6 +6324,7 @@
             "queue"
           ],
           "message": null,
+          "notice": null,
           "readback": null
         },
         "meta": {
@@ -6336,13 +6365,13 @@
               "age_days": 5,
               "score": 72,
               "reasons": [
-                "+25 fullstack/product/frontend title",
-                "+10 agentic in title",
-                "+8 physical product (devices/robots/vehicles/energy)",
-                "+15 fresh (5d)",
-                "+5 region EU (geo mix SE40/EU20/US40)",
-                "+6 work rights pass (EU/EEA role)",
-                "+3 skill match 13% from verified claims"
+                "+25 the title is full-stack, product or frontend",
+                "+10 agents are in the title",
+                "+8 a physical product (devices, robots, vehicles, energy)",
+                "+15 posted in the last week (5 days ago)",
+                "+5 based in Europe",
+                "+6 you may work there (EU/EEA)",
+                "+3 13% of what the job asks is in your confirmed facts"
               ],
               "pending": [],
               "seniority": "unknown",
@@ -6498,10 +6527,10 @@
               "age_days": null,
               "score": 26,
               "reasons": [
-                "+15 target engineering title",
-                "+5 region EU (geo mix SE40/EU20/US40)",
-                "+6 work rights pass (EU/EEA role)",
-                "+0 skill match 0% from verified claims"
+                "+15 the title is an engineering role you look for",
+                "+5 based in Europe",
+                "+6 you may work there (EU/EEA)",
+                "+0 0% of what the job asks is in your confirmed facts"
               ],
               "pending": [],
               "seniority": "unknown",
@@ -6591,10 +6620,10 @@
             "age_days": null,
             "score": 26,
             "reasons": [
-              "+15 target engineering title",
-              "+5 region EU (geo mix SE40/EU20/US40)",
-              "+6 work rights pass (EU/EEA role)",
-              "+0 skill match 0% from verified claims"
+              "+15 the title is an engineering role you look for",
+              "+5 based in Europe",
+              "+6 you may work there (EU/EEA)",
+              "+0 0% of what the job asks is in your confirmed facts"
             ],
             "pending": [],
             "seniority": "unknown",
@@ -6677,10 +6706,10 @@
           "age_days": null,
           "score": 26,
           "reasons": [
-            "+15 target engineering title",
-            "+5 region EU (geo mix SE40/EU20/US40)",
-            "+6 work rights pass (EU/EEA role)",
-            "+0 skill match 0% from verified claims"
+            "+15 the title is an engineering role you look for",
+            "+5 based in Europe",
+            "+6 you may work there (EU/EEA)",
+            "+0 0% of what the job asks is in your confirmed facts"
           ],
           "pending": [],
           "seniority": "unknown",
@@ -6809,6 +6838,7 @@
               "today"
             ],
             "message": null,
+            "notice": null,
             "readback": null
           },
           "meta": null,
@@ -7227,6 +7257,7 @@
               "today"
             ],
             "message": "✓ next  ·  ? verify it: Verify project:tiny-sqlite-log:repo? · y or Enter: yes · n or Esc: no",
+            "notice": null,
             "readback": {
               "keys": ":verify project:tiny-sqlite-log:repo<Enter>",
               "op": "claim_verify",
@@ -7234,7 +7265,8 @@
                 "id": "project:tiny-sqlite-log:repo"
               },
               "source": "voice",
-              "prompt": "Verify project:tiny-sqlite-log:repo? · y or Enter: yes · n or Esc: no"
+              "prompt": "Verify project:tiny-sqlite-log:repo? · y or Enter: yes · n or Esc: no",
+              "question": "Confirm “https://github.com/synthetic-dev/tiny-sqlite-log” as true?"
             }
           },
           "meta": null,
@@ -7629,6 +7661,10 @@
               "today"
             ],
             "message": "✓ yes",
+            "notice": {
+              "text": "Confirmed “https://github.com/synthetic-dev/tiny-sqlite-log”.",
+              "undo": true
+            },
             "readback": null
           },
           "meta": null,
@@ -7983,6 +8019,10 @@
               "today"
             ],
             "message": "not addressed: window not focused and no wake word; logged, not acted on",
+            "notice": {
+              "text": "Confirmed “https://github.com/synthetic-dev/tiny-sqlite-log”.",
+              "undo": true
+            },
             "readback": null
           },
           "meta": null,
@@ -8367,6 +8407,7 @@
               "today"
             ],
             "message": "✓ down two  ·  ? reject it: Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no",
+            "notice": null,
             "readback": {
               "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
               "op": "claim_reject",
@@ -8374,7 +8415,8 @@
                 "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
               },
               "source": "voice",
-              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no",
+              "question": "Mark “Engineering Team Lead” as not true? This is final. It cannot be undone."
             }
           },
           "meta": null,
@@ -8729,6 +8771,7 @@
               "today"
             ],
             "message": "not addressed: window not focused and no wake word; logged, not acted on",
+            "notice": null,
             "readback": {
               "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
               "op": "claim_reject",
@@ -8736,7 +8779,8 @@
                 "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
               },
               "source": "voice",
-              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no",
+              "question": "Mark “Engineering Team Lead” as not true? This is final. It cannot be undone."
             }
           },
           "meta": null,
@@ -9104,6 +9148,7 @@
               "today"
             ],
             "message": "✓ stop listening  ·  ✗ next: the mic closed before this",
+            "notice": null,
             "readback": {
               "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
               "op": "claim_reject",
@@ -9111,7 +9156,8 @@
                 "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
               },
               "source": "voice",
-              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+              "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no",
+              "question": "Mark “Engineering Team Lead” as not true? This is final. It cannot be undone."
             }
           },
           "meta": null,
@@ -9517,6 +9563,7 @@
             "today"
           ],
           "message": "✓ stop listening  ·  ✗ next: the mic closed before this",
+          "notice": null,
           "readback": {
             "keys": ":reject role:bluefjord-ab:engineering-team-lead:2019-04:title<Enter>",
             "op": "claim_reject",
@@ -9524,7 +9571,8 @@
               "id": "role:bluefjord-ab:engineering-team-lead:2019-04:title"
             },
             "source": "voice",
-            "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no"
+            "prompt": "Reject role:bluefjord-ab:engineering-team-lead:2019-04:title? Rejected is final · y or Enter: yes · n or Esc: no",
+            "question": "Mark “Engineering Team Lead” as not true? This is final. It cannot be undone."
           }
         },
         "meta": null,
@@ -9974,6 +10022,199 @@
     "op": "pack",
     "result": {
       "error": "no pack nope"
+    }
+  },
+  {
+    "op": "skill_verify",
+    "result": {
+      "ok": {
+        "skill": "Rust",
+        "ids": [
+          "project:tiny-sqlite-log:language",
+          "skill:rust:declared"
+        ],
+        "count": 2
+      }
+    }
+  },
+  {
+    "op": "role_verify",
+    "result": {
+      "ok": {
+        "subject": "role:bluefjord-ab:senior-software-engineer:2020-07",
+        "ids": [
+          "role:bluefjord-ab:senior-software-engineer:2020-07:company",
+          "role:bluefjord-ab:senior-software-engineer:2020-07:end"
+        ],
+        "count": 2
+      }
+    }
+  },
+  {
+    "op": "claims_verify",
+    "result": {
+      "ok": {
+        "ids": [
+          "skill:typescript:declared"
+        ],
+        "count": 1,
+        "skipped": 2
+      }
+    }
+  },
+  {
+    "op": "activity",
+    "result": {
+      "ok": {
+        "changes": [
+          {
+            "at": "<time>",
+            "seq": 18,
+            "op": "claims_verify",
+            "args": {
+              "ids": [
+                "role:bluefjord-ab:senior-software-engineer:2020-07:title",
+                "skill:typescript:declared",
+                "no:such:claim"
+              ]
+            },
+            "state": "done"
+          },
+          {
+            "at": "<time>",
+            "seq": 17,
+            "op": "role_verify",
+            "args": {
+              "subject": "role:bluefjord-ab:senior-software-engineer:2020-07"
+            },
+            "state": "done"
+          },
+          {
+            "at": "<time>",
+            "seq": 16,
+            "op": "skill_verify",
+            "args": {
+              "skill": "Rust"
+            },
+            "state": "done"
+          },
+          {
+            "at": "<time>",
+            "seq": 15,
+            "op": "claim_verify",
+            "args": {
+              "id": "project:tiny-sqlite-log:repo"
+            },
+            "state": "done"
+          }
+        ],
+        "statuses": [
+          {
+            "at": "<time>",
+            "instance": "claim:skill:typescript:declared",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          },
+          {
+            "at": "<time>",
+            "instance": "claim:role:bluefjord-ab:senior-software-engineer:2020-07:end",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          },
+          {
+            "at": "<time>",
+            "instance": "claim:role:bluefjord-ab:senior-software-engineer:2020-07:company",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          },
+          {
+            "at": "<time>",
+            "instance": "claim:skill:rust:declared",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          }
+        ],
+        "consent": []
+      }
+    }
+  },
+  {
+    "op": "consent_set",
+    "result": {
+      "error": "mode must be start, stop, enable or disable"
+    }
+  },
+  {
+    "op": "consent_set",
+    "result": {
+      "ok": {
+        "state": "trusted",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On every start until the next version (0.0.0)."
+      }
+    }
+  },
+  {
+    "op": "consent",
+    "result": {
+      "ok": {
+        "state": "trusted",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On every start until the next version (0.0.0)."
+      }
+    }
+  },
+  {
+    "op": "consent",
+    "result": {
+      "ok": {
+        "state": "trusted",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On every start until the next version (0.0.0)."
+      }
+    }
+  },
+  {
+    "op": "consent_set",
+    "result": {
+      "ok": {
+        "state": "session",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On for this session. It stops when you say stop or the app starts again."
+      }
+    }
+  },
+  {
+    "op": "consent",
+    "result": {
+      "ok": {
+        "state": "off",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "Off: the app only does what you tap."
+      }
+    }
+  },
+  {
+    "op": "claims_reopen",
+    "result": {
+      "ok": {
+        "ids": [
+          "project:statechart-lab:language"
+        ]
+      }
     }
   }
 ]

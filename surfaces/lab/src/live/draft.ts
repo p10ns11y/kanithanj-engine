@@ -2,6 +2,7 @@
 // Only claims from the CLAIMS.md table that carry a public link or a measured number are used, verbatim. Nothing is invented:
 // the note is left for him to write, and every field he owns stays marked.
 import type { PackField } from './packs';
+import { hash } from './run';
 
 export interface Claim { n: string; claim: string; evidence: string }
 
@@ -55,6 +56,7 @@ export function draftPack(d: DraftIn): string {
   ].join('\n');
 }
 
-// Folder name for a new draft: date, firm and a short role slug.
-export const draftDir = (today: string, firm: string, title: string) =>
-  `${today}-${`${firm}-${title}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48).replace(/-$/, '')}`;
+// Folder name for a new draft: date, firm and a short role slug. With the job's link, a short mark of it is added, so
+// two jobs whose names cut to the same slug never share a folder (and one never shows the other's answers).
+export const draftDir = (today: string, firm: string, title: string, url?: string) =>
+  `${today}-${`${firm}-${title}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48).replace(/-$/, '')}${url ? `-${hash(url)}` : ''}`;

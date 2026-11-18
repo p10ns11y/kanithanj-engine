@@ -32,14 +32,14 @@
         "age_days": 3,
         "score": 85,
         "reasons": [
-          "+25 fullstack/product/frontend title",
-          "+4 explicit quality/craft bar",
-          "+2 useful product with real users",
-          "+12 seniority senior",
-          "+15 fresh (3d)",
-          "+10 region SE (geo mix SE40/EU20/US40)",
-          "+6 work rights pass (EU/EEA role)",
-          "+11 skill match 57% from verified claims"
+          "+25 the title is full-stack, product or frontend",
+          "+4 the job text asks for quality and craft",
+          "+2 a product with real users",
+          "+12 senior level",
+          "+15 posted in the last week (3 days ago)",
+          "+10 based in Sweden",
+          "+6 you may work there (EU/EEA)",
+          "+11 57% of what the job asks is in your confirmed facts"
         ],
         "pending": [],
         "seniority": "senior",
@@ -149,10 +149,10 @@
         "age_days": 52,
         "score": 47,
         "reasons": [
-          "+25 fullstack/product/frontend title",
-          "+10 region SE (geo mix SE40/EU20/US40)",
-          "+6 work rights pass (EU/EEA role)",
-          "+6 skill match 28% from verified claims"
+          "+25 the title is full-stack, product or frontend",
+          "+10 based in Sweden",
+          "+6 you may work there (EU/EEA)",
+          "+6 28% of what the job asks is in your confirmed facts"
         ],
         "pending": [],
         "seniority": "unknown",

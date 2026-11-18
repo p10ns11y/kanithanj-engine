@@ -145,8 +145,8 @@ fn filters_never_exclude_silently_on_unknowns() {
         "US + no sponsorship hidden"
     );
     let r = score(&input("Senior Software Engineer", "Stockholm", desc, &p, None), &prof(), &f).unwrap();
-    assert!(r.reasons.iter().any(|x| x.contains("physical product")));
-    assert!(r.reasons.iter().any(|x| x.contains("agentic work")));
+    assert!(r.reasons.iter().any(|x| x.contains("a physical product")));
+    assert!(r.reasons.iter().any(|x| x.contains("work with agents")));
     assert!(r.pending.contains(&"posted date unknown".to_string()));
     assert!(score(&input("Product Designer", "Stockholm", desc, &p, Some(1)), &prof(), &f).is_none());
     let all = Filters { target_only: false, ..Filters::default() };
@@ -318,4 +318,34 @@ fn three_requirement_states() {
     let alt: Vec<(&str, bool)> = m5.items[0].covers.iter().map(|c| (c.skill.as_str(), c.alternative)).collect();
     assert_eq!(alt, [("TypeScript", false), ("Go", true)], "Go is an alternative to the found TypeScript");
     assert!(m.items[1].covers.iter().all(|c| !c.alternative), "Vue or React: neither found, both missing");
+}
+
+/// The reasons are what a person reads under "How this score adds up": plain words, no codes, and they sum to the score.
+#[test]
+fn reasons_are_plain_words_and_add_up_to_the_score() {
+    let p = parse("Senior Product Engineer", "<p>Used by 40,000 customers. We care about craft.</p>");
+    let r = score(
+        &input("Senior Product Engineer", "Stockholm", "Used by 40,000 customers. We care about craft.", &p, Some(3)),
+        &prof(),
+        &Filters::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        r.reasons,
+        [
+            "+25 the title is full-stack, product or frontend",
+            "+4 the job text asks for quality and craft",
+            "+2 a product with real users",
+            "+12 senior level",
+            "+15 posted in the last week (3 days ago)",
+            "+10 based in Sweden",
+            "+6 you may work there (EU/EEA)",
+            "+0 0% of what the job asks is in your confirmed facts",
+        ]
+    );
+    let sum: i64 = r.reasons.iter().map(|x| x.split(' ').next().unwrap().parse::<i64>().unwrap()).sum();
+    assert_eq!(sum, r.score, "one score, and the reasons are the whole of it");
+    for x in &r.reasons {
+        assert!(!x.contains("geo mix") && !x.contains("SE40") && !x.contains('/') || x.contains("EU/EEA"), "{x}");
+    }
 }
