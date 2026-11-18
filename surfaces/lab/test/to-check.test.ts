@@ -1,5 +1,7 @@
 // To check starts with nothing chosen. An empty tick set confirms zero facts.
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Setup } from '../src/app/words';
 import type { Claim, Screen } from '../src/today/today';
@@ -71,7 +73,9 @@ describe('To check', () => {
   });
 
   it('keeps the confirm bar on screen, with a quiet disabled button at least 44px', () => {
-    const css = readFileSync(new URL('../live/app.css', import.meta.url), 'utf8');
+    // Stryker's in-place backup rewrites import.meta.url into .stryker-tmp, and live/app.css is not copied there.
+    const here = fileURLToPath(import.meta.url).replace(/\/\.stryker-tmp\/backup-[^/]+/, '');
+    const css = readFileSync(join(dirname(here), '../live/app.css'), 'utf8');
     expect(css).toMatch(/\.confirm-bar \{[^}]*position:\s*fixed/);
     expect(css).toMatch(/\.confirm-bar \{[^}]*z-index:\s*13/);
     expect(css).toMatch(/\.confirm-bar button \{[^}]*min-height:\s*52px/);
