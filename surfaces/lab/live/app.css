@@ -347,7 +347,7 @@ button.waking { position: relative; overflow: hidden } button.waking::after { co
 .picks { display: grid; gap: 6px }
 .pick-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 12px 10px 10px; border-radius: 14px;
   background: color-mix(in srgb, var(--good-soft) 70%, var(--surface)); border: 1px solid color-mix(in srgb, var(--good) 22%, var(--line)); transition: background-color .2s, opacity .2s, border-color .2s }
-.pick-row.off { background: var(--surface); border-color: var(--line); opacity: .72 }
+.pick-row.off { background: var(--surface); border-color: var(--line); opacity: 1 }
 .pick-row label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; cursor: pointer; min-height: var(--tap) }
 .pick-row input { position: absolute; opacity: 0; width: 1px; height: 1px }
 .tick-box { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; background: var(--surface) }
@@ -357,16 +357,20 @@ button.waking { position: relative; overflow: hidden } button.waking::after { co
 .pick-row .t { display: grid; gap: 1px; min-width: 0 } .pick-row .t b { font-weight: 650; overflow-wrap: anywhere } .pick-row .t small { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere }
 .pick-row .more { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end } .pick-row .more > ol, .pick-row .more > li, .pick-row .more > .fact { flex-basis: 100% }
 .pick-row .copies { grid-column: 1 / -1 }
-.confirm-bar { position: sticky; bottom: 14px; z-index: 6; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 14px 12px 18px; border-radius: 22px;
-  background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(12px); border: 1px solid var(--line); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .45) }
-.confirm-bar p { font-size: 15px } .confirm-bar b { font-size: 18px }
-@media (max-width: 820px) { .confirm-bar { bottom: 78px } .confirm-bar button { flex: 1 1 100% } .pick-row { grid-template-columns: 1fr } .pick-row .more { justify-content: flex-start; padding-left: 38px } }
+.confirm-bar { position: fixed; z-index: 13; left: max(20px, calc((100vw - 1120px) / 2 + 20px)); right: max(20px, calc((100vw - 1120px) / 2 + 20px)); bottom: 14px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 14px 12px 18px; border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(12px); border: 1px solid var(--line); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .45) }
+.confirm-bar p { font-size: 15px; margin: 0 } .confirm-bar b { font-size: 18px }
+.confirm-bar button { min-height: 52px }
+.confirm-bar button[disabled] { background: var(--surface-2); color: var(--ink-2); border-color: var(--line-strong); box-shadow: none; opacity: 1; filter: none; cursor: default }
+.confirm-bar button[disabled]:hover { transform: none; filter: none; background: var(--surface-2); color: var(--ink-2); border-color: var(--line-strong) }
+main:has(.confirm-bar) { padding-bottom: 140px }
+@media (max-width: 820px) { .confirm-bar { left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom)) } .confirm-bar button { flex: 1 1 100% } .pick-row { grid-template-columns: 1fr } .pick-row .more { justify-content: flex-start; padding-left: 38px } main:has(.confirm-bar) { padding-bottom: calc(248px + env(safe-area-inset-bottom)) } }
 @media (prefers-reduced-motion: no-preference) {
   .pick-row input:checked + .tick-box { animation: tick-pop .28s cubic-bezier(.3, 1.6, .5, 1) }
   @keyframes tick-pop { 50% { transform: scale(1.18) } }
   main.enter .picks > li { animation: rise .3s var(--ease) both; animation-delay: calc(var(--i, 0) * 22ms) }
 }
 .nav a { white-space: nowrap }
-/* Kani steps aside for the confirm bar (and its bubble never covers the button) */
-body:has(.confirm-bar) .kani { bottom: 16px } body:has(.confirm-bar) .confirm-bar { padding-right: 116px }
-@media (max-width: 820px) { body:has(.confirm-bar) .kani { bottom: 84px } body:has(.confirm-bar) .confirm-bar { padding-right: 70px } }
+/* Kani sits above the confirm bar so the button stays clear. */
+body:has(.confirm-bar) .kani { bottom: 112px }
+@media (max-width: 820px) { body:has(.confirm-bar) .kani { bottom: calc(232px + env(safe-area-inset-bottom)) } }

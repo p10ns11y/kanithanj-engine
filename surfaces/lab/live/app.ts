@@ -23,7 +23,7 @@ let route: Route = parseRoute(location.hash);
 let screen: Screen | null = null;
 let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt: false, canAdd: false, ownJobs: false };
 let live: { packs: Pack[]; applications: AppRow[]; today: string } = { packs: [], applications: [], today: new Date().toISOString().slice(0, 10) };
-const openGroups = new Set<string>(), unticked = new Set<string>();
+const openGroups = new Set<string>(), ticked = new Set<string>();
 let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' }, hints: ExtraState = 'off';
 let rows: Posting[] = [], onToday = new Set<string>();
 // When the core's current question (reject, fix) appeared on screen; see src/today/gate.ts.
@@ -120,7 +120,7 @@ function html(): string {
   if (route.name === 'applications') return V.applicationsView(live.applications ?? []);
   if (route.name === 'apply') { const a = applyingView(); return a ? V.applyView(a) : V.loading(2); }
   if (!screen) return V.loading();
-  return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing, openGroups, unticked);
+  return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing, openGroups, ticked);
 }
 // Redraw, keeping the keyboard focus on the same control and the page where it was.
 function render() {
@@ -367,7 +367,7 @@ document.addEventListener('click', (e) => {
   if (d.cmd !== undefined) return command(d.cmd);
   if (d.pickAll !== undefined || d.pickNone !== undefined) {
     const sec = d.pickAll ?? d.pickNone;
-    for (const i of main.querySelectorAll<HTMLInputElement>(`input[data-pick][data-sec="${CSS.escape(sec!)}"]`)) d.pickAll !== undefined ? unticked.delete(i.dataset.pick!) : unticked.add(i.dataset.pick!);
+    for (const i of main.querySelectorAll<HTMLInputElement>(`input[data-pick][data-sec="${CSS.escape(sec!)}"]`)) d.pickAll !== undefined ? ticked.add(i.dataset.pick!) : ticked.delete(i.dataset.pick!);
     return render();
   }
   if (d.confirm !== undefined) return confirmTicked(t as HTMLButtonElement);
@@ -395,7 +395,7 @@ document.addEventListener('submit', (e) => {
 // First run: a file he picks is read here and handed to the bridge as text.
 document.addEventListener('change', async (e) => {
   const i = e.target as HTMLInputElement, kind = i.dataset?.add, file = i.files?.[0];
-  if (i.dataset?.pick !== undefined) { i.checked ? unticked.delete(i.dataset.pick) : unticked.add(i.dataset.pick); i.closest('.pick-row')?.classList.toggle('off', !i.checked); return pickBar(); }
+  if (i.dataset?.pick !== undefined) { i.checked ? ticked.add(i.dataset.pick) : ticked.delete(i.dataset.pick); i.closest('.pick-row')?.classList.toggle('off', !i.checked); return pickBar(); }
   if (!kind || !file) return;
   startSaid = 'Reading the file…'; render();
   const r = await req('/api/add', { kind, text: await file.text() });
@@ -405,12 +405,12 @@ document.addEventListener('change', async (e) => {
   render();
 });
 
-// ---------- one yes for the list he read ----------
+// ---------- confirm only the rows he ticked ----------
 function pickBar() {
   const boxes = [...main.querySelectorAll<HTMLInputElement>('input[data-pick]')], on = boxes.filter((b) => b.checked).length;
   const n = document.getElementById('pick-n'), b = main.querySelector<HTMLButtonElement>('[data-confirm]');
   if (n) n.textContent = String(on);
-  if (b) { b.disabled = !on; b.textContent = on ? `Confirm ${on} as true` : 'Tick something to confirm'; }
+  if (b) { b.disabled = !on; b.textContent = on ? `Confirm ${on} as true` : 'Choose what is true'; }
 }
 function confirmTicked(btn: HTMLButtonElement) {
   const ids = [...main.querySelectorAll<HTMLInputElement>('input[data-pick]:checked')].flatMap((i) => (i.dataset.ids ?? '').split(' ').filter(Boolean));
@@ -419,7 +419,7 @@ function confirmTicked(btn: HTMLButtonElement) {
   busy = busy.then(async () => {
     const r = await req('/api/command', { text: `:verify-all ${ids.join(' ')}` });
     if (!r.ok) { const v = await req('/api/view'); if (v.ok) show(v.j); return; }
-    unticked.clear(); took(r.j);
+    ticked.clear(); took(r.j);
     mood.send({ type: 'sent' }); say(r.j.screen?.view?.notice?.text ?? 'Confirmed.', 6000);
     void refreshSetup();
   });

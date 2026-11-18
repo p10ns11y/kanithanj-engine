@@ -102,13 +102,13 @@ export function todayView(s: Screen, setup: Setup, today: string, w: Welcome = {
 // Fact buttons name the fact by its id (an ex command), never by its place in the list: the list can change under a
 // tap (a re-sort, another tab, a quick second tap), and a place would then point at a different fact.
 const ACT: Record<string, [string, string]> = { yes: ['verify', 'Yes, true'], no: ['reject', 'Not true'], reopen: ['reopen', 'Check again'] };
-// ---------- To check: read once, one yes ----------
-// Everything waiting, in a few calm sections, one row per thing (a skill once, a role once). Every row starts ticked:
-// he unticks what is not right and confirms the rest with one button. Unticked rows simply wait; "Not true" (final)
-// and "Fix" stay one tap away on each row.
+// ---------- To check: he chooses what is true ----------
+// Everything waiting, in a few calm sections, one row per thing (a skill once, a role once). Nothing starts ticked.
+// He ticks what is true and confirms only that. Unticked rows wait. "Not true" (final) and "Fix" stay on each row
+// and still ask first. "Tick all" is a choice for one section; it never runs as the page opens.
 type Card = (it: Screen['items'][number], i: number) => string;
 const SECTIONS: [string, string][] = [['roles', 'Your roles'], ['skills', 'Skills'], ['projects', 'Projects'], ['cv', 'From your CV'], ['other', 'Other facts'], ['more', 'More evidence for skills you already confirmed']];
-function review(s: Screen, groups: ReturnType<typeof groupFacts<Screen['items'][number]>>, sure: Set<string>, card: Card, fixing: string | null, open: Set<string>, unticked: Set<string>): string {
+function review(s: Screen, groups: ReturnType<typeof groupFacts<Screen['items'][number]>>, sure: Set<string>, card: Card, fixing: string | null, open: Set<string>, ticked: Set<string>): string {
   type Row = { key: string; sec: string; ids: string[]; title: string; sub: string; extra: string };
   const rows: Row[] = groups.map((g) => {
     if (g.type === 'one') {
@@ -124,20 +124,26 @@ function review(s: Screen, groups: ReturnType<typeof groupFacts<Screen['items'][
     const more = sure.has(g.key);
     return { key: `skill:${g.key}`, sec: more ? 'more' : 'skills', ids: claims.map((c) => c.id), title: g.name, sub: more ? `Already confirmed, so it counts · ${foundIn(claims)}` : foundIn(claims), extra: `<button class="mini" data-group="${esc(g.key)}" aria-expanded="${shown}">${shown ? 'Hide' : `See ${g.items.length}`}</button>${copies}` };
   });
-  const ticked = rows.filter((r) => !unticked.has(r.key)), n = ticked.reduce((a, r) => a + r.ids.length, 0);
+  const chosen = rows.filter((r) => ticked.has(r.key)), n = chosen.length;
   const secs = SECTIONS.map(([id, name]) => {
     const rs = rows.filter((r) => r.sec === id); if (!rs.length) return '';
     return `<section class="review-sec"><header><h2>${esc(name)} <small>${rs.length}</small></h2><span class="row"><button class="mini" data-pick-all="${id}">Tick all</button><button class="mini" data-pick-none="${id}">Untick all</button></span></header>
-      <ol class="picks">${rs.map((r, i) => `<li class="pick-row${unticked.has(r.key) ? ' off' : ''}" style="--i:${Math.min(i, 14)}"><label><input type="checkbox" data-pick="${esc(r.key)}" data-sec="${id}" data-ids="${esc(r.ids.join(' '))}"${unticked.has(r.key) ? '' : ' checked'}><span class="tick-box" aria-hidden="true"></span><span class="t"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span></label><span class="more">${r.extra}</span></li>`).join('')}</ol></section>`;
+      <ol class="picks">${rs.map((r, i) => {
+        const on = ticked.has(r.key);
+        return `<li class="pick-row${on ? '' : ' off'}" style="--i:${Math.min(i, 14)}"><label><input type="checkbox" data-pick="${esc(r.key)}" data-sec="${id}" data-ids="${esc(r.ids.join(' '))}"${on ? ' checked' : ''}><span class="tick-box" aria-hidden="true"></span><span class="t"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span></label><span class="more">${r.extra}</span></li>`;
+      }).join('')}</ol></section>`;
   }).join('');
   const asks = rows.filter((r) => r.sec !== 'more').length, extra = rows.length - asks;
-  return `<p class="lead">${asks ? `${asks} ${asks === 1 ? 'thing needs' : 'things need'} your answer${extra ? `, plus ${extra} more ${extra === 1 ? 'piece' : 'pieces'} of evidence for skills you already confirmed` : ''}. Read them once, untick anything that is not right, and confirm the rest in one go.` : `Only more evidence for skills you already confirmed is left (${extra}). Confirm it in one go, or leave it.`}</p>
+  const lead = asks
+    ? `${asks} ${asks === 1 ? 'thing needs' : 'things need'} your answer${extra ? `, plus ${extra} more ${extra === 1 ? 'piece' : 'pieces'} of evidence for skills you already confirmed` : ''}. Tick only what is true. Nothing is confirmed until you do.`
+    : `Only more evidence for skills you already confirmed is left (${extra}). Tick only what is true, or leave it.`;
+  return `<p class="lead">${lead}</p>
     ${saidLine(s)}${secs}
-    <div class="confirm-bar" role="region" aria-label="Confirm"><p><b id="pick-n">${ticked.length}</b> of ${rows.length} ticked<span class="quiet"> · unticked ones wait here for later</span></p>
-    <button class="primary big" data-confirm${ticked.length ? '' : ' disabled'} data-k="confirm">${ticked.length ? `Confirm ${ticked.length} as true` : 'Tick something to confirm'}</button></div>`;
+    <div class="confirm-bar" role="region" aria-label="Confirm"><p><b id="pick-n">${n}</b> of ${rows.length} ticked<span class="quiet"> · unticked ones wait here for later</span></p>
+    <button class="primary big" data-confirm${n ? '' : ' disabled'} data-k="confirm">${n ? `Confirm ${n} as true` : 'Choose what is true'}</button></div>`;
 }
 
-export function factsView(s: Screen, setup: Setup, fixing: string | null, open: Set<string> = new Set(), unticked: Set<string> = new Set()): string {
+export function factsView(s: Screen, setup: Setup, fixing: string | null, open: Set<string> = new Set(), ticked: Set<string> = new Set()): string {
   const all = s.view.screen === 'profile', toCheck = setup.answer ?? setup.facts.check ?? 0, m = factsMeter(setup.facts);
   const meter = m.total ? `<div class="meter" role="img" aria-label="${esc(m.text)}"><span style="--p:${Math.round((m.done / m.total) * 100)}"></span></div><p class="small quiet">${esc(m.text)}</p>` : '';
   const top = `<header class="head"><h1>Your facts</h1><p class="quiet">Only facts you confirm count towards a job’s score or go into an answer. Nothing is deleted.</p>${meter}</header>
@@ -153,7 +159,7 @@ export function factsView(s: Screen, setup: Setup, fixing: string | null, open: 
     return `<li style="--i:${Math.min(i, 12)}" class="fact${f.actions.length ? '' : ' done'}"${i === s.view.cursor ? ' aria-current="true"' : ''}><div class="top-line"><span class="small quiet">${esc(f.kind)}</span>${chip({ text: f.status, tone: f.tone })}</div><h3>${esc(f.title)}</h3>${f.quote ? `<blockquote>“${esc(f.quote)}”<br><span class="small">Source: ${esc(f.from)}</span></blockquote>` : `<p class="small quiet">${esc(f.from)}</p>`}${acts}</li>`;
   };
   const sure = new Set(setup.confirmed ?? []);
-  if (!all) return `${top}${review(s, groupFacts(s.items), sure, card, fixing, open, unticked)}`;
+  if (!all) return `${top}${review(s, groupFacts(s.items), sure, card, fixing, open, ticked)}`;
   // On "To check", skills already confirmed elsewhere go last: their copies add evidence, they are not new questions.
   const groups = groupFacts(s.items, all), later = (g: (typeof groups)[number]) => (!all && g.type === 'skill' && sure.has(g.key) ? 1 : 0);
   const cards = [...groups].sort((a, b) => later(a) - later(b)).map((g) => {
