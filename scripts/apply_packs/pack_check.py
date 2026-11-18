@@ -51,9 +51,19 @@ def value_text(v):
     return str(v)
 
 
+# A date right after a record verb says when something was written down, not when he starts:
+# "Start date wording: decided 30 Oct 2026 by ..." is a record of the decision.
+RECORD = re.compile(r"\b(?:decided|updated|verified|checked|audited|rewritten|recorded|read)(?:\s+on)?\s*$", re.I)
+
+
 def contradicts(line, allowed):
     for m in START.finditer(line):
-        for d in dates(line[m.end():m.end() + WINDOW]):
+        window = line[m.end():m.end() + WINDOW]
+        for dm in DATE.finditer(window):
+            t = dm.group(0)
+            if t.strip().lower() == "may" or RECORD.search(window[:dm.start()]):
+                continue
+            d = norm(t)
             if not any(d == a or d in a or a in d for a in allowed):
                 return True
     return False
