@@ -266,7 +266,7 @@ enum Cmd {
     Today {
         #[arg(long)]
         run: String,
-        /// Hard-rule profile; default <data-dir>/profile.json.
+        /// Hard-rule profile. Default: <data-dir>/profile.json, else the built-in default (max_age_days 21, daily_cap 3).
         #[arg(long)]
         profile: Option<PathBuf>,
         /// Real-data dir outside the repo (or $KANITHANJ_DATA_DIR): postings/profile/history/scores.json.
@@ -643,7 +643,7 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize, general: Opti
     Ok(())
 }
 
-fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
+fn cmd_today(c: &mut Ctx, profile: Option<&Path>, t: &TodayOpts) -> Result<(), String> {
     let history = t.history;
     let posts: Vec<Posting> = match t.postings {
         Some(p) => {
@@ -655,7 +655,20 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
         }
         None => load_postings(&c.load("postings.json")?.unwrap_or(json!([])), &c.now)?.0,
     };
-    let prof_v = read_json(profile)?;
+    let (prof_v, label) = match profile {
+        Some(p) => (read_json(p)?, format!("profile: {}", p.display())),
+        None => {
+            let d = Profile::default();
+            (
+                serde_json::to_value(&d).map_err(|e| e.to_string())?,
+                format!(
+                    "profile: default (max_age_days {}, daily_cap {}, max_active_per_firm {}, reject_window_days {})",
+                    d.max_age_days, d.daily_cap, d.max_active_per_firm, d.reject_window_days
+                ),
+            )
+        }
+    };
+    let _ = writeln!(c.out, "{label}");
     let prof: Profile = serde_json::from_value(prof_v.clone()).map_err(|e| e.to_string())?;
     c.save("profile.json", &prof_v)?;
     let hist: Vec<HistoryRow> = match history {
@@ -1108,7 +1121,7 @@ fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, Strin
     let h = f.join("history.json");
     cmd_today(
         &mut c,
-        &f.join("profile.json"),
+        Some(&f.join("profile.json")),
         &TodayOpts { history: Some(&h), history_source: "flag", postings: None, scores: None, top: 5 },
     )?;
     let top = survivors(&c)?.first().map(|p| p.posting_id.clone()).ok_or("no survivors")?;
@@ -1190,9 +1203,9 @@ fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
         None => (None, "none"),
     };
     let (ps, sc) = (pick(postings, "postings.json"), pick(scores, "scores.json"));
-    let prof = pick(profile, "profile.json").ok_or("today: --profile or --data-dir needed")?;
+    let prof = pick(profile, "profile.json");
     let o = TodayOpts { history: h, history_source: source, postings: ps.as_deref(), scores: sc.as_deref(), top: *top };
-    cmd_today(c, &prof, &o)
+    cmd_today(c, prof.as_deref(), &o)
 }
 
 /// `why`: rules-only reasons when the id is in the data dir's queue, else the run store.
