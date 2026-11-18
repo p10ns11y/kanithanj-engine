@@ -107,6 +107,36 @@ fn submitted_status_matches_case_insensitively() {
 }
 
 #[test]
+fn remote_sensing_engineer_keeps_remote_in_the_title_key() {
+    let same = judge_one(
+        "Northwind",
+        "Remote Sensing Engineer",
+        r#"{"company":"Northwind","role":"Remote Sensing Engineer","link":"https://jobs.example.test/n/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}"#,
+    );
+    assert_eq!(same.blocks.len(), 1, "{same:?}");
+    let other = judge_one(
+        "Northwind",
+        "Remote Sensing Engineer",
+        r#"{"company":"Northwind","role":"Sensing Engineer","link":"https://jobs.example.test/n/2","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}"#,
+    );
+    assert!(other.blocks.is_empty(), "{other:?}");
+}
+
+#[test]
+fn later_row_wins_when_the_link_only_differs_by_host_slash_or_application() {
+    let rows = parse_ledger(
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://Jobs.Example.Test/n/1/application","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1/","status":"prepared","submit_time":"2026-10-02T00:00:00Z"}
+{"company":"Northwind","role":"Platform Engineer","link":"https://jobs.example.test/n/2","status":"submitted","submit_time":"2026-10-03T00:00:00Z"}"#,
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let backend = rows.iter().find(|r| r.role == "Backend Engineer").unwrap();
+    assert_eq!(backend.status, "prepared");
+    assert_eq!(backend.date, "2026-10-02");
+}
+
+#[test]
 fn later_row_for_the_same_link_replaces_the_earlier_status() {
     let corrected = judge_one(
         "Northwind",

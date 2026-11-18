@@ -100,7 +100,7 @@ pub fn parse_ledger(text: &str) -> Result<Vec<Prior>, String> {
             date,
             source: "ledger".into(),
         };
-        let link = v["link"].as_str().unwrap_or("").trim().to_string();
+        let link = link_key(v["link"].as_str().unwrap_or(""));
         if !link.is_empty() {
             if let Some(&idx) = by_link.get(&link) {
                 out[idx] = prior;
@@ -111,6 +111,54 @@ pub fn parse_ledger(text: &str) -> Result<Vec<Prior>, String> {
         out.push(prior);
     }
     Ok(out)
+}
+
+/// Latest-row identity: lowercase host, no trailing slash, no trailing `/application`.
+fn link_key(raw: &str) -> String {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return String::new();
+    }
+    let Some((scheme, rest)) = raw.split_once("://") else {
+        return raw.to_string();
+    };
+    let (authority, path_and_more) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let (userinfo, hostport) = match authority.rsplit_once('@') {
+        Some((user, host)) => (Some(user), host),
+        None => (None, authority),
+    };
+    let (host, port) = split_host_port(hostport);
+    let (path, suffix) = match path_and_more.find(['?', '#']) {
+        Some(i) => (&path_and_more[..i], &path_and_more[i..]),
+        None => (path_and_more, ""),
+    };
+    let mut path = path.trim_end_matches('/').to_string();
+    const APPLICATION: &str = "/application";
+    if path.len() >= APPLICATION.len() && path.to_ascii_lowercase().ends_with(APPLICATION) {
+        path.truncate(path.len() - APPLICATION.len());
+        while path.ends_with('/') {
+            path.pop();
+        }
+    }
+    let user = userinfo.map(|u| format!("{u}@")).unwrap_or_default();
+    format!("{scheme}://{user}{host}{port}{path}{suffix}")
+}
+
+fn split_host_port(hostport: &str) -> (String, String) {
+    if hostport.starts_with('[') {
+        if let Some(end) = hostport.find(']') {
+            return (hostport[..=end].to_ascii_lowercase(), hostport[end + 1..].to_string());
+        }
+    }
+    if let Some((host, port)) = hostport.rsplit_once(':') {
+        if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) {
+            return (host.to_ascii_lowercase(), format!(":{port}"));
+        }
+    }
+    (hostport.to_ascii_lowercase(), String::new())
 }
 
 const FORBIDDEN_EXACT: &[&str] = &["from", "to", "subject", "html", "text"];

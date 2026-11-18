@@ -844,11 +844,8 @@ fn dedupe_drop_detail(text: &str) -> String {
 }
 
 fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
-    let priors = if t.skip_dedupe {
-        let reason = clean_reason(t.reason, "dedupe: --skip-dedupe needs a reason")?;
-        record_skip(&c.home, &c.now, "", "", &reason)?;
-        let _ = writeln!(c.out, "dedupe skipped: {reason}");
-        None
+    let skip_reason = if t.skip_dedupe {
+        Some(clean_reason(t.reason, "dedupe: --skip-dedupe needs a reason")?)
     } else {
         if t.force_company.is_some() != t.force_role.is_some() {
             return Err("today: --force-company and --force-role are both required".into());
@@ -858,8 +855,10 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
         } else if t.reason.map(str::trim).is_some_and(|s| !s.is_empty()) {
             return Err("today: --reason needs --force-company and --force-role, or --skip-dedupe".into());
         }
-        Some(read_priors(t.ledger, t.confirmations)?)
+        None
     };
+    // A missing or unreadable ledger fails here, before any event is written.
+    let priors = if skip_reason.is_some() { None } else { Some(read_priors(t.ledger, t.confirmations)?) };
     let history = t.history;
     let posts: Vec<Posting> = match t.postings {
         Some(p) => {
@@ -878,18 +877,26 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
         Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| format!("{}: {e}", h.display()))?,
         None => vec![],
     };
+    if let Some(reason) = &skip_reason {
+        if posts.is_empty() {
+            record_skip(&c.home, &c.now, "all", "all", reason)?;
+        } else {
+            for p in &posts {
+                record_skip(&c.home, &c.now, &p.firm, &p.title, reason)?;
+            }
+        }
+        let _ = writeln!(c.out, "dedupe skipped: {reason}");
+    }
     c.emit(c.ev("pick", "running").model("det:rules@1").data(json!({
         "candidates_in": posts.len(),
         "history_source": t.history_source
     })))?;
-    // Dedupe before the daily cap, so a blocked row frees a slot for the next posting.
-    // Same-firm guard still runs inside the rules. Scores cap after dedupe, keeping the best that remain.
-    let uncapped = Profile { daily_cap: usize::MAX, ..prof.clone() };
-    let mut o = apply_hard_rules(&posts, &uncapped, &hist, &c.now)?;
-    if let Some((ledger, confirms)) = priors.as_ref() {
-        let passed = std::mem::take(&mut o.survivors);
+    // Dedupe before the hard rules, so a blocked row never takes a same-firm slot and keeps the dedupe reason.
+    // The daily cap runs after the guard, so a freed slot can still be filled.
+    let mut dedupe_drops = Vec::new();
+    let posts = if let Some((ledger, confirms)) = priors.as_ref() {
         let mut kept = Vec::new();
-        for p in passed {
+        for p in posts {
             let forced =
                 t.force_company.zip(t.force_role).is_some_and(|(co, role)| same_pair(co, role, &p.firm, &p.title));
             match enforce_dedupe(
@@ -914,12 +921,17 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
                 Err(text) => {
                     let detail = dedupe_drop_detail(&text);
                     let _ = write!(c.out, "{text}");
-                    o.drops.push(Drop { posting_id: p.posting_id, reason: DropReason::Dedupe, detail });
+                    dedupe_drops.push(Drop { posting_id: p.posting_id, reason: DropReason::Dedupe, detail });
                 }
             }
         }
-        o.survivors = kept;
-    }
+        kept
+    } else {
+        posts
+    };
+    let uncapped = Profile { daily_cap: usize::MAX, ..prof.clone() };
+    let mut o = apply_hard_rules(&posts, &uncapped, &hist, &c.now)?;
+    o.drops.extend(dedupe_drops);
     let mut ranked = None;
     if let Some(sp) = t.scores {
         let r = rank_shortlist(&o.survivors, &read_json(sp)?, t.top.min(prof.daily_cap))?;

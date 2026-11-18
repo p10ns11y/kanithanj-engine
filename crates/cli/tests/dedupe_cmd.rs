@@ -396,3 +396,179 @@ fn dedupe_runs_before_the_daily_cap() {
     assert!(!out.lines().any(|l| l.contains("Acme Synthetic —")), "{out}");
     assert!(out.contains("dedupe block: Acme Synthetic / Backend Engineer"), "{out}");
 }
+
+#[test]
+fn applied_role_newer_does_not_take_the_firm_slot_from_a_different_role() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (posts, prof) = posts(
+        h,
+        r#"[
+          {"url":"https://jobs.example.test/acme/backend","title":"Backend Engineer","company":"Acme","location":"Stockholm","posted":"2026-10-22"},
+          {"url":"https://jobs.example.test/acme/product","title":"Product Engineer","company":"Acme","location":"Stockholm","posted":"2026-10-20"}
+        ]"#,
+    );
+    let ledger = h.join("applied.jsonl");
+    fs::write(
+        &ledger,
+        r#"{"company":"Acme","role":"Backend Engineer","link":"https://jobs.example.test/acme/old","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+"#,
+    )
+    .unwrap();
+    let out = k(
+        h,
+        &["today", "--run", "run-firm", "--profile", &prof, "--postings", &posts, "--ledger", ledger.to_str().unwrap()],
+    )
+    .unwrap();
+    assert!(out.contains("Product Engineer"), "{out}");
+    assert!(!out.lines().any(|l| l.contains("— Backend Engineer")), "{out}");
+    let drops: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(h.join("store/run-firm/drops.json")).unwrap()).unwrap();
+    let rows = drops.as_array().unwrap();
+    assert!(
+        rows.iter().any(|row| row["reason"] == "dedupe" && row["detail"].as_str().unwrap().contains("Backend")),
+        "{drops}"
+    );
+    assert!(rows.iter().all(|row| !row["detail"].as_str().unwrap_or("").contains("same-firm guard")), "{drops}");
+}
+
+#[test]
+fn newer_repost_is_dropped_with_the_dedupe_reason_not_the_firm_guard() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (posts, prof) = posts(
+        h,
+        r#"[{"url":"https://jobs.example.test/acme/repost","title":"Backend Engineer","company":"Acme","location":"Stockholm","posted":"2026-10-22"}]"#,
+    );
+    let ledger = h.join("applied.jsonl");
+    fs::write(
+        &ledger,
+        r#"{"company":"Acme","role":"Backend Engineer","link":"https://jobs.example.test/acme/old","status":"submitted","submit_time":"2026-09-01T00:00:00Z"}
+"#,
+    )
+    .unwrap();
+    let hist = h.join("history.json");
+    fs::write(&hist, r#"[{"firm":"Acme","title":"Data Engineer","outcome":"applied","at":"2026-10-01T00:00:00Z"}]"#)
+        .unwrap();
+    let out = k(
+        h,
+        &[
+            "today",
+            "--run",
+            "run-repost",
+            "--profile",
+            &prof,
+            "--postings",
+            &posts,
+            "--history",
+            hist.to_str().unwrap(),
+            "--ledger",
+            ledger.to_str().unwrap(),
+        ],
+    )
+    .unwrap();
+    assert!(!out.lines().any(|l| l.contains("— Backend Engineer")), "{out}");
+    let drops: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(h.join("store/run-repost/drops.json")).unwrap()).unwrap();
+    let row =
+        drops.as_array().unwrap().iter().find(|d| d["detail"].as_str().unwrap_or("").contains("Backend")).unwrap();
+    assert_eq!(row["reason"], "dedupe", "{row}");
+    assert!(!row["detail"].as_str().unwrap().contains("same-firm guard"), "{row}");
+}
+
+#[test]
+fn a_missing_ledger_file_and_a_broken_line_fail_closed() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let missing = h.join("missing-ledger.jsonl");
+    let err =
+        k(h, &["dedupe", "--company", "Acme", "--role", "Backend Engineer", "--ledger", missing.to_str().unwrap()])
+            .unwrap_err();
+    assert!(err.contains("missing-ledger.jsonl"), "{err}");
+    let broken = h.join("broken.jsonl");
+    fs::write(&broken, "{not json\n").unwrap();
+    let err =
+        k(h, &["dedupe", "--company", "Acme", "--role", "Backend Engineer", "--ledger", broken.to_str().unwrap()])
+            .unwrap_err();
+    assert!(err.contains("ledger line"), "{err}");
+    let (posts, prof) = posts(
+        h,
+        r#"[{"url":"https://jobs.example.test/acme/1","title":"Backend Engineer","company":"Acme","location":"Stockholm","posted":"2026-10-20"}]"#,
+    );
+    let err = k(
+        h,
+        &[
+            "today",
+            "--run",
+            "run-missing",
+            "--profile",
+            &prof,
+            "--postings",
+            &posts,
+            "--ledger",
+            missing.to_str().unwrap(),
+        ],
+    )
+    .unwrap_err();
+    assert!(err.contains("missing-ledger.jsonl"), "{err}");
+}
+
+#[test]
+fn today_skip_dedupe_records_each_company_and_role() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (postings, prof) = posts(
+        h,
+        r#"[
+          {"url":"https://jobs.example.test/acme/1","title":"Backend Engineer","company":"Acme","location":"Stockholm","posted":"2026-10-22"},
+          {"url":"https://jobs.example.test/nw/1","title":"Platform Engineer","company":"Northwind","location":"Remote","posted":"2026-10-21"}
+        ]"#,
+    );
+    k(
+        h,
+        &[
+            "today",
+            "--run",
+            "run-skip-rows",
+            "--profile",
+            &prof,
+            "--postings",
+            &postings,
+            "--skip-dedupe",
+            "--reason",
+            "fixture has no ledger",
+        ],
+    )
+    .unwrap();
+    let recorded = fs::read_to_string(h.join("dedupe-force.jsonl")).unwrap();
+    let lines: Vec<serde_json::Value> =
+        recorded.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert!(
+        lines.iter().any(|l| l["company"] == "Acme" && l["role"] == "Backend Engineer" && l["skip_dedupe"] == true),
+        "{recorded}"
+    );
+    assert!(lines.iter().any(|l| l["company"] == "Northwind" && l["role"] == "Platform Engineer"), "{recorded}");
+
+    let empty = tempfile::tempdir().unwrap();
+    let (none, empty_prof) = posts(empty.path(), "[]");
+    k(
+        empty.path(),
+        &[
+            "today",
+            "--run",
+            "run-skip-all",
+            "--profile",
+            &empty_prof,
+            "--postings",
+            &none,
+            "--skip-dedupe",
+            "--reason",
+            "no rows today",
+        ],
+    )
+    .unwrap();
+    let recorded = fs::read_to_string(empty.path().join("dedupe-force.jsonl")).unwrap();
+    let line: serde_json::Value = serde_json::from_str(recorded.lines().next().unwrap()).unwrap();
+    assert_eq!(line["company"], "all");
+    assert_eq!(line["role"], "all");
+}
