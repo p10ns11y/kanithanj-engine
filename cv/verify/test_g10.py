@@ -28,6 +28,8 @@ class G10Tests(unittest.TestCase):
         result = gate_g10(RELEASE, None, "SI systems", "SI")
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("claims file not found", result["detail"])
+        self.assertIn("KANITHANJ_CV_CLAIMS", result["detail"])
+        self.assertIn("cv-claims.md", result["detail"])
 
     def test_reads_ids_from_the_claim_column(self) -> None:
         ids = claimed_ids(CLAIMS)

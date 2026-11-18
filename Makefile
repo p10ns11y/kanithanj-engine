@@ -1,7 +1,8 @@
 # make cv: build + verify the CV into a versioned dir. Idempotent: same inputs -> same v<N>, no rebuild.
-# Real data stays local (default path below); the repo only ships fictional fixtures (cv/fixtures/).
+# The default data file is the fictional fixture, which validates. A local file overrides it:
+#   make cv CV_DATA=$HOME/.kanithanj/cv/cv.json
 KANITHANJ ?= cargo run -q -p kanithanj-cli --
-CV_DATA ?= $(HOME)/.kanithanj/cv/cv.json
+CV_DATA ?= cv/fixtures/cv.release.json
 CV_OUT ?= $(HOME)/.kanithanj/cv/out
 CV_TEMPLATE ?= ledger
 CV_W ?= SI

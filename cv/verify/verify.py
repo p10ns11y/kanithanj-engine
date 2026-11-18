@@ -12,7 +12,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
+JSONSCHEMA_HINT = (
+    "jsonschema is not installed. Install it with: pip install -r contract/check/requirements.txt"
+)
+try:
+    from jsonschema import Draft202012Validator
+except ImportError as exc:
+    raise SystemExit(JSONSCHEMA_HINT) from exc
 
 MM_TO_PT = 72.0 / 25.4
 PAGE_H_PT = 297 * MM_TO_PT
@@ -464,7 +470,14 @@ def resolve_claims_path(_cv_root: Path, data_path: Path, explicit: Path | None) 
 
 def gate_g10(data: dict, claims_text: str | None, rendered_text: str, w: str) -> dict:
     if claims_text is None:
-        return {"gate": "G10", "status": "FAIL", "detail": "claims file not found"}
+        return {
+            "gate": "G10",
+            "status": "FAIL",
+            "detail": (
+                "claims file not found: set KANITHANJ_CV_CLAIMS, "
+                "or place cv-claims.md or CLAIMS.md next to the CV data"
+            ),
+        }
     bad = []
     ids = collect_bullet_ids(data)
     table = claimed_ids(claims_text)
@@ -649,6 +662,15 @@ def gate_g11(pdf: Path, data: dict, probes: list[dict], golden_dir: Path | None 
     return {"gate": "G11", "status": "PASS", "detail": "name and email in top 25%; 3mm edges clean"}
 
 
+def schema_error(err) -> str:
+    """JSON path plus the value the schema expected."""
+    path = getattr(err, "json_path", None) or "$"
+    if err.validator == "required" and err.message.startswith("'") and "' is a required property" in err.message:
+        field = err.message.split("'", 2)[1]
+        path = f"{path}.{field}" if path != "$" else f"$.{field}"
+    return f"schema: {path}: {err.message} (expected {err.validator}: {err.validator_value})"
+
+
 def validate_schema(schema_path: Path, data_path: Path) -> None:
     schema = load_json(schema_path)
     Draft202012Validator.check_schema(schema)
@@ -656,7 +678,7 @@ def validate_schema(schema_path: Path, data_path: Path) -> None:
     v = Draft202012Validator(schema)
     errs = sorted(v.iter_errors(data), key=lambda e: e.path)
     if errs:
-        raise SystemExit(f"schema: {errs[0].message}")
+        raise SystemExit(schema_error(errs[0]))
 
 
 def data_rel_for_typ(data_path: Path, cv_root: Path) -> str:
