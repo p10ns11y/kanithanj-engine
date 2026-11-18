@@ -41,10 +41,13 @@ fn rule_closed() {
     assert_eq!(only_drop(p, vec![]), DropReason::Closed);
 }
 #[test]
-fn rule_stale() {
+fn listed_posting_stays_when_older_than_the_age_window() {
     let mut p = post("1", "A", "Engineer");
     p.published_at = Some("2026-09-01T00:00:00Z".into());
-    assert_eq!(only_drop(p, vec![]), DropReason::Stale);
+    p.open = true;
+    let out = apply_hard_rules(&[p], &prof(), &[], NOW).unwrap();
+    assert_eq!(out.survivors.len(), 1, "the source still lists it, so age does not hide it");
+    assert!(out.drops.is_empty());
 }
 #[test]
 fn rule_same_firm_reject() {
@@ -167,9 +170,22 @@ fn cap_and_same_firm_guard_and_recency_order() {
     let ps = [a, post("b", "F2", "Engineer"), post("c", "F2", "Designer"), post("d", "F3", "Engineer"), e];
     let out = apply_hard_rules(&ps, &prof(), &[], NOW).unwrap();
     let ids: Vec<&str> = out.survivors.iter().map(|p| p.posting_id.as_str()).collect();
-    assert_eq!(ids, ["b", "d", "a"]);
+    // Same firm is not a guard until someone has applied. Daily cap still keeps three.
+    assert_eq!(ids, ["b", "c", "d"]);
     let drops: Vec<(&str, DropReason)> = out.drops.iter().map(|d| (d.posting_id.as_str(), d.reason)).collect();
-    assert_eq!(drops, [("c", DropReason::Duplicate), ("e", DropReason::DailyCap)]);
+    assert_eq!(drops, [("a", DropReason::DailyCap), ("e", DropReason::DailyCap)]);
+}
+
+#[test]
+fn same_firm_guard_drops_only_after_an_application() {
+    let open = [post("b", "F2", "Engineer"), post("c", "F2", "Designer")];
+    let kept = apply_hard_rules(&open, &prof(), &[], NOW).unwrap();
+    assert_eq!(kept.survivors.len(), 2, "two open roles, nothing applied");
+    let h = vec![hist("F2", "Writer", "applied", "2026-10-01T00:00:00Z")];
+    let out = apply_hard_rules(&[post("c", "F2", "Designer")], &prof(), &h, NOW).unwrap();
+    assert!(out.survivors.is_empty());
+    assert_eq!(out.drops[0].reason, DropReason::Duplicate);
+    assert!(out.drops[0].detail.contains("same-firm guard"), "{}", out.drops[0].detail);
 }
 
 #[test]

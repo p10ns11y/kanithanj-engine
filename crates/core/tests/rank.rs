@@ -24,10 +24,10 @@ fn reference() -> Vec<String> {
 }
 
 #[test]
-fn hard_rules_drop_only_the_85_day_old_enode_posting() {
+fn listed_enode_stays_though_it_is_85_days_old() {
     let s = survivors();
-    assert_eq!(s.len(), 6);
-    assert!(!s.iter().any(|p| p.posting_id == "enode"));
+    assert_eq!(s.len(), 7);
+    assert!(s.iter().any(|p| p.posting_id == "enode"), "the source still lists it");
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn det_baseline_reproduces_4_of_5_of_the_17_oct_top5() {
 fn rank_rejects_bad_scores_file_and_respects_n() {
     assert!(rank_shortlist(&survivors(), &serde_json::json!({}), 5).is_err());
     assert_eq!(rank_shortlist(&survivors(), &fx("scores.json"), 2).unwrap().len(), 2);
-    assert_eq!(rank_shortlist(&survivors(), &fx("scores.json"), 99).unwrap().len(), 6);
+    assert_eq!(rank_shortlist(&survivors(), &fx("scores.json"), 99).unwrap().len(), 7);
 }
 
 #[test]

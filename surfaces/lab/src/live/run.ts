@@ -19,8 +19,9 @@ export function corePosting(p: Posting, now: string) {
     location: p.location, country: p.region === 'SE' ? 'SE' : null, remote: p.workplace === 'remote', work_permit: 'unknown',
   };
 }
-// The lab's profile for a single chosen posting: no age or cap drop (he already chose it), firm rules as in core.
-export const PROFILE = { max_age_days: 3650, daily_cap: 7, max_active_per_firm: 1, reject_window_days: 90 };
+// Same age window as the core profile. A posting the source still lists stays live (listed beats age);
+// this number is not a second freshness rule.
+export const PROFILE = { max_age_days: 21, daily_cap: 7, max_active_per_firm: 1, reject_window_days: 90 };
 
 const cmd = (args: string[]) => JSON.stringify({ op: 'cmd', args });
 export const loopCmds = {

@@ -88,7 +88,7 @@ describe('live run', () => {
     expect(corePosting(P, 'NOW')).toEqual({ posting_id: postingIdOf(P), url: P.url, firm: 'Acme Inc.', title: 'Eng', source: 'index:ats:ashby', fetched_at: 'NOW', content_hash: '', open: true,
       published_at: '2030-01-02T00:00:00+00:00', location: 'Stockholm', country: 'SE', remote: false, work_permit: 'unknown' });
     expect(corePosting({ ...P, posted: null, region: 'EU', workplace: 'remote', sources: [], status: 'closed' }, 'N')).toMatchObject({ published_at: null, country: null, remote: true, source: 'lab', open: false });
-    expect(PROFILE).toEqual({ max_age_days: 3650, daily_cap: 7, max_active_per_firm: 1, reject_window_days: 90 });
+    expect(PROFILE).toEqual({ max_age_days: 21, daily_cap: 7, max_active_per_firm: 1, reject_window_days: 90 });
   });
   it('loop commands are exactly the R1 loop ones', () => {
     expect(loopCmds.prepare('run-x', 'id', { profile: 'p', postings: 'q' }).map((l) => JSON.parse(l))).toEqual([

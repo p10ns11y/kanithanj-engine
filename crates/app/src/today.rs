@@ -114,6 +114,12 @@ pub struct Row {
     pub location: String,
     pub region: &'static str,
     pub age_days: Option<i64>,
+    /// text_fit score from `surface::assess`. The same number the CLI and MCP report.
+    pub fit_score: Option<f64>,
+    /// Calendar age from `surface::freshness_days`. `None` when the source gave no date.
+    pub freshness_days: Option<i64>,
+    /// The source still lists this posting.
+    pub live: bool,
     pub score: i64,
     pub reasons: Vec<String>,
     pub pending: Vec<String>,
@@ -149,7 +155,44 @@ fn place(reg: &str) -> &'static str {
 
 /// The words every skill reason holds, so `refresh_matches` can find and replace that one line.
 const SKILL_REASON: &str = "of what the job asks is in your confirmed facts";
+/// Confirmed skills as a public graph, so the web scores with the same text_fit inputs as the CLI.
+fn public_skill_profile(p: &Profile) -> Option<String> {
+    let mut lines = Vec::new();
+    let mut seen = BTreeSet::new();
+    for f in &p.facts {
+        if f.status != "verified" {
+            continue;
+        }
+        let slug = f.skill.trim().to_lowercase();
+        if slug.is_empty() {
+            continue;
+        }
+        let id = if slug.starts_with("skill:") { slug.clone() } else { format!("skill:{}", slug.replace(' ', "-")) };
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        lines.push(
+            json!({"id": id, "type": "Skill", "visibility": "public", "label": f.skill, "aliases": [slug]}).to_string(),
+        );
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+fn kanithanj_app_fit(i: &Input<'_>, profile: Option<&str>) -> Option<kanithanj_core::surface::SurfaceFit> {
+    crate::surface_fit(&kanithanj_core::surface::SurfaceInput {
+        title: i.title,
+        description: (!i.description.is_empty()).then_some(i.description),
+        published_at: None,
+        listed: true,
+        now: "1970-01-01T00:00:00Z",
+        profile,
+        claims: None,
+    })
+    .ok()
+}
+
 /// Score one posting with reasons. `None` when a filter excludes it.
+/// `fit_score` and `live` come from `surface::assess`, the same function the CLI and MCP call.
 pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
     static AGENT: OnceLock<Regex> = OnceLock::new();
     static SI: OnceLock<Regex> = OnceLock::new();
@@ -259,6 +302,8 @@ pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
     let m = match_posting(i.parsed, p);
     let sm = (m.skill_match * 20.0).round() as i64;
     add(sm, format!("{:.0}% {SKILL_REASON}", m.skill_match * 100.0));
+    let skill_profile = public_skill_profile(p);
+    let assessed = kanithanj_app_fit(i, skill_profile.as_deref());
     Some(Row {
         id: i.id,
         url: i.url.into(),
@@ -267,6 +312,9 @@ pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
         location: i.location.into(),
         region: reg,
         age_days: i.age_days,
+        fit_score: assessed.as_ref().and_then(|f| f.score),
+        freshness_days: i.age_days,
+        live: assessed.as_ref().is_some_and(|f| f.live),
         score: s.clamp(0, 100),
         reasons: why,
         pending,
@@ -390,14 +438,14 @@ impl Store {
             .map_err(e)?;
         drop(st);
         let day = |s: &str| s.get(..10).or(Some(s)).and_then(|x| chrono::NaiveDate::parse_from_str(x, "%Y-%m-%d").ok());
-        let t = day(today).ok_or("today must be YYYY-MM-DD")?;
+        day(today).ok_or("today must be YYYY-MM-DD")?;
         let mut rows = vec![];
         let mut seen = 0;
         for (id, url, company, title, location, desc, posted) in &raw {
             // Re-parse from the stored text: deterministic, and always the current rules.
             let parsed: Parsed = crate::posting::parse(title, desc);
             seen += 1;
-            let age = posted.as_deref().and_then(day).map(|d| (t - d).num_days());
+            let age = kanithanj_core::surface::freshness_days(posted.as_deref(), today);
             let text = crate::posting::html_to_text(desc);
             let i =
                 Input { id: *id, url, company, title, location, description: &text, parsed: &parsed, age_days: age };

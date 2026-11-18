@@ -104,8 +104,7 @@ pub fn day_of(v: &Value) -> Option<String> {
 }
 
 pub fn age_days(posted: Option<&str>, today: &str) -> Option<i64> {
-    let d = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok();
-    Some((d(today)? - d(posted?)?).num_days())
+    kanithanj_core::surface::freshness_days(posted, today)
 }
 
 fn text<'a>(v: &'a Value, k: &str) -> &'a str {

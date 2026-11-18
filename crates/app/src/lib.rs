@@ -26,6 +26,13 @@ pub const CHARTS: [(&str, &str); 4] = [
     ("first_run", include_str!("../../../contract/statecharts/first-run.json")),
 ];
 
+/// The fit score and freshness the web shows. The CLI and MCP call this same core function.
+pub fn surface_fit(
+    i: &kanithanj_core::surface::SurfaceInput<'_>,
+) -> Result<kanithanj_core::surface::SurfaceFit, String> {
+    kanithanj_core::surface::assess(i)
+}
+
 /// Load a bundled chart by id.
 pub fn bundled(id: &str) -> Result<chart::Chart, String> {
     let (_, src) = CHARTS.iter().find(|(k, _)| *k == id).ok_or_else(|| format!("unknown chart {id}"))?;

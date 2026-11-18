@@ -22,6 +22,13 @@ use std::path::{Path, PathBuf};
 
 pub mod firecrawl;
 
+/// The fit score and freshness every surface reports. MCP and the web call the same core function.
+pub fn surface_fit(
+    i: &kanithanj_core::surface::SurfaceInput<'_>,
+) -> Result<kanithanj_core::surface::SurfaceFit, String> {
+    kanithanj_core::surface::assess(i)
+}
+
 pub mod a2a;
 pub mod acp;
 pub mod agui;
@@ -607,6 +614,11 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize, general: Opti
         )?;
         return Ok(());
     }
+    let profile = prepare_fit::profile_path(&c.home).and_then(|p| std::fs::read_to_string(p).ok());
+    let claims = prepare_fit::claims_path(&c.home, c.claims.as_deref())
+        .ok()
+        .flatten()
+        .and_then(|p| std::fs::read_to_string(p).ok());
     let ranked: Vec<Value> = shown
         .iter()
         .map(|t| json!({"id": t["posting_id"], "firm": t["firm"], "role": t["title"], "where": t["city"], "meets_criteria_pct": t["meets_criteria_pct"], "score": t["score"], "preference_score": t["preference_score"], "general_score": t["general_score"], "combined_score": t["combined_score"], "preference": t["preference"], "general": {"score": t["general"]["score"], "coverage": t["general"]["coverage"], "factors_used": t["general"]["factors_used"], "unknown_factors": t["general"]["unknown_factors"]}, "combined": t["combined"], "vetoed": t["general"]["vetoed"], "thin": t["thin"], "work_rights": t["work_rights"]}))
@@ -615,15 +627,30 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize, general: Opti
     let d = json!({"awaits": "approve", "fields": ids, "ranked": ranked, "gates_passed": pass.len(), "meets_100pct": full, "scored": traces.len(), "actions": ["approve", "steer"], "trace": "store/<run>/traces.json"});
     c.emit(c.ev("pick", "needs_user").model("det:select@1").data(d))?;
     for t in &shown {
+        let posting = posts.iter().find(|p| p.posting_id == t["posting_id"]);
+        let fit = posting.and_then(|p| {
+            surface_fit(&kanithanj_core::surface::SurfaceInput {
+                title: &p.title,
+                description: p.description.as_deref(),
+                published_at: p.published_at.as_deref(),
+                listed: p.open,
+                now: &c.now,
+                profile: profile.as_deref(),
+                claims: claims.as_deref(),
+            })
+            .ok()
+        });
+        let score = fit.as_ref().and_then(|f| f.score).map(|s| format!("{s:.0}")).unwrap_or_else(|| "unknown".into());
+        let fresh =
+            fit.as_ref().and_then(|f| f.freshness_days).map(|d| format!("{d}d")).unwrap_or_else(|| "undated".into());
         let _ = writeln!(
             c.out,
-            "  {}  {} — {}  criteria {}% ({} unknown)  score {:.3}  {}",
+            "  {}  {} — {}  criteria {}% ({} unknown)  fit {score}  freshness {fresh}  {}",
             t["posting_id"].as_str().unwrap_or_default(),
             t["firm"].as_str().unwrap_or_default(),
             t["title"].as_str().unwrap_or_default(),
             t["meets_criteria_pct"],
             t["unknown_factors"].as_array().map_or(0, Vec::len),
-            t["score"].as_f64().unwrap_or(0.0),
             three_scores(t)
         );
     }
@@ -720,10 +747,6 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
     c.emit(c.ev("pick", "done").system("human").data(json!({"id": id})))?;
     c.save("picked.json", &json!({"id": id}))?;
     let p = survivors(c)?.into_iter().find(|p| p.posting_id == id).ok_or("picked posting missing")?;
-    let prof: Profile = match c.load("profile.json")? {
-        Some(v) => serde_json::from_value(v).map_err(|e| e.to_string())?,
-        None => Profile::default(),
-    };
     let ranked = c.load("ranked.json")?.unwrap_or(json!([]));
     let rk = ranked.as_array().map_or(&[][..], Vec::as_slice);
     let rank = rk.iter().position(|r| r["posting_id"] == id).map(|i| (i, rk.len(), &rk[i]));
@@ -741,7 +764,12 @@ fn cmd_approve(c: &mut Ctx, id: &str) -> Result<(), String> {
             }
         }
     };
-    let reasons = why_reasons(&p, &prof, &c.now, rank, trace, generated.as_ref())?;
+    let profile = prepare_fit::profile_path(&c.home).and_then(|p| std::fs::read_to_string(p).ok());
+    let claims = prepare_fit::claims_path(&c.home, c.claims.as_deref())
+        .ok()
+        .flatten()
+        .and_then(|p| std::fs::read_to_string(p).ok());
+    let reasons = why_reasons(&p, &c.now, rank, trace, generated.as_ref(), profile.as_deref(), claims.as_deref())?;
     let unknown = reasons.iter().filter(|r| r["known"] == false).count();
     let d = json!({"id": id, "reasons": reasons, "unknown": unknown, "basis": "det:why@1: posting row, hard-rule profile, rank/select trace; no invented claims"});
     c.emit(c.ev("why", "done").model("det:why@1").data(d))?;

@@ -540,6 +540,7 @@ name = "kanithanj-app"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "kanithanj-core",
  "regex",
  "rusqlite",
  "serde",
@@ -568,6 +569,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "clap",
+ "kanithanj-app",
  "kanithanj-core",
  "kanithanj-s1",
  "regex",

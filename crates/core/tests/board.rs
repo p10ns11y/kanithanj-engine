@@ -1,6 +1,5 @@
 //! KSP-51 gap 3: plain job-board rows normalise into the full Posting schema; full rows stay strict.
 //! gap 2: why reasons are sourced, Unknown when the data is missing. Synthetic fixtures only.
-use kanithanj_core::rules::Profile;
 use kanithanj_core::sweep::{load_postings, normalise_url, sha256_hex};
 use kanithanj_core::why::why_reasons;
 use serde_json::{json, Value};
@@ -82,18 +81,33 @@ fn full_schema_stays_strict() {
 #[test]
 fn why_reasons_are_sourced_and_mark_unknowns() {
     let (p, _) = load_postings(&board(), NOW).unwrap();
-    let r = why_reasons(&p[0], &Profile::default(), NOW, None, None, None).unwrap();
+    let r = why_reasons(&p[0], NOW, None, None, None, None, None).unwrap();
     let get = |c: &str| r.iter().find(|x| x["claim"].as_str().unwrap().starts_with(c)).unwrap().clone();
     assert_eq!(get("fresh")["value"], 6);
     assert_eq!(get("work permit")["value"], "Unknown");
     assert_eq!(get("work permit")["known"], false);
-    assert_eq!(get("fit score")["value"], "Unknown");
+    let fit = kanithanj_core::surface::assess(&kanithanj_core::surface::SurfaceInput {
+        title: &p[0].title,
+        description: p[0].description.as_deref(),
+        published_at: p[0].published_at.as_deref(),
+        listed: p[0].open,
+        now: NOW,
+        profile: None,
+        claims: None,
+    })
+    .unwrap();
+    let shown = match fit.score {
+        Some(s) => serde_json::json!(s),
+        None => serde_json::json!("Unknown"),
+    };
+    assert_eq!(get("fit score")["value"], shown);
     assert!(r.iter().all(|x| !x["basis"].as_str().unwrap().is_empty()));
-    let r2 = why_reasons(&p[2], &Profile::default(), NOW, None, None, None).unwrap();
+    let r2 = why_reasons(&p[2], NOW, None, None, None, None, None).unwrap();
     assert!(r2.iter().any(|x| x["claim"] == "published date" && x["known"] == false));
     assert!(r2.iter().any(|x| x["claim"] == "location" && x["value"] == "Unknown"));
     let row = json!({"posting_id": p[0].posting_id, "score": 74.0, "score_kind": "rubric_estimate"});
-    let r3 = why_reasons(&p[0], &Profile::default(), NOW, Some((1, 5, &row)), None, None).unwrap();
+    let r3 = why_reasons(&p[0], NOW, Some((1, 5, &row)), None, None, None, None).unwrap();
     assert!(r3.iter().any(|x| x["claim"] == "ranked 2 of 5"));
-    assert!(r3.iter().any(|x| x["claim"] == "fit score (rubric_estimate)" && x["value"] == 74.0));
+    assert!(r3.iter().any(|x| x["claim"] == "rank score (rubric_estimate)" && x["value"] == 74.0));
+    assert!(r3.iter().any(|x| x["claim"] == "fit score" && x["value"] == shown));
 }

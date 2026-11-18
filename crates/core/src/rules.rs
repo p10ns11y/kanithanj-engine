@@ -168,8 +168,6 @@ pub fn apply_hard_rules(
             Some((DropReason::Ineligible, format!("work_permit=no for {}", p.country.as_deref().unwrap_or("?"))))
         } else if !p.open {
             Some((DropReason::Closed, "open=false at last sweep".into()))
-        } else if pubd.is_none_or(|t| (now - t).num_days() > prof.max_age_days) {
-            Some((DropReason::Stale, format!("published_at older than {}d", prof.max_age_days)))
         } else if let Some(h) = rejected {
             let day = h.at.get(..10).unwrap_or(&h.at);
             Some((
@@ -184,7 +182,8 @@ pub fn apply_hard_rules(
         match (drop, pubd) {
             (Some((reason, detail)), _) => out.drops.push(Drop { posting_id: p.posting_id.clone(), reason, detail }),
             (None, Some(t)) => ok.push((t.timestamp(), p)),
-            (None, None) => unreachable!("stale rule drops postings without published_at"),
+            // Listed, no date: still live. Sort after every dated posting.
+            (None, None) => ok.push((i64::MIN, p)),
         }
     }
     ok.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.posting_id.cmp(&b.1.posting_id)));
@@ -192,6 +191,7 @@ pub fn apply_hard_rules(
         let firm = firm_key(&p.firm);
         let n = active.entry(firm).or_default();
         let id = p.posting_id.clone();
+        // `n` counts applications already made (applied / in flight). Another open role at the same firm is not an application.
         if *n >= prof.max_active_per_firm {
             let detail = "same-firm guard: active apply exists".into();
             out.drops.push(Drop { posting_id: id, reason: DropReason::Duplicate, detail });
@@ -202,7 +202,6 @@ pub fn apply_hard_rules(
                 detail: format!("cap={}", prof.daily_cap),
             });
         } else {
-            *n += 1;
             out.survivors.push(p.clone());
         }
     }

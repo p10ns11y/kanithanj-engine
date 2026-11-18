@@ -212,6 +212,13 @@ pub fn mcp_loop(home: &Path, allow: &BTreeSet<String>, input: impl BufRead, mut 
     Ok(())
 }
 
+/// Same fit and freshness as the CLI and the web.
+pub fn surface_fit(
+    i: &kanithanj_core::surface::SurfaceInput<'_>,
+) -> Result<kanithanj_core::surface::SurfaceFit, String> {
+    crate::surface_fit(i)
+}
+
 /// Read-only defaults plus whatever the operator allows explicitly; unknown names are rejected.
 pub fn allow_set(extra: &[String]) -> Result<BTreeSet<String>, String> {
     let mut s: BTreeSet<String> = READ_ONLY.iter().map(|x| x.to_string()).collect();

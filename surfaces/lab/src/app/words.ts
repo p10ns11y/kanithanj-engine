@@ -18,7 +18,10 @@ export function jobCard(r: Row): JobCard {
   const un = r.match.unconfirmed?.length ?? 0;
   if (un) flags.push({ text: `${plural(un, 'skill needs', 'skills need')} your yes`, tone: 'ask' });
   if (r.match.missing.length) flags.push({ text: `${plural(r.match.missing.length, 'requirement', 'requirements')} not in your facts`, tone: 'plain' });
-  return { score: r.score, title: r.title, firm: r.company, place: shortPlace(r.location), posted: `Posted ${ago(r.age_days)}`, flags };
+  // The ring is the shared fit (text_fit). Freshness is the shared calendar age. Both are numbers the core sent.
+  const score = typeof r.fit_score === 'number' ? r.fit_score : r.score;
+  const days = typeof r.freshness_days === 'number' || r.freshness_days === null ? r.freshness_days : r.age_days;
+  return { score, title: r.title, firm: r.company, place: shortPlace(r.location), posted: `Posted ${ago(days)}`, flags };
 }
 // A card names at most two places; a job open in twenty countries says how many more (the detail lists them all).
 export function shortPlace(loc: string | null | undefined): string {

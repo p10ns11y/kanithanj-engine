@@ -47,8 +47,10 @@ fn prepare_to_followup_headless() {
 fn why_for_dropped_and_unknown_ids() {
     let d = tempfile::tempdir().unwrap();
     today(d.path(), "run-b");
-    let w = k(d.path(), &["why", "--run", "run-b", "--id", "enode"]).unwrap();
-    assert!(w.contains("hidden by rules") && w.contains("Stale"), "{w}");
+    let drops = std::fs::read_to_string(d.path().join("store/run-b/drops.json")).unwrap();
+    assert!(!drops.contains("enode"), "a listed posting is not dropped for age: {drops}");
+    let w = k(d.path(), &["why", "--run", "run-b", "--id", "enode"]).unwrap_err();
+    assert!(w.contains("not in this run"), "{w}");
     let w = k(d.path(), &["why", "--run", "run-b", "--id", "legora"]).unwrap();
     assert!(w.contains("rank 5") && w.contains("score unknown"), "{w}");
     assert!(k(d.path(), &["why", "--run", "run-b", "--id", "nope"]).unwrap_err().contains("not in this run"));

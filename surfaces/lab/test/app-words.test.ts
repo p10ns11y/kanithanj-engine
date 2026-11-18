@@ -18,6 +18,7 @@ describe('a job on the list', () => {
   it('shows the core’s one score and where and when', () => {
     expect(jobCard(row())).toEqual({ score: 79, title: 'Product Engineer', firm: 'Synthwave', place: 'Stockholm', posted: 'Posted 3 days ago', flags: [] });
     expect(jobCard(row({ location: '', age_days: null }))).toMatchObject({ place: 'place not given', posted: 'Posted date not known' });
+    expect(jobCard(row({ fit_score: 50, freshness_days: 49, score: 79, age_days: 3 }))).toMatchObject({ score: 50, posted: 'Posted 49 days ago' });
   });
   it('flags what waits for a yes and what is not in the facts, with counts the core sent', () => {
     const one = row({ match: { skill_match: 0, missing: ['Go'], unconfirmed: [{ skill: 'Rust', claim: 'c1' }], items: [] } });

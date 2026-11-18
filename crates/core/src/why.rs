@@ -19,21 +19,34 @@ fn reason(claim: &str, basis: &str, value: Value, known: bool) -> Value {
 /// `rank` = the det:rank@1 row for this posting (from ranked.json), `trace` = its det:select@1 trace, if any.
 pub fn why_reasons(
     p: &Posting,
-    prof: &Profile,
     clock: &str,
     rank: Option<(usize, usize, &Value)>,
     trace: Option<&Value>,
     generated: Option<&Value>,
+    profile: Option<&str>,
+    claims: Option<&str>,
 ) -> Result<Vec<Value>, String> {
-    let now = parse_ts(clock)?;
     let src = format!("posting {} ({})", p.source, p.url);
     let mut out = vec![];
-    match p.published_at.as_deref() {
-        Some(d) => {
-            let age = (now - parse_ts(d)?).num_days();
+    let assessed = crate::surface::assess(&crate::surface::SurfaceInput {
+        title: &p.title,
+        description: p.description.as_deref(),
+        published_at: p.published_at.as_deref(),
+        listed: p.open,
+        now: clock,
+        profile,
+        claims,
+    });
+    let (score, age, live) = match assessed {
+        Ok(f) => (f.score, f.freshness_days, f.live),
+        Err(_) => (None, crate::surface::freshness_days(p.published_at.as_deref(), clock), p.open),
+    };
+    match age {
+        Some(age) => {
             let how = p.published_at_source.as_deref().unwrap_or("read");
+            let live = if live { "listed, so live" } else { "not listed" };
             out.push(reason(
-                &format!("fresh: published {age}d ago, within the {}d limit", prof.max_age_days),
+                &format!("fresh: published {age}d ago ({live})"),
                 &format!("{src}: published_at ({how})"),
                 json!(age),
                 true,
@@ -62,9 +75,7 @@ pub fn why_reasons(
         let kind = r["score_kind"].as_str().unwrap_or("unknown");
         out.push(reason(&format!("ranked {} of {n}", i + 1), "det:rank@1 ranked.json", json!(i + 1), true));
         if let Some(s) = r["score"].as_f64() {
-            out.push(reason(&format!("fit score ({kind})"), "scores file via det:rank@1", json!(s), true));
-        } else {
-            push_generated_fit(&mut out, generated);
+            out.push(reason(&format!("rank score ({kind})"), "scores file via det:rank@1", json!(s), true));
         }
     }
     if let Some(t) = trace {
@@ -77,53 +88,21 @@ pub fn why_reasons(
             out.push(reason(&format!("factor {name} ({label})"), "det:select@1 traces.json", v.clone(), !v.is_null()));
         }
     }
-    if rank.is_none() && trace.is_none() {
-        if generated.and_then(|g| g["score"].as_f64()).is_some() {
-            push_generated_fit(&mut out, generated);
-        } else {
-            out.push(reason("fit score", "no scores file or select trace for this run", Value::Null, false));
-        }
+    let basis = if generated.and_then(|g| g["score"].as_f64()).is_some() {
+        "surface::assess; scores.generated.json"
+    } else {
+        "surface::assess"
+    };
+    match score {
+        Some(s) => out.push(reason("fit score (text_fit)", basis, json!(s), true)),
+        None => out.push(reason(
+            "fit score",
+            "surface::assess: posting text names no scoreable skills and no title family",
+            Value::Null,
+            false,
+        )),
     }
     Ok(out)
-}
-
-fn push_generated_fit(out: &mut Vec<Value>, generated: Option<&Value>) {
-    let Some(g) = generated else {
-        out.push(reason("fit score", "no scores file or select trace for this run", Value::Null, false));
-        return;
-    };
-    match g["score"].as_f64() {
-        Some(s) => {
-            let kind = g["kind"].as_str().unwrap_or("text_fit");
-            out.push(reason(&format!("fit score ({kind})"), "store/<run>/scores.generated.json", json!(s), true));
-            for key in ["skills", "seniority", "domain"] {
-                let n = &g["components"][key];
-                if n["score"].is_number() {
-                    out.push(reason(
-                        &format!("fit {key}"),
-                        "store/<run>/scores.generated.json",
-                        json!(n["score"]),
-                        true,
-                    ));
-                } else if n["note"].is_string() {
-                    out.push(reason(&format!("fit {key}"), n["note"].as_str().unwrap(), Value::Null, false));
-                }
-            }
-            if let Some(pens) = g["components"]["penalties"].as_array() {
-                if pens.is_empty() {
-                    out.push(reason("fit penalties", "store/<run>/scores.generated.json", json!(0), true));
-                } else {
-                    out.push(reason(
-                        "fit penalties",
-                        "store/<run>/scores.generated.json",
-                        g["components"]["penalty_total"].clone(),
-                        true,
-                    ));
-                }
-            }
-        }
-        None => out.push(reason("fit score", "store/<run>/scores.generated.json has no score", Value::Null, false)),
-    }
 }
 
 // ---- det:why@2: rules-only reasons with stable rule_ids (KSP-51) ----
@@ -180,21 +159,27 @@ pub fn decide(p: &Posting, prof: &Profile, hist: &[HistoryRow], clock: &str) -> 
     } else {
         r("rules.open", Drop, Some(DropReason::Closed), "open=false at last sweep".into())
     });
-    let pubd = p.published_at.as_deref().map(parse_ts).transpose()?;
-    out.push(match pubd {
-        Some(t) if (now - t).num_days() <= prof.max_age_days => r(
-            "rules.fresh",
-            Pass,
-            None,
-            format!("published {}d ago (limit {}d)", (now - t).num_days(), prof.max_age_days),
-        ),
-        Some(t) => r(
-            "rules.fresh",
-            Drop,
-            Some(DropReason::Stale),
-            format!("published {}d ago, older than {}d", (now - t).num_days(), prof.max_age_days),
-        ),
-        None => r("rules.fresh", Drop, Some(DropReason::Stale), "no published_at".into()),
+    let age = crate::surface::freshness_days(p.published_at.as_deref(), clock);
+    let listed = crate::surface::listed_is_live(p.open);
+    out.push(if listed {
+        let detail = match age {
+            Some(d) => format!("listed by the source, so live; published {d}d ago"),
+            None => "listed by the source, so live; no published_at".into(),
+        };
+        r("rules.fresh", Pass, None, detail)
+    } else {
+        match age {
+            Some(d) if d <= prof.max_age_days => {
+                r("rules.fresh", Pass, None, format!("published {d}d ago (limit {}d)", prof.max_age_days))
+            }
+            Some(d) => r(
+                "rules.fresh",
+                Drop,
+                Some(DropReason::Stale),
+                format!("published {d}d ago, older than {}d", prof.max_age_days),
+            ),
+            None => r("rules.fresh", Drop, Some(DropReason::Stale), "no published_at".into()),
+        }
     });
     let firm = firm_key(&p.firm);
     let fam = title_family(&p.title);
