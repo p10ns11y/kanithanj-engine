@@ -315,7 +315,7 @@ class PublishPaths(unittest.TestCase):
         target = os.path.join(src, "2030-01-01-daily", "acme", "PACK.md")
         os.remove(target)
         os.symlink(os.path.join(self.outside, "secret.md"), target)
-        with self.assertRaisesRegex(pub.PathError, "without following links"):
+        with self.assertRaisesRegex(pub.PathError, "not a regular file|without following links"):
             pub.read_nofollow(src, os.path.join("2030-01-01-daily", "acme", "PACK.md"))
 
     def test_read_nofollow_refuses_swapped_dir(self):
@@ -339,6 +339,74 @@ class PublishPaths(unittest.TestCase):
         with open(os.path.join(src, "crlf.md"), "wb") as f:
             f.write("a\r\nb\rc\n\u00e5".encode())
         self.assertEqual(pub.read_nofollow(src, "crlf.md"), read(os.path.join(src, "crlf.md")))
+
+    def run_pub_timeout(self, *items):
+        return subprocess.run([sys.executable, os.path.join(PKG, "publish.py"), "--src-root", self.src,
+                               "--dest", self.dest, *items], capture_output=True, text=True, timeout=20)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no mkfifo")
+    def test_fifo_in_run_refused_without_hanging(self):
+        os.mkfifo(os.path.join(self.src, "2030-01-01-daily", "acme", "NOTES.md"))
+        self.assert_refused(self.run_pub_timeout("2030-01-01-daily"), "not a regular file")
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no mkfifo")
+    def test_fifo_loose_list_refused_without_hanging(self):
+        os.mkfifo(os.path.join(self.src, "pipe.md"))
+        r = self.run_pub_timeout("pipe.md")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("nothing written", r.stderr)
+        self.assertEqual(self.written(), [])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no mkfifo")
+    def test_read_nofollow_refuses_fifo_before_open(self):
+        src = os.path.realpath(self.src)
+        os.mkfifo(os.path.join(src, "pipe.md"))
+        with self.assertRaisesRegex(pub.PathError, "not a regular file"):
+            pub.read_nofollow(src, "pipe.md")
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no mkfifo")
+    def test_fifo_swapped_in_after_lstat_does_not_block(self):
+        # Simulate the race: lstat reports a regular file, but a FIFO is what open() meets.
+        # O_NONBLOCK makes open() return at once; fstat then refuses it.
+        src = os.path.realpath(self.src)
+        os.mkfifo(os.path.join(src, "pipe.md"))
+        regular = os.stat(os.path.join(src, "list.md"))
+        real_stat = pub.os.stat
+
+        def fake_stat(path, *a, **kw):
+            return regular if path == "pipe.md" else real_stat(path, *a, **kw)
+
+        pub.os.stat = fake_stat
+        try:
+            with self.assertRaisesRegex(pub.PathError, "not a regular file"):
+                pub.read_nofollow(src, "pipe.md")
+        finally:
+            pub.os.stat = real_stat
+
+    def test_symlink_swapped_in_after_lstat_not_followed(self):
+        # Race: lstat reports a regular file, but open() meets a symlink; O_NOFOLLOW refuses it.
+        src = os.path.realpath(self.src)
+        os.symlink(os.path.join(self.outside, "secret.md"), os.path.join(src, "evil.md"))
+        regular = os.stat(os.path.join(src, "list.md"))
+        real_stat = pub.os.stat
+
+        def fake_stat(path, *a, **kw):
+            return regular if path == "evil.md" else real_stat(path, *a, **kw)
+
+        pub.os.stat = fake_stat
+        try:
+            with self.assertRaisesRegex(pub.PathError, "without following links"):
+                pub.read_nofollow(src, "evil.md")
+        finally:
+            pub.os.stat = real_stat
+
+    def test_one_blocked_file_means_nothing_written(self):
+        self.put(os.path.join(self.src, "2030-01-01-daily", "acme", "BAD.md"), f"token = '{TOKEN}'\n")
+        r = self.run_pub("2030-01-01-daily", "list.md")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("nothing written", r.stdout)
+        self.assertNotIn(TOKEN, r.stdout)
+        self.assertEqual(self.written(), [])
 
     def test_out_path_rejects_dotdot(self):
         with self.assertRaises(pub.PathError):
