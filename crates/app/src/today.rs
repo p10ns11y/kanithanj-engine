@@ -122,6 +122,9 @@ pub struct Row {
     pub salary: Value,
     #[serde(rename = "match")]
     pub matched: Match,
+    /// Set when this company has another posting in the same title family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desc_diff: Option<String>,
 }
 
 pub struct Input<'a> {
@@ -274,7 +277,82 @@ pub fn score(i: &Input, p: &Profile, f: &Filters) -> Option<Row> {
         visa: i.parsed.visa.into(),
         salary: serde_json::to_value(&i.parsed.salary).unwrap_or(Value::Null),
         matched: m,
+        desc_diff: None,
     })
+}
+
+const STOP: &[&str] = &[
+    "about", "after", "also", "and", "are", "been", "build", "building", "but", "can", "for", "from", "have", "into",
+    "job", "not", "our", "over", "role", "team", "that", "the", "their", "they", "this", "with", "work", "working",
+    "will", "you", "your",
+];
+
+fn company_key(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Same family as `kanithanj_core::sweep::title_family`: drop seniority words, then join.
+fn title_family(title: &str) -> String {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let t = rx(&R, r"(?i)\b(senior|sr|junior|jr|staff|principal|lead|ii|iii|i)\b").replace_all(title, " ");
+    t.split_whitespace().map(|w| w.to_lowercase()).collect::<Vec<_>>().join(" ")
+}
+
+fn words(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for w in text.split(|c: char| !c.is_alphanumeric()) {
+        let w = w.to_lowercase();
+        if w.chars().count() < 4 || STOP.contains(&w.as_str()) || out.iter().any(|s| s == &w) {
+            continue;
+        }
+        out.push(w);
+    }
+    out
+}
+
+/// Words present on only one side, at most five each, in first-seen order.
+pub fn description_diff(a: &str, b: &str) -> Option<String> {
+    let left = words(a);
+    let right = words(b);
+    let only = |xs: &[String], ys: &[String]| {
+        xs.iter().filter(|w| !ys.iter().any(|y| y == *w)).take(5).cloned().collect::<Vec<_>>()
+    };
+    let here = only(&left, &right);
+    let there = only(&right, &left);
+    if here.is_empty() && there.is_empty() {
+        None
+    } else {
+        Some(format!("only here: {}; only there: {}", here.join(" "), there.join(" ")))
+    }
+}
+
+pub struct Compared {
+    pub id: i64,
+    pub company: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// One note per posting that shares a company and a title family with another posting.
+pub fn similar_diffs(posts: &[Compared]) -> BTreeMap<i64, String> {
+    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for (i, p) in posts.iter().enumerate() {
+        groups.entry((company_key(&p.company), title_family(&p.title))).or_default().push(i);
+    }
+    let mut out = BTreeMap::new();
+    for idxs in groups.values() {
+        if idxs.len() < 2 {
+            continue;
+        }
+        for &i in idxs {
+            let other = idxs.iter().copied().find(|j| *j != i).expect("a group of two has another");
+            let Some(diff) = description_diff(&posts[i].description, &posts[other].description) else {
+                continue;
+            };
+            out.insert(posts[i].id, format!("Compared with {}: {diff}", posts[other].title));
+        }
+    }
+    out
 }
 
 /// The shortlist: SE 40 / EU 20 / US 40 of `n` slots; a region that runs short gives its slots to the next best.
@@ -406,7 +484,22 @@ impl Store {
             }
         }
         let passed = rows.len();
-        let list = quota(rows, n);
+        let mut list = quota(rows, n);
+        let posts: Vec<Compared> = list
+            .iter()
+            .filter_map(|r| {
+                raw.iter().find(|p| p.0 == r.id).map(|p| Compared {
+                    id: p.0,
+                    company: p.2.clone(),
+                    title: p.3.clone(),
+                    description: crate::posting::html_to_text(&p.5),
+                })
+            })
+            .collect();
+        let notes = similar_diffs(&posts);
+        for r in &mut list {
+            r.desc_diff = notes.get(&r.id).cloned();
+        }
         let mut by_region: BTreeMap<&str, usize> = BTreeMap::new();
         for r in &list {
             *by_region.entry(r.region).or_default() += 1;
@@ -486,5 +579,34 @@ impl Store {
             .optional()
             .map_err(e)?;
         s.map(|x| serde_json::from_str(&x).map_err(e)).transpose()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn post(id: i64, company: &str, title: &str, description: &str) -> Compared {
+        Compared { id, company: company.into(), title: title.into(), description: description.into() }
+    }
+
+    #[test]
+    fn similar_titles_at_one_company_get_a_short_description_diff() {
+        let posts = vec![
+            post(1, "Northwind", "Senior Backend Engineer", "Build kafka payment pipelines for ledger services"),
+            post(2, "Northwind", "Backend Engineer", "Build react design systems for ledger services"),
+            post(3, "Northwind", "Product Designer", "Figma only"),
+            post(4, "Contoso", "Backend Engineer", "Build rust compilers for ledger services"),
+        ];
+        let notes = similar_diffs(&posts);
+        assert_eq!(notes.len(), 2);
+        assert_eq!(
+            notes[&1],
+            "Compared with Backend Engineer: only here: kafka payment pipelines; only there: react design systems"
+        );
+        assert!(notes[&2].contains("only here: react design systems"));
+        assert!(!notes.contains_key(&3));
+        assert!(!notes.contains_key(&4));
+        assert!(description_diff("same ledger services text", "same ledger services text").is_none());
     }
 }

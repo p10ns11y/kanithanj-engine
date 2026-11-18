@@ -493,6 +493,9 @@
         "salary": {},
         "match": {
           "$ref": "#/$defs/match"
+        },
+        "desc_diff": {
+          "type": "string"
         }
       }
     },

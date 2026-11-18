@@ -12,13 +12,15 @@ export function ago(days: number | null): string {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 // A job on the Today list. One number: the core's score out of 100. The flags are counts the core sent.
-export interface JobCard { score: number; title: string; firm: string; place: string; posted: string; flags: { text: string; tone: Tone }[] }
+export interface JobCard { score: number; title: string; firm: string; place: string; posted: string; diff: string | null; flags: { text: string; tone: Tone }[] }
 export function jobCard(r: Row): JobCard {
   const flags: JobCard['flags'] = [];
   const un = r.match.unconfirmed?.length ?? 0;
   if (un) flags.push({ text: `${plural(un, 'skill needs', 'skills need')} your yes`, tone: 'ask' });
   if (r.match.missing.length) flags.push({ text: `${plural(r.match.missing.length, 'requirement', 'requirements')} not in your facts`, tone: 'plain' });
-  return { score: r.score, title: r.title, firm: r.company, place: shortPlace(r.location), posted: `Posted ${ago(r.age_days)}`, flags };
+  const diff = r.desc_diff || null;
+  if (diff) flags.push({ text: diff, tone: 'plain' });
+  return { score: r.score, title: r.title, firm: r.company, place: shortPlace(r.location), posted: `Posted ${ago(r.age_days)}`, diff, flags };
 }
 // A card names at most two places; a job open in twenty countries says how many more (the detail lists them all).
 export function shortPlace(loc: string | null | undefined): string {

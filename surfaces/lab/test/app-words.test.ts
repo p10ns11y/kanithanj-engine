@@ -16,7 +16,10 @@ describe('dates', () => {
 
 describe('a job on the list', () => {
   it('shows the core’s one score and where and when', () => {
-    expect(jobCard(row())).toEqual({ score: 79, title: 'Product Engineer', firm: 'Synthwave', place: 'Stockholm', posted: 'Posted 3 days ago', flags: [] });
+    expect(jobCard(row())).toEqual({ score: 79, title: 'Product Engineer', firm: 'Synthwave', place: 'Stockholm', posted: 'Posted 3 days ago', diff: null, flags: [] });
+    const note = 'Compared with Backend Engineer: only here: kafka; only there: react';
+    expect(jobCard(row({ desc_diff: note })).diff).toBe(note);
+    expect(jobCard(row({ desc_diff: note })).flags).toEqual([{ text: note, tone: 'plain' }]);
     expect(jobCard(row({ location: '', age_days: null }))).toMatchObject({ place: 'place not given', posted: 'Posted date not known' });
   });
   it('flags what waits for a yes and what is not in the facts, with counts the core sent', () => {
