@@ -52,14 +52,26 @@ fn sse_endpoint_replays_a_run_and_rejects_bad_paths() {
     let full = |s: &str, st: &str| json!({"ts": "2026-10-20T15:00:00Z", "run_id": "run-a", "step": s, "status": st, "si_used": false, "system": "det", "confidence": null, "model": "det:x@1", "escalated_from": null, "cache": null, "data": {"n": 1}});
     std::fs::write(d.path().join("runs/run-a.jsonl"), line(full("find", "running")) + &line(full("find", "done")))
         .unwrap();
-    let (code, body) = respond(d.path(), "GET /runs/run-a HTTP/1.1\r\n");
+    let (code, body) = respond(d.path(), "GET /runs/run-a HTTP/1.1\r\n", "");
     assert_eq!(code, 200);
     assert_eq!(body.matches("data: ").count(), 6, "{body}");
     assert!(body.ends_with("{\"type\":\"RUN_FINISHED\",\"threadId\":\"run-a\",\"runId\":\"run-a\"}\n\n"), "{body}");
-    assert_eq!(respond(d.path(), "GET /runs/run-zz HTTP/1.1").0, 404);
-    assert_eq!(respond(d.path(), "GET /runs/../etc HTTP/1.1").0, 400);
-    assert_eq!(respond(d.path(), "GET /other HTTP/1.1").0, 404);
-    assert_eq!(respond(d.path(), "POST /runs/run-a HTTP/1.1").0, 400);
+    assert_eq!(respond(d.path(), "GET /runs/run-zz HTTP/1.1", "").0, 404);
+    assert_eq!(respond(d.path(), "GET /runs/../etc HTTP/1.1", "").0, 400);
+    assert_eq!(respond(d.path(), "GET /other HTTP/1.1", "").0, 404);
+    assert_eq!(respond(d.path(), "POST /runs/run-a HTTP/1.1", "").0, 400);
+    let (code, body) = respond(d.path(), "POST /runs/run-a/approve HTTP/1.1", r#"{"id":"p1"}"#);
+    assert_eq!(code, 200, "{body}");
+    let saved = std::fs::read_to_string(d.path().join("runs/run-a.jsonl")).unwrap();
+    assert!(saved.contains("\"p1\""), "{saved}");
+    let (code, body) =
+        respond(d.path(), "POST /runs/run-a/steer HTTP/1.1", r#"{"note":"skip closed firms","target":"pick"}"#);
+    assert_eq!(code, 200, "{body}");
+    let saved = std::fs::read_to_string(d.path().join("runs/run-a.jsonl")).unwrap();
+    assert!(saved.contains("skip closed firms"), "{saved}");
+    assert_eq!(respond(d.path(), "POST /runs/run-a/approve HTTP/1.1", "not json").0, 400);
+    assert_eq!(respond(d.path(), "POST /runs/run-a/approve HTTP/1.1", r#"{"note":"x"}"#).0, 400);
+    assert_eq!(respond(d.path(), "POST /runs/run-missing/steer HTTP/1.1", r#"{"note":"n","target":"pick"}"#).0, 404);
 
     let (tx, rx) = std::sync::mpsc::channel();
     let home = d.path().to_path_buf();
@@ -77,5 +89,27 @@ fn sse_endpoint_replays_a_run_and_rejects_bad_paths() {
     assert!(ok.contains("\"type\":\"STEP_FINISHED\""));
     let nf = get("/runs/run-q");
     assert!(nf.starts_with("HTTP/1.1 404 ERR\r\nContent-Type: text/plain"), "{nf}");
+    h.join().unwrap().unwrap();
+}
+
+#[test]
+fn http_post_approve_is_recorded() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("runs")).unwrap();
+    let line = json!({"ts": "2026-10-20T15:00:00Z", "run_id": "run-a", "step": "find", "status": "done", "si_used": false, "system": "det", "confidence": null, "model": "det:x@1", "escalated_from": null, "cache": null, "data": {"n": 1}}).to_string() + "\n";
+    std::fs::write(d.path().join("runs/run-a.jsonl"), line).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let home = d.path().to_path_buf();
+    let h = std::thread::spawn(move || serve_agui(&home, "127.0.0.1:0", Some(1), |a| tx.send(a.to_string()).unwrap()));
+    let addr = rx.recv().unwrap();
+    let body = r#"{"id":"p1"}"#;
+    let mut s = std::net::TcpStream::connect(&addr).unwrap();
+    write!(s, "POST /runs/run-a/approve HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut r = String::new();
+    s.read_to_string(&mut r).unwrap();
+    assert!(r.starts_with("HTTP/1.1 200 OK\r\nContent-Type: application/json"), "{r}");
+    assert!(r.contains("\"action\":\"approve\""), "{r}");
+    let saved = std::fs::read_to_string(d.path().join("runs/run-a.jsonl")).unwrap();
+    assert!(saved.contains("\"p1\""), "{saved}");
     h.join().unwrap().unwrap();
 }
