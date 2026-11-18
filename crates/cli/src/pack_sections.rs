@@ -59,6 +59,22 @@ pub fn fit_section(row: Option<(usize, usize, &Value)>) -> (String, Value) {
     }
 }
 
+/// LinkedIn and any http URL in an answer are written as https.
+pub fn https_url(value: &str) -> String {
+    let s = value.trim();
+    let lower = s.to_ascii_lowercase();
+    let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://")).unwrap_or(&lower);
+    let rest = rest.strip_prefix("www.").unwrap_or(rest);
+    if let Some(path) = rest.strip_prefix("linkedin.com/") {
+        let path = &s[s.len() - path.len()..];
+        return format!("https://www.linkedin.com/{path}");
+    }
+    if s.to_ascii_lowercase().starts_with("http://") {
+        return format!("https://{}", &s["http://".len()..]);
+    }
+    s.to_string()
+}
+
 /// `form` = captured `forms/<posting_id>.json`: {source, fetched_at, fields:[{label,type,required}]}.
 pub fn form_section(posting_id: &str, form: Option<&Value>) -> (String, usize) {
     let fields = form.and_then(|f| f["fields"].as_array());
@@ -72,8 +88,34 @@ pub fn form_section(posting_id: &str, form: Option<&Value>) -> (String, usize) {
     );
     for x in fields {
         let req = if x["required"].as_bool() == Some(true) { "required" } else { "optional" };
-        let _ =
-            writeln!(s, "- [ ] {} ({}, {req})", x["label"].as_str().unwrap_or("?"), x["type"].as_str().unwrap_or("?"));
+        let shown = x["value"].as_str().map(https_url);
+        let answer = shown.as_deref().map(|v| format!(": {v}")).unwrap_or_default();
+        let _ = writeln!(
+            s,
+            "- [ ] {} ({}, {req}){answer}",
+            x["label"].as_str().unwrap_or("?"),
+            x["type"].as_str().unwrap_or("?")
+        );
     }
     (s, fields.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_url_is_printed_as_https() {
+        let form = serde_json::json!({"source":"ashby","fetched_at":"2026-11-18","fields":[
+            {"label":"LinkedIn","type":"url","required":false,"value":"http://linkedin.com/in/alex-sample"},
+            {"label":"Site","type":"url","required":false,"value":"http://jobs.example.test/a"},
+            {"label":"Name","type":"String","required":true,"value":"Alex Sample"}
+        ]});
+        let (text, n) = form_section("northwind", Some(&form));
+        assert_eq!(n, 3);
+        assert!(text.contains("https://www.linkedin.com/in/alex-sample"), "{text}");
+        assert!(text.contains("https://jobs.example.test/a"), "{text}");
+        assert!(text.contains("Alex Sample"), "{text}");
+        assert!(!text.contains("http://"), "{text}");
+    }
 }

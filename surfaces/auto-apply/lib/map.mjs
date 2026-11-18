@@ -3,6 +3,15 @@
 
 export const norm = (s) => String(s).toLowerCase().replace(/[*?!:()\[\].,"']/g, " ").replace(/\s+/g, " ").trim();
 
+// LinkedIn and any http URL written into an answer go out as https.
+export function httpsUrl(value) {
+  const s = String(value).trim();
+  const linkedin = s.match(/^(?:https?:\/\/)?(?:www\.)?linkedin\.com\/(\S+)$/i);
+  if (linkedin) return `https://www.linkedin.com/${linkedin[1]}`;
+  if (/^http:\/\//i.test(s)) return `https://${s.slice(7)}`;
+  return s;
+}
+
 const words = (s) => ` ${norm(s)} `;
 const RESUME = ["resume", "cv", "resume cv"];
 
@@ -43,8 +52,9 @@ export function plan(fields, answers, opts = {}) {
       stops.push(f.required ? `required field unmapped: ${q}` : `unexpected field: ${q}`);
       continue;
     }
-    const value = String(answers.fields[k]);
-    if ((f.kind === "radio" || f.kind === "select") && !(f.options || []).some((o) => norm(o) === norm(value))) {
+    const raw = String(answers.fields[k]);
+    const value = f.kind === "radio" || f.kind === "select" ? raw : httpsUrl(raw);
+    if ((f.kind === "radio" || f.kind === "select") && !(f.options || []).some((o) => norm(o) === norm(raw))) {
       stops.push(`answer for ${q} is not one of the form's option(s) [${(f.options || []).join(" / ")}]`);
       continue;
     }
