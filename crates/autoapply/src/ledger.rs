@@ -46,6 +46,52 @@ pub fn read(path: &Path) -> Result<Vec<Row>, String> {
     parse(&text)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admit {
+    New,
+    /// A prepared pack already exists for this link. The new one replaces it.
+    Supersede,
+}
+
+/// One live pack per apply link. A second prepared pack supersedes the first.
+/// A link that already left `prepared` (submitted, interview, rejected) is refused.
+pub fn admit_pack(rows: &[Row], link: &str) -> Result<Admit, String> {
+    let k = link_key(link);
+    let same: Vec<&Row> = rows.iter().filter(|r| link_key(&r.link) == k).collect();
+    if let Some(r) = same.iter().rev().find(|r| r.status != "prepared") {
+        return Err(format!("duplicate: {k} already has status {}", r.status));
+    }
+    if same.iter().any(|r| r.status == "prepared") {
+        Ok(Admit::Supersede)
+    } else {
+        Ok(Admit::New)
+    }
+}
+
+/// Tracker rows: at most one prepared pack per link (the later one). A non-prepared
+/// row drops any prepared pack for that link, so a sent application is not paired
+/// with a second live pack.
+pub fn one_live(rows: &[Row]) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::new();
+    for r in rows {
+        let k = link_key(&r.link);
+        if r.status != "prepared" {
+            out.retain(|o| !(link_key(&o.link) == k && o.status == "prepared"));
+            out.push(r.clone());
+            continue;
+        }
+        if out.iter().any(|o| link_key(&o.link) == k && o.status != "prepared") {
+            continue;
+        }
+        if let Some(i) = out.iter().position(|o| link_key(&o.link) == k && o.status == "prepared") {
+            out[i] = r.clone();
+        } else {
+            out.push(r.clone());
+        }
+    }
+    out
+}
+
 /// Latest row per canonical link.
 pub fn current(rows: &[Row]) -> Vec<Row> {
     let mut out: Vec<Row> = Vec::new();
@@ -130,6 +176,30 @@ mod tests {
         let cur = current(&rows);
         assert_eq!(cur.len(), 3);
         assert_eq!(cur.iter().find(|r| r.company == "Acme").unwrap().status, "submitted");
+    }
+
+    #[test]
+    fn a_second_prepared_pack_supersedes_and_a_sent_link_is_refused() {
+        let rows = parse(L).unwrap();
+        assert_eq!(admit_pack(&rows, "https://jobs.example.test/beta/2/application").unwrap(), Admit::Supersede);
+        assert_eq!(admit_pack(&rows, "https://jobs.example.test/new/9").unwrap(), Admit::New);
+        let e = admit_pack(&rows, "https://jobs.example.test/acme/1").unwrap_err();
+        assert!(e.contains("duplicate") && e.contains("submitted"), "{e}");
+        let two = parse(
+            r#"{"company":"Acme","role":"First","link":"https://jobs.example.test/acme/1","status":"prepared","submit_time":null,"cv_version":"v1"}
+{"company":"Acme","role":"Second","link":"https://jobs.example.test/acme/1/application","status":"prepared","submit_time":null,"cv_version":"v1"}
+{"company":"Beta","role":"PE","link":"https://jobs.example.test/beta/2","status":"prepared","submit_time":null,"cv_version":"v1"}
+{"company":"Acme","role":"First","link":"https://jobs.example.test/acme/1","status":"submitted","submit_time":"2026-10-26T19:00:00+01:00","cv_version":"v1"}
+"#,
+        )
+        .unwrap();
+        let live = one_live(&two);
+        let acme: Vec<_> = live.iter().filter(|r| r.company == "Acme").collect();
+        assert_eq!(acme.len(), 1, "{:?}", acme.iter().map(|r| r.status.as_str()).collect::<Vec<_>>());
+        assert_eq!(acme[0].status, "submitted");
+        let only_prepared = one_live(&two[..2]);
+        assert_eq!(only_prepared.len(), 1);
+        assert_eq!(only_prepared[0].role, "Second");
     }
 
     #[test]
