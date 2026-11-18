@@ -6,6 +6,8 @@ It is linked to [collab-finder](https://github.com/p10ns11y/collab-finder), the 
 Design rules: [docs/design-principles.md](docs/design-principles.md).
 Status and plan: see [ROADMAP.md](ROADMAP.md).
 
+The browser replay of one run is the lab prototype on port 8831: [surfaces/lab/README.md](surfaces/lab/README.md).
+
 ## Apply packs
 
 Daily application packs are in [`data/apply-packs/`](data/apply-packs/README.md), redacted markdown only. Any machine reads them with `git pull`. CV PDFs, raw scrapes and the standing answers stay local.
