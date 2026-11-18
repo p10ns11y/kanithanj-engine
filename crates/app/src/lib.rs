@@ -4,6 +4,7 @@
 pub mod acp;
 pub mod api;
 pub mod ccm;
+pub mod consent;
 pub mod chart;
 pub mod csv;
 pub mod matching;

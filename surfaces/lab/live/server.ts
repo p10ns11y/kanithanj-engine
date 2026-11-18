@@ -187,6 +187,31 @@ function ingestPull(file: string): { fresh: number; merged: number } {
   return { fresh: Number(/^(\d+) new/.exec(o)?.[1] ?? 0), merged: Number(/(\d+) merged/.exec(o)?.[1] ?? 0) };
 }
 
+// ---------- what the app may do on its own (consent lives in the core; this app's session is its start id) ----------
+// Off: only what he taps. Session (start): until stop or this app's next start. Trusted (enable): until a new version.
+const consentNow = () => { const r = coreCall('consent', { session: BOOT }); return r.ok ? r.data : { state: 'off', said: 'Off: the app only does what you tap.' }; };
+const mayAct = () => C.stateBin && C.stateDb && consentNow().state !== 'off';
+// Work the app does on its own, waiting for consent: take in the pull it was started with, build today's list.
+let pending = true;
+function ownWork(): string[] {
+  if (!pending || !mayAct()) return [];
+  pending = false; const did: string[] = [];
+  try { if (C.pull && existsSync(C.pull)) { const r = ingestPull(C.pull); did.push(`took in ${r.fresh} new and ${r.merged} known jobs from the pull`); rebuild(); } } catch (e) { log('pull failed', String(e)); }
+  if (index.length && coreCall('today_last', {}).data === null) { coreCall('today', {}); did.push('built today’s list'); }
+  for (const d of did) note('app', d);
+  return did;
+}
+
+// ---------- what this app did (its own acts; the core keeps his changes) ----------
+const ACTIVITY = () => join(C.home, 'activity.jsonl');
+function note(who: 'you' | 'app' | 'agent', act: string, detail: Record<string, unknown> = {}) {
+  try { writeFileSync(ACTIVITY(), `${JSON.stringify({ at: new Date().toISOString(), who, act, ...detail })}\n`, { flag: 'a' }); } catch (e) { log('activity not written', String(e)); }
+}
+function ownActivity(n: number): unknown[] {
+  if (!existsSync(ACTIVITY())) return [];
+  return readFileSync(ACTIVITY(), 'utf8').trim().split('\n').filter(Boolean).slice(-n).reverse().map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
+
 // ---------- applications: packs plus started runs (newest run per posting) ----------
 const runFiles = () => { const d = join(C.home, 'runs'); return existsSync(d) ? readdirSync(d) : []; };
 const runEvents = (run: string) => { const f = join(C.home, 'runs', `${run}.jsonl`); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : []; };
@@ -254,10 +279,32 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       return json(res, 200, { total: r.total, shown: r.matched, rows: r.rows, newest });
     } catch (e) { return json(res, 503, { error: String(e) }); }
   }
+  // Asking job sites whether postings are still open contacts the outside world: on its own only with consent;
+  // otherwise only when he taps for it (tap: true).
   if (p === '/api/check' && req.method === 'POST') {
-    const { urls = [] } = await body(req);
-    runChecks(urls); rebuild();
+    const { urls = [], tap = false } = await body(req);
+    if (!tap && !mayAct()) return json(res, 409, { error: 'off', said: 'Checking job sites waits for your go-ahead.' });
+    const before = checks.length; runChecks(urls); rebuild();
+    if (checks.length > before) note(tap ? 'you' : 'app', `asked job sites about ${checks.length - before} postings`);
     return json(res, 200, { checked: checks.length });
+  }
+  if (p === '/api/consent') {
+    if (req.method !== 'POST') return json(res, 200, consentNow());
+    const { mode } = await body(req);
+    const r = coreCall('consent_set', { mode, session: BOOT });
+    if (!r.ok) return json(res, 400, { error: r.error });
+    note('you', { start: 'let the app work on its own for this session', stop: 'stopped the app working on its own', enable: 'let the app work on its own until the next version', disable: 'turned off the app working on its own' }[mode as string] ?? String(mode));
+    return json(res, 200, { ...r.data, did: ownWork() });
+  }
+  if (p === '/api/activity') {
+    const n = Math.min(200, Number(url.searchParams.get('n') ?? 60) || 60);
+    const core = coreCall('activity', { n });
+    // Each started application, step by step (replayable from its run log).
+    const runs = runFiles().filter((f) => f.startsWith('run-live-')).map((f) => f.replace(/\.jsonl$/, '')).sort().reverse().slice(0, 20).map((run) => {
+      const h = run.split('-').at(-1), r = index.find((x) => hash(x.key) === h);
+      return { run, firm: r?.firm ?? '', role: r?.title ?? '', events: runEvents(run).map((e: any) => ({ at: e.ts, step: e.step, status: e.status, by: e.system })) };
+    });
+    return json(res, 200, { ...(core.ok ? core.data : { changes: [], statuses: [], consent: [] }), app: ownActivity(n), runs });
   }
   // Fresh jobs: run his pull script (public job-board reads only) into the app's home, put the new jobs in the core
   // (where Today's list comes from), build a search run for this pull, and rebuild today's list.
@@ -274,6 +321,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     ({ fresh, merged } = ingestPull(file));
     const run = runPipeline(); rebuild(); coreCall('today', {});
     const ok = Object.values(boards).filter(Boolean).length;
+    note('you', `fetched fresh jobs: ${fresh} new from ${ok} of ${Object.keys(boards).length} job boards`);
     return json(res, 200, { run, index: index.length, fresh, merged, boards: { ok, all: Object.keys(boards).length },
       said: `${fresh} new ${fresh === 1 ? 'job' : 'jobs'} from ${ok} of ${Object.keys(boards).length} company job boards${merged ? `; ${merged} you had were updated` : ''}. Today’s list is rebuilt.` });
   }
@@ -290,7 +338,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     mkdirSync(join(C.packs, dir), { recursive: true });
     const file = join(C.packs, dir, 'PACK-v0-draft.md');
     const existed = existsSync(file);
-    if (!existed) writeFileSync(file, md);
+    if (!existed) { writeFileSync(file, md); note('you', `made answers ready for ${r.firm}: ${r.title}`, { file: dir }); }
     if (!drafted.includes(dir)) drafted.push(dir);
     rebuild();
     return json(res, 200, { pack: dir, existed });
@@ -321,6 +369,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
   if (p === '/api/run/apply' && req.method === 'POST') {
     const { run } = await body(req); const out = await sendAll(loopCmds.apply(run)); const no = refused(out);
+    if (!no) note('you', 'opened a job page to apply', { run });
     return no ? json(res, 409, { error: no }) : json(res, 200, { url: applyUrl(out[0]?.ok), out: out[0] });
   }
   // Only his tap, and only for a run the core has open. Already sent is not an error: it is still sent, once.
@@ -393,10 +442,10 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream', 'cache-control': 'no-store', ...(extname(f) === '.html' ? { 'content-security-policy': csp, 'referrer-policy': 'no-referrer' } : {}) }); res.end(readFileSync(f));
   } catch (e) { log(e); json(res, 500, { error: String(e) }); }
 }).listen(C.port, '127.0.0.1', () => {
-  try { if (C.pull) { log('pull', JSON.stringify(ingestPull(C.pull))); log('pipeline', runPipeline()); } } catch (e) { log('pipeline failed', String(e)); }
+  try { if (C.pull) log('pipeline', runPipeline()); } catch (e) { log('pipeline failed', String(e)); }
   rebuild();
-  // Jobs but no list yet: build today's list once at launch, so the first screen is not empty.
-  if (C.stateBin && C.stateDb && index.length && coreCall('today_last', {}).data === null) coreCall('today', {});
+  // Taking in the pull and building today's list are the app's own work: done now only with his consent.
+  const did = ownWork(); log(did.length ? `on its own: ${did.join('; ')}` : `waiting for consent before working on its own (${consentNow().state})`);
   const at = `http://127.0.0.1:${C.port}/`;
   log(`live lab on ${at}  (Ctrl-C stops it and the core)`);
   if (C.open) { try { spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [at], { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch { /* open it by hand */ } }

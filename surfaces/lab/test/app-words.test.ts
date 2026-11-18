@@ -1,6 +1,6 @@
 // Plain words for the live app: what a first-time person reads (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { roleName, confirmedSkills, outOfOrder, groupStatus, groupFacts, foundIn, toAnswer, isSkillFact, findSays, shortPlace, daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
+import { activityLines, roleName, confirmedSkills, outOfOrder, groupStatus, groupFacts, foundIn, toAnswer, isSkillFact, findSays, shortPlace, daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
 import type { Row, Claim, Item, Cover } from '../src/today/today';
 
 const cover = (skill: string, extra: Partial<Cover> = {}): Cover => ({ skill, claim: null, tier: 'missing', points: 0, unverified: null, ...extra });
@@ -225,6 +225,8 @@ describe('Kani and the week', () => {
     expect(kaniSays({ due: [], sentWeek: 1 }, null, 9)).toBe('You sent 1 application this week. Nothing new fits yet.');
     expect(kaniSays({ due: [], sentWeek: 2 }, null, 9)).toBe('You sent 2 applications this week. Nothing new fits yet.');
     expect(kaniSays({ due: [], sentWeek: 0 }, null, 23)).toBe('Nothing new tonight. Rest well.');
+    expect(kaniSays({ due: [], sentWeek: 2 }, null, 10, 14)).toBe('14 jobs are waiting to be sorted. Build today’s list, or let me do it on my own.');
+    expect(kaniSays({ due: [], sentWeek: 0 }, null, 10, 1)).toBe('1 job is waiting to be sorted. Build today’s list, or let me do it on my own.');
     expect(kaniSays({ due: [], sentWeek: 0 }, null, 10)).toBe('No jobs on today’s list yet. Add some, and I will sort them for you.');
   });
 });
@@ -303,5 +305,70 @@ describe('a role is one fact', () => {
   it('names what it has', () => {
     expect(roleName([{ predicate: 'title', value: 'Engineer' }, { predicate: 'start', value: '2023-01' }])).toBe('Engineer, 2023-01 to now');
     expect(roleName([{ predicate: 'company', value: 'Acme' }])).toBe('A role at Acme');
+  });
+});
+
+describe('what changed', () => {
+  it('one timeline, newest first, a batch as one line with its facts, app acts marked', () => {
+    const l = activityLines({
+      changes: [{ at: '2030-01-01T10:00:05.100Z', op: 'claims_verify', args: { ids: ['a', 'b', 'c'] }, state: 'done' }, { at: '2030-01-01T09:00:00.000Z', op: 'skill_verify', args: { skill: 'Rust' }, state: 'undone' }, { at: '2030-01-01T08:00:00.000Z', op: 'odd', state: '' }],
+      statuses: [{ at: '2030-01-01T10:00:05.200Z', instance: 'claim:a', event: 'VERIFY' }, { at: '2030-01-01T10:00:05.900Z', instance: 'claim:b', event: 'VERIFY' }, { at: '2030-01-01T07:00:00.000Z', instance: 'claim:z', event: 'VERIFY' }],
+      consent: [{ at: '2030-01-01T09:30:00.000Z', how: 'start', version: '1' }],
+      app: [{ at: '2030-01-01T09:45:00.000Z', who: 'app', act: 'built today’s list' }, { at: '2030-01-01T09:30:00.100Z', who: 'you', act: 'let the app work on its own for this session' }, { at: '2030-01-01T09:50:00.000Z', who: 'you', act: 'fetched fresh jobs' }, { at: '2030-01-01T09:55:00.000Z', who: 'agent', act: 'read today' }],
+    });
+    expect(l.map((x) => `${x.who}|${x.text}|${x.state}|${x.facts}`)).toEqual([
+      'You|confirmed 3 facts in one go|done|0', 'An agent|read today||0', 'You|fetched fresh jobs||0', 'The app|built today’s list||0',
+      'You|let the app work on its own for that session||0', 'You|confirmed Rust|undone|0', 'You|did odd|done|0',
+    ]);
+  });
+});
+
+describe('who rebuilt the list', () => {
+  it('a rebuild the app noted is the app’s, once; his own rebuild stays his', () => {
+    const l = activityLines({ changes: [{ at: '2030-01-01T10:00:01.000Z', op: 'today', state: 'done' }, { at: '2030-01-01T11:00:00.000Z', op: 'today', state: 'done' }], statuses: [], consent: [],
+      app: [{ at: '2030-01-01T10:00:00.000Z', who: 'app', act: 'built today’s list' }] });
+    expect(l.map((x) => `${x.who}|${x.text}`)).toEqual(['You|rebuilt today’s list', 'The app|built today’s list']);
+  });
+});
+
+describe('what changed: every kind of line', () => {
+  const ch = (op: string, args: Record<string, unknown> = {}, state = 'done') => ({ at: '2030-01-01T10:00:00.000Z', op, args, state });
+  it('names each change', () => {
+    const text = (c: ReturnType<typeof ch>) => activityLines({ changes: [c], statuses: [], consent: [], app: [] })[0];
+    expect(text(ch('claim_verify')).text).toBe('confirmed a fact');
+    expect(text(ch('claim_reopen')).text).toBe('moved a fact back to check');
+    expect(text(ch('claim_reject')).text).toBe('marked a fact as not true (final)');
+    expect(text(ch('claim_fix', { value: 'Rust' })).text).toBe('fixed a fact’s wording to “Rust” (final)');
+    expect(text(ch('claim_fix')).text).toBe('fixed a fact’s wording to “” (final)');
+    expect(text(ch('skill_verify')).text).toBe('confirmed a skill');
+    expect(text(ch('role_verify')).text).toBe('confirmed a role');
+    expect(text(ch('claims_verify')).text).toBe('confirmed 0 facts in one go');
+    expect(text(ch('today')).text).toBe('rebuilt today’s list');
+    expect(text(ch('claim_verify', {}, 'replaced')).state).toBe('replaced');
+    expect(text(ch('claim_verify', {}, '')).state).toBe('done');
+    expect(text({ at: 'x', op: 'claim_verify', state: 'done' } as never).text).toBe('confirmed a fact');
+  });
+  it('names each consent change and keeps his consent notes once', () => {
+    const l = activityLines({ changes: [], statuses: [], app: [
+      { at: '2030-01-01T09:00:01.000Z', who: 'you', act: 'stopped the app working on its own' },
+      { at: '2030-01-01T09:00:02.000Z', who: 'you', act: 'turned off the app working on its own' },
+      { at: '2030-01-01T09:00:03.000Z', who: 'you', act: 'let the app work on its own until the next version' },
+      { at: '2030-01-01T09:00:04.000Z', who: 'robot', act: 'odd' }],
+      consent: ['stop', 'enable', 'disable', 'other'].map((how, i) => ({ at: `2030-01-01T08:00:0${i}.000Z`, how, version: '1' })) });
+    expect(l.map((x) => `${x.who}|${x.text}`)).toEqual(['You|odd', 'You|other', 'You|turned off the app working on its own',
+      'You|let the app work on its own until the next version', 'You|stopped the app working on its own']);
+  });
+  it('folds status changes of the same second only', () => {
+    const l = activityLines({ changes: [ch('skill_verify', { skill: 'Go' })], consent: [], app: [],
+      statuses: [{ at: '2030-01-01T10:00:00.900Z', instance: 'a', event: 'VERIFY' }, { at: '2030-01-01T10:00:01.000Z', instance: 'b', event: 'VERIFY' }] });
+    expect(l[0].facts).toBe(1);
+  });
+  it('an app rebuild more than five seconds away is not the same rebuild', () => {
+    const at = (s: number) => `2030-01-01T10:00:${String(s).padStart(2, '0')}.000Z`;
+    const run = (s: number) => activityLines({ changes: [{ at: at(s), op: 'today', state: 'done' }], statuses: [], consent: [], app: [{ at: at(0), who: 'app', act: 'built today’s list' }] }).length;
+    expect(run(4)).toBe(1);
+    expect(run(6)).toBe(2);
+    expect(activityLines({ changes: [{ at: at(1), op: 'today', state: 'done' }], statuses: [], consent: [], app: [{ at: at(0), who: 'you', act: 'built today’s list' }] }).length).toBe(2);
+    expect(activityLines({ changes: [{ at: at(1), op: 'today', state: 'done' }], statuses: [], consent: [], app: [{ at: at(0), who: 'app', act: 'took in jobs' }] }).length).toBe(2);
   });
 });

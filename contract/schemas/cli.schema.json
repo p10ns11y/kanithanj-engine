@@ -15,6 +15,7 @@
     },
     "command": {
       "enum": [
+        "activity",
         "claim_fix",
         "claim_reject",
         "claim_reopen",
@@ -22,6 +23,8 @@
         "claims_reopen",
         "claims_verify",
         "command",
+        "consent",
+        "consent_set",
         "export",
         "filters",
         "keys",

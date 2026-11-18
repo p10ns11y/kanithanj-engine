@@ -374,3 +374,17 @@ main:has(.confirm-bar) { padding-bottom: 140px }
 /* Kani sits above the confirm bar so the button stays clear. */
 body:has(.confirm-bar) .kani { bottom: 112px }
 @media (max-width: 820px) { body:has(.confirm-bar) .kani { bottom: calc(232px + env(safe-area-inset-bottom)) } }
+
+/* ---- consent and what changed */
+.consent { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(135deg, var(--surface), color-mix(in srgb, var(--surface) 85%, var(--glow-b))) }
+.timeline { display: grid; gap: 2px; border-left: 2px solid var(--line); margin-left: 6px }
+.timeline li { position: relative; display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 14px; padding: 9px 0 9px 18px }
+.timeline li::before { content: ""; position: absolute; left: -7px; top: 15px; width: 12px; height: 12px; border-radius: 50%; background: var(--good); border: 2px solid var(--bg) }
+.timeline li[data-who="app"]::before { background: var(--accent) } .timeline li[data-who="agent"]::before { background: var(--eyebrow) }
+.timeline li[data-undone] { opacity: .6 } .timeline li[data-undone] .what { text-decoration: line-through; text-decoration-color: var(--line-strong) }
+.timeline .when, .steps-replay .when { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums }
+.runs { display: grid; gap: 8px } .run { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px }
+.run summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.steps-replay { display: grid; gap: 4px; padding: 8px 0 4px } .steps-replay li { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; font-size: 15px }
+.steps-replay li[data-status="needs_user"] span:last-child { color: var(--ask) } .steps-replay li[data-status="done"] span:last-child { color: var(--good) }
+@media (max-width: 820px) { .timeline li, .steps-replay li { grid-template-columns: 1fr } }

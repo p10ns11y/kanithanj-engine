@@ -589,6 +589,47 @@
       }
     },
     {
+      "op": "activity",
+      "args": {
+        "n": 4
+      }
+    },
+    {
+      "op": "consent_set",
+      "args": {
+        "mode": "go"
+      }
+    },
+    {
+      "op": "consent_set",
+      "args": {
+        "mode": "enable"
+      }
+    },
+    {
+      "op": "consent",
+      "args": {
+        "session": "s2"
+      }
+    },
+    {
+      "op": "consent",
+      "args": {
+        "session": "s1"
+      }
+    },
+    {
+      "op": "consent_set",
+      "args": {
+        "mode": "start",
+        "session": "s1"
+      }
+    },
+    {
+      "op": "consent",
+      "args": {}
+    },
+    {
       "op": "claims_reopen",
       "args": {
         "ids": [

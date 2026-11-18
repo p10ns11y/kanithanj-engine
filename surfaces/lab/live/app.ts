@@ -24,6 +24,7 @@ let screen: Screen | null = null;
 let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt: false, canAdd: false, ownJobs: false };
 let live: { packs: Pack[]; applications: AppRow[]; today: string } = { packs: [], applications: [], today: new Date().toISOString().slice(0, 10) };
 const openGroups = new Set<string>(), ticked = new Set<string>();
+let consent: V.Consent | null = null, consentLater = false, activity: Parameters<typeof V.activityView>[0] = null;
 let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' }, hints: ExtraState = 'off';
 let rows: Posting[] = [], onToday = new Set<string>();
 // When the core's current question (reject, fix) appeared on screen; see src/today/gate.ts.
@@ -68,7 +69,7 @@ function todayLine() {
   const sent = new Set((live.applications ?? []).filter((a) => a.state.sent).map((a) => a.url));
   const it = screen && screen.view.screen === 'today' ? [...screen.items].filter((x) => !sent.has((x.row as any).url)).sort((a, b) => (b.row as any).score - (a.row as any).score)[0] : undefined;
   const best = it ? jobCard(it.row as any) : null;
-  return kaniSays(pulse(live.applications ?? [], live.today), best && { title: best.title, firm: best.firm, score: best.score }, new Date().getHours());
+  return kaniSays(pulse(live.applications ?? [], live.today), best && { title: best.title, firm: best.firm, score: best.score }, new Date().getHours(), setup.listBuilt ? 0 : setup.jobs);
 }
 $('kani-me').addEventListener('click', () => { if (!kaniSaysEl.hidden) { kaniSaysEl.hidden = true; return; } say(todayLine()); });
 // Its eyes follow the pointer a little (not when he asked for less motion).
@@ -112,15 +113,16 @@ function paintNav() {
   for (const a of document.querySelectorAll<HTMLElement>('#nav a')) a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   const n = setup.answer ?? setup.facts.check ?? 0, c = $('nav-count');
   c.hidden = !n; c.innerHTML = n ? `${n}<span class="sr"> to check</span>` : '';
-  document.title = `${{ today: 'Today', find: 'Find a job', applications: 'Applications', facts: 'Your facts' }[tab]} · kanithanj`;
+  document.title = `${{ today: 'Today', find: 'Find a job', applications: 'Applications', facts: 'Your facts', activity: 'What changed' }[tab]} · kanithanj`;
 }
 function html(): string {
   if (route.name === 'start') return V.startView(setup, startSaid);
   if (route.name === 'find') return V.findView();
   if (route.name === 'applications') return V.applicationsView(live.applications ?? []);
+  if (route.name === 'activity') return V.activityView(activity, consent);
   if (route.name === 'apply') { const a = applyingView(); return a ? V.applyView(a) : V.loading(2); }
   if (!screen) return V.loading();
-  return screen.view.screen === 'today' ? V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing, openGroups, ticked);
+  return screen.view.screen === 'today' ? V.consentCard(consentLater ? null : consent) + V.todayView(screen, setup, live.today, { apps: live.applications ?? [], hour: new Date().getHours() }) : V.factsView(screen, setup, fixing, openGroups, ticked);
 }
 // Redraw, keeping the keyboard focus on the same control and the page where it was.
 function render() {
@@ -243,7 +245,8 @@ async function go(first = false) {
     if (want === 'today') void refreshLive().then(() => { if (screenOf(route) === 'today') render(); });
     else render();
   } else if (route.name === 'apply') { startApply(route.url); render(); }
-  else { if (route.name === 'applications') await refreshLive(); if (route.name === 'start') await refreshSetup(); render(); if (route.name === 'find') void search(); }
+  else { if (route.name === 'activity') { activity = null; render(); const r = await req('/api/activity?n=80'); if (r.ok) activity = r.j; }
+    if (route.name === 'applications') await refreshLive(); if (route.name === 'start') await refreshSetup(); render(); if (route.name === 'find') void search(); }
   if (!first) { main.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); }
   countUp();
   if (route.name === 'today') { const l = todayLine(); if (l !== lastSaid) say(l); }
@@ -271,7 +274,12 @@ async function search() {
   count.textContent = said(r.j);
   // Ask the job sites whether the first results are still open (only when the bridge has a checker).
   const unknown = rows.slice(0, 25).filter((x) => x.status === 'unknown').map((x) => x.url);
-  if (unknown.length && (await req('/api/check', { urls: unknown })).ok) { const again = await req(`/api/search?${q}`); if (again.ok) { rows = again.j.rows; paintResults(); count.textContent = said(again.j); } }
+  if (!unknown.length) return;
+  if (consent?.state === 'off') {
+    count.insertAdjacentHTML('beforeend', ` <button class="mini" data-check-sites>Ask job sites which are still open</button>`);
+    return;
+  }
+  if ((await req('/api/check', { urls: unknown })).ok) { const again = await req(`/api/search?${q}`); if (again.ok) { rows = again.j.rows; paintResults(); count.textContent = said(again.j); } }
 }
 main.addEventListener('input', (e) => {
   if (!(e.target as HTMLElement).closest('#filters')) return;
@@ -346,7 +354,9 @@ document.addEventListener('click', (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('button, a'); if (!t) return;
   const d = t.dataset;
   if (d.retry !== undefined) return void boot();
-  if (t.id === 'more') return openSheet(V.moreMenu(screen, agent, { on: hints !== 'off', says: extraWords('Richer hints', hints) }));
+  if (t.id === 'more') return openSheet(V.moreMenu(screen, agent, { on: hints !== 'off', says: extraWords('Richer hints', hints) }, consent));
+  if (d.consent !== undefined) return void setConsent(d.consent);
+  if (d.checkSites !== undefined) return void checkSites(t as HTMLButtonElement);
   if (d.menu === 'close') return sheet.close();
   if (d.menu === 'keys') return openSheet(V.keysSheet(screen?.view.screen ?? 'today'));
   if (d.menu === 'fresh') {
@@ -404,6 +414,26 @@ document.addEventListener('change', async (e) => {
   if (r.ok && kind === 'jobs') { const v = await req('/api/view'); if (v.ok) screen = v.j; }
   render();
 });
+
+// ---------- what the app may do on its own ----------
+async function loadConsent() { const r = await req('/api/consent'); if (r.ok) consent = r.j; }
+async function setConsent(mode: string) {
+  if (mode === 'later') { consentLater = true; return render(); }
+  const r = await req('/api/consent', { mode });
+  if (sheet.open) sheet.close();
+  if (!r.ok) return say(`That did not change: ${r.j.error ?? 'no answer'}`);
+  consent = r.j; consentLater = false;
+  say(r.j.did?.length ? `${r.j.said} I ${r.j.did.join(' and ')}.` : r.j.said, 7000);
+  if (r.j.did?.length) { await refreshSetup(); const v = await req('/api/view'); if (v.ok) show(v.j); }
+  render();
+}
+// Find: asking job sites is the app's own work; without consent it waits for his tap.
+async function checkSites(btn: HTMLButtonElement) {
+  btn.disabled = true; btn.textContent = 'Asking the job sites…';
+  const urls = rows.slice(0, 25).filter((x) => x.status === 'unknown').map((x) => x.url);
+  await req('/api/check', { urls, tap: true });
+  void search();
+}
 
 // ---------- confirm only the rows he ticked ----------
 function pickBar() {
@@ -478,7 +508,7 @@ light(); setInterval(light, 5 * 60_000);
 
 // ---------- start ----------
 async function boot() {
-  const [s, , v] = await Promise.all([req('/api/setup'), refreshLive(), req('/api/view')]);
+  const [s, , v] = await Promise.all([req('/api/setup'), refreshLive(), req('/api/view'), loadConsent()]);
   if (s.ok) setup = s.j;
   if (v.ok) {
     screen = v.j;

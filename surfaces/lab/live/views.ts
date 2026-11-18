@@ -2,7 +2,7 @@
 // src/app/words.ts and every number from the core. Buttons carry data-* names; live/app.ts listens for them.
 import type { Screen, Row, Claim } from '../src/today/today';
 import { said } from '../src/today/today';
-import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, greeting, pulse, factsMeter, weekDots, kaniSays, groupFacts, foundIn, groupStatus, outOfOrder, isSkillFact, type Setup, type Empty } from '../src/app/words';
+import { jobCard, reason, coverage, requirement, listHead, fact, empty, startSteps, applySteps, note, cv, shortcuts, ago, greeting, pulse, factsMeter, weekDots, kaniSays, groupFacts, foundIn, groupStatus, outOfOrder, isSkillFact, activityLines, type Setup, type Activity, type Empty } from '../src/app/words';
 import type { Posting } from '../src/live/search';
 import type { Pack } from '../src/live/packs';
 import type { AppRow } from '../src/live/applications';
@@ -84,7 +84,7 @@ export function todayView(s: Screen, setup: Setup, today: string, w: Welcome = {
   const best = bestAt >= 0 ? jobCard(s.items[bestAt].row as Row) : null;
   const follow = p.due.map((a) => `<li><a class="follow" href="${applyHref(a.url!)}"><span class="dot" aria-hidden="true"></span><span><b>Follow up with ${esc(a.firm)}</b><span class="small quiet">${esc(a.role)} · sent ${esc(a.state.sentOn ?? '')}, follow-up due ${esc(a.state.due!)}</span></span><span aria-hidden="true">→</span></a></li>`).join('');
   const top = `<header class="hero"><div class="hero-text"><p class="eyebrow">${esc(greeting(w.hour))}</p><h1>Today</h1>
-    <p class="lead">${esc(best ? p.line : kaniSays(p, null, w.hour))}</p>
+    <p class="lead">${esc(best ? p.line : kaniSays(p, null, w.hour, setup.listBuilt ? 0 : setup.jobs))}</p>
     <p class="quiet small"><span class="live" aria-hidden="true"></span>${esc(head.text)}${moved ? ' · scores changed with your answers' : ''} · <button class="link inline" data-keys="R" data-k="refresh">${head.stale ? 'Build today’s list' : moved ? 'Refresh to re-sort' : 'Refresh'}</button></p></div>
     ${week(w.apps, today)}</header>${follow ? `<ol class="follows">${follow}</ol>` : ''}${saidLine(s)}${typing(s)}`;
   if (!s.items.length) return `${top}${emptyCard(empty('today', s.view.query, setup))}`;
@@ -271,10 +271,36 @@ export function startView(setup: Setup, saidText: string): string {
     ${setup.jobs > 0 ? '<div class="row"><a class="btn primary big" href="#/today">See today’s jobs</a></div>' : ''}`;
 }
 
+// ---------- What changed ----------
+export type Consent = { state: 'off' | 'session' | 'trusted'; said: string; version?: string };
+type Run = { run: string; firm: string; role: string; events: { at: string; step: string; status: string; by: string }[] };
+const STEP: Record<string, string> = { find: 'found', pick: 'picked', why: 'reasons', pack: 'answers', apply: 'job page', confirm: 'sent', followup: 'follow-up' };
+const clock = (t: string) => (t ? t.replace('T', ' ').slice(0, 16) : '');
+export function activityView(a: (Activity & { runs?: Run[] }) | null, consent: Consent | null): string {
+  const head = `<header class="head"><h1>What changed</h1><p class="quiet">Everything that changed, newest first: what you did, what the app did on its own, and what can still be undone. Kept on this computer.</p></header>`;
+  if (!a) return `${head}${loading(3)}`;
+  const lines = activityLines(a), undoable = a.changes.find((c) => c.state === 'done');
+  const top = undoable ? `<section class="card now"><p>Your latest change can still be undone.</p><div class="row"><button class="primary" data-keys="u" data-k="undo-top">Undo it</button></div></section>` : '';
+  const timeline = lines.length ? `<ol class="timeline">${lines.slice(0, 80).map((l) => `<li data-who="${l.who === 'You' ? 'you' : l.who === 'The app' ? 'app' : 'agent'}"${l.state === 'undone' ? ' data-undone' : ''}><span class="when">${esc(clock(l.at))}</span><span class="what"><b>${esc(l.who)}</b> ${esc(l.text)}${l.facts > 1 ? ` <span class="small quiet">(${l.facts} facts)</span>` : ''}${l.state === 'undone' ? ' <span class="chip plain">undone</span>' : l.state === 'replaced' ? ' <span class="chip plain">replaced</span>' : ''}</span></li>`).join('')}</ol>` : emptyCard({ title: 'Nothing has changed yet', text: 'When you confirm facts, rebuild today’s list or apply, it shows here.', action: null });
+  const runs = (a.runs ?? []).filter((r) => r.events.length).map((r) => `<details class="run"><summary><b>${esc(r.role || r.run)}</b>${r.firm ? ` · ${esc(r.firm)}` : ''} <span class="small quiet">${r.events.length} steps</span></summary>
+    <ol class="steps-replay">${r.events.map((e) => `<li data-status="${esc(e.status)}"><span class="when">${esc(clock(e.at))}</span><span>${esc(STEP[e.step] ?? e.step)} · ${esc(e.status.replace('_', ' '))}${e.by === 'human' ? ' · by you' : ''}</span></li>`).join('')}</ol></details>`).join('');
+  return `${head}<p class="small quiet">The app working on its own: ${esc(consent?.said ?? '…')}</p>${top}${timeline}${runs ? `<h2>Applications, step by step</h2><div class="runs">${runs}</div>` : ''}`;
+}
+// Asked while the app may not work on its own: what it would do, in plain words, and three answers.
+export function consentCard(c: Consent | null): string {
+  if (!c || c.state !== 'off') return '';
+  return `<section class="card consent" aria-labelledby="cs"><h2 id="cs">Let kanithanj work on its own?</h2>
+    <p>It would build today’s list when you open the app, take in jobs you fetched, and ask job sites which postings are still open. Nothing else: answers, facts and Submit stay yours, and everything shows under What changed.</p>
+    <div class="row"><button class="primary" data-consent="start" data-k="cs-start">Yes, for this session</button><button data-consent="enable" data-k="cs-enable">Always, until the next version</button><button class="ghost" data-consent="later" data-k="cs-later">Not now</button></div></section>`;
+}
+
 // ---------- More menu and keys ----------
-export function moreMenu(screen: Screen | null, agent: { on: boolean; says: string }, hints: { on: boolean; says: string }): string {
-  const mic = screen?.voice?.mic ?? 'muted';
-  return `<div class="body"><h2 id="sheet-title">More</h2><div class="menu">
+export function moreMenu(screen: Screen | null, agent: { on: boolean; says: string }, hints: { on: boolean; says: string }, consent: Consent | null = null): string {
+  const mic = screen?.voice?.mic ?? 'muted', st = consent?.state ?? 'off';
+  const own = `<h3>Working on its own</h3><p class="small quiet">${esc(consent?.said ?? 'Off: the app only does what you tap.')}</p><div class="menu">
+    ${st === 'off' ? '<button data-consent="start">Start for this session</button><button data-consent="enable">Always, until the next version</button>' : st === 'session' ? '<button data-consent="stop">Stop</button><button data-consent="enable">Always, until the next version</button>' : '<button data-consent="disable">Turn it off</button>'}
+    <button data-go="#/activity">What changed (activity)</button></div>`;
+  return `<div class="body"><h2 id="sheet-title">More</h2>${own}<h3>Do</h3><div class="menu">
     <button data-menu="fresh">Get fresh jobs from company job boards</button>
     <button data-go="#/start">Add jobs or facts</button>
     <button data-menu-keys="gtR">Rebuild today’s list</button>

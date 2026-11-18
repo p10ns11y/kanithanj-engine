@@ -188,9 +188,10 @@ export function weekDots(apps: AppLike[], today: string): { day: string; label: 
   });
 }
 // What Kani says, in one line, from true things only: due follow-ups first, then the best match, then the week.
-export function kaniSays(p: { due: AppLike[]; sentWeek: number }, best: { title: string; firm: string; score: number } | null, hour: number): string {
+export function kaniSays(p: { due: AppLike[]; sentWeek: number }, best: { title: string; firm: string; score: number } | null, hour: number, waiting = 0): string {
   if (p.due.length) return p.due.length === 1 ? `It is time to follow up with ${p.due[0].firm}.` : `${p.due.length} follow-ups are due. The oldest is ${p.due[0].firm}.`;
   if (best) return `Your best match today: ${best.title} at ${best.firm}, ${best.score} of 100.`;
+  if (waiting) return `${plural(waiting, 'job is', 'jobs are')} waiting to be sorted. Build today’s list, or let me do it on my own.`;
   if (p.sentWeek) return `You sent ${plural(p.sentWeek, 'application', 'applications')} this week. Nothing new fits yet.`;
   return daypart(hour) === 'night' ? 'Nothing new tonight. Rest well.' : 'No jobs on today’s list yet. Add some, and I will sort them for you.';
 }
@@ -267,4 +268,35 @@ export const outOfOrder = (scores: number[]) => scores.some((x, i) => i > 0 && x
 export function groupStatus(claims: Pick<Claim, 'status'>[]): string {
   const n = (s: string) => claims.filter((c) => c.status === s).length;
   return [[n('verified'), 'confirmed'], [n('check'), 'waiting'], [n('rejected'), 'not true'], [n('superseded'), 'replaced']].filter(([k]) => k).map(([k, w]) => `${k} ${w}`).join(', ');
+}
+
+// ---------- what changed, in words ----------
+export interface Activity {
+  changes: { at: string; op: string; args?: Record<string, unknown>; state: string }[];
+  statuses: { at: string; instance: string; event: string }[];
+  consent: { at: string; how: string; version: string }[];
+  app: { at: string; who: string; act: string }[];
+}
+export interface Line { at: string; who: 'You' | 'The app' | 'An agent'; text: string; state: 'done' | 'undone' | 'replaced' | ''; facts: number }
+const CHANGE: Record<string, (a: Record<string, unknown>) => string> = {
+  claim_verify: () => 'confirmed a fact', claim_reopen: () => 'moved a fact back to check', claim_reject: () => 'marked a fact as not true (final)',
+  claim_fix: (a) => `fixed a fact’s wording to “${String(a.value ?? '')}” (final)`, skill_verify: (a) => `confirmed ${String(a.skill ?? 'a skill')}`,
+  role_verify: () => 'confirmed a role', claims_verify: (a) => `confirmed ${(a.ids as unknown[] | undefined)?.length ?? 0} facts in one go`, today: () => 'rebuilt today’s list',
+};
+const HOW: Record<string, string> = { start: 'let the app work on its own for that session', stop: 'stopped the app working on its own', enable: 'let the app work on its own until the next version', disable: 'turned off the app working on its own' };
+// One timeline, newest first. A fact's status change is folded into the change it belongs to (same second), so a
+// list confirmed in one go reads as one line, with how many facts it moved.
+export function activityLines(a: Activity): Line[] {
+  const sec = (t: string) => t.slice(0, 19);
+  // The core's log cannot say who rebuilt today's list; the app's own note can. A rebuild the app noted itself
+  // (within a few seconds) is the app's, not a second line saying "you".
+  const appBuilt = a.app.filter((x) => x.who === 'app' && x.act.includes('today’s list')).map((x) => Date.parse(x.at));
+  const byApp = (c: { at: string; op: string }) => c.op === 'today' && appBuilt.some((t) => Math.abs(Date.parse(c.at) - t) < 5000);
+  const lines: Line[] = [
+    ...a.changes.filter((c) => !byApp(c)).map((c) => ({ at: c.at, who: 'You' as const, text: (CHANGE[c.op] ?? (() => `did ${c.op}`))(c.args ?? {}), state: (c.state as Line['state']) || 'done',
+      facts: c.op === 'claims_verify' ? 0 : a.statuses.filter((x) => sec(x.at) === sec(c.at)).length })),
+    ...a.consent.map((c) => ({ at: c.at, who: 'You' as const, text: HOW[c.how] ?? c.how, state: '' as const, facts: 0 })),
+    ...a.app.filter((x) => !(x.who === 'you' && /^(let the app|stopped the app|turned off the app)/.test(x.act))).map((x) => ({ at: x.at, who: (x.who === 'app' ? 'The app' : x.who === 'agent' ? 'An agent' : 'You') as Line['who'], text: x.act, state: '' as const, facts: 0 })),
+  ];
+  return lines.sort((x, y) => y.at.localeCompare(x.at));
 }

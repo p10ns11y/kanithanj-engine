@@ -10063,6 +10063,151 @@
     }
   },
   {
+    "op": "activity",
+    "result": {
+      "ok": {
+        "changes": [
+          {
+            "at": "<time>",
+            "seq": 18,
+            "op": "claims_verify",
+            "args": {
+              "ids": [
+                "role:bluefjord-ab:senior-software-engineer:2020-07:title",
+                "skill:typescript:declared",
+                "no:such:claim"
+              ]
+            },
+            "state": "done"
+          },
+          {
+            "at": "<time>",
+            "seq": 17,
+            "op": "role_verify",
+            "args": {
+              "subject": "role:bluefjord-ab:senior-software-engineer:2020-07"
+            },
+            "state": "done"
+          },
+          {
+            "at": "<time>",
+            "seq": 16,
+            "op": "skill_verify",
+            "args": {
+              "skill": "Rust"
+            },
+            "state": "done"
+          },
+          {
+            "at": "<time>",
+            "seq": 15,
+            "op": "claim_verify",
+            "args": {
+              "id": "project:tiny-sqlite-log:repo"
+            },
+            "state": "done"
+          }
+        ],
+        "statuses": [
+          {
+            "at": "<time>",
+            "instance": "claim:skill:typescript:declared",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          },
+          {
+            "at": "<time>",
+            "instance": "claim:role:bluefjord-ab:senior-software-engineer:2020-07:end",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          },
+          {
+            "at": "<time>",
+            "instance": "claim:role:bluefjord-ab:senior-software-engineer:2020-07:company",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          },
+          {
+            "at": "<time>",
+            "instance": "claim:skill:rust:declared",
+            "event": "VERIFY",
+            "before": "[\"claim.check\"]",
+            "after": "{\"value\":[\"claim.verified\"],\"history\":{},\"context\":{}}",
+            "device": "laptop-1"
+          }
+        ],
+        "consent": []
+      }
+    }
+  },
+  {
+    "op": "consent_set",
+    "result": {
+      "error": "mode must be start, stop, enable or disable"
+    }
+  },
+  {
+    "op": "consent_set",
+    "result": {
+      "ok": {
+        "state": "trusted",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On every start until the next version (0.0.0)."
+      }
+    }
+  },
+  {
+    "op": "consent",
+    "result": {
+      "ok": {
+        "state": "trusted",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On every start until the next version (0.0.0)."
+      }
+    }
+  },
+  {
+    "op": "consent",
+    "result": {
+      "ok": {
+        "state": "trusted",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On every start until the next version (0.0.0)."
+      }
+    }
+  },
+  {
+    "op": "consent_set",
+    "result": {
+      "ok": {
+        "state": "session",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "On for this session. It stops when you say stop or the app starts again."
+      }
+    }
+  },
+  {
+    "op": "consent",
+    "result": {
+      "ok": {
+        "state": "off",
+        "version": "0.0.0",
+        "since": "<time>",
+        "said": "Off: the app only does what you tap."
+      }
+    }
+  },
+  {
     "op": "claims_reopen",
     "result": {
       "ok": {

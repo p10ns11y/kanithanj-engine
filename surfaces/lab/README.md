@@ -89,3 +89,24 @@ flowchart LR
   (`src/today/gate.ts`); the dialog's yes button sleeps for the same 600 ms, and a second tap on an answer does nothing.
 - Reject and fix always ask first, in the core's words, naming the fact by its value. The old `/api/claim`, which rejected without asking, is gone.
 - Prepare fails out loud, in plain words (`src/live/prepare.ts`). Links out are web addresses only (`webUrl`).
+
+### Working on its own, what changed, and bots
+
+```mermaid
+stateDiagram-v2
+  [*] --> off
+  off --> session: start (this session)
+  session --> off: stop, or the app starts again
+  off --> trusted: enable
+  session --> trusted: enable
+  trusted --> off: disable, or a new version
+```
+
+- Off by default: the app only does what you tap. With consent it builds today's list at start, takes in a fetched
+  pull, and asks job sites which postings are still open. Answers, facts and Submit always stay yours.
+- Consent lives in the core (`consent`, `consent_set`); `enable` lasts until the version changes (crate version, plus
+  `KANITHANJ_BUILD_ID` when set: bump one per release). Consent changes never enter the undo log.
+- What changed (`#/activity`): your changes with undo state, the app's own acts (`activity.jsonl` in its home), consent
+  changes, and each application step by step. Core op `activity` returns the core's three records.
+- Bots: `kanithanj-mcp` offers slash commands (MCP prompts) `start`, `stop`, `enable`, `disable`, `today`, `facts`,
+  `activity`. They only instruct the host; `enable` asks first; `facts` confirms only after you answer.
