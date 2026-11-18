@@ -20,6 +20,7 @@ describe('rankedRows', () => {
 });
 
 describe('layerText', () => {
-  it.each([[{ score: 0.6279, coverage: 0.47 }, '0.628 (47% known)'], [{ score: null, coverage: 0 }, 'unknown (0% known)'],
-    [{ score: 1, coverage: 1 }, '1.000 (100% known)'], [{ score: 0, coverage: 0.355 }, '0.000 (36% known)'], [null, 'not sent']])('%j -> %s', (l, s) => expect(layerText(l as any)).toBe(s));
+  it.each([[{ score: 0.6279, coverage: 0.47 }, '63 out of 100, 47% of the inputs known'], [{ score: null, coverage: 0 }, 'unknown'],
+    [{ score: 1, coverage: 1 }, '100 out of 100, 100% of the inputs known'], [{ score: 0, coverage: 0.355 }, '0 out of 100, 36% of the inputs known'], [null, 'not sent']])('%j -> %s', (l, s) => expect(layerText(l as any)).toBe(s));
+  it('does not print a raw score like 0.780 (100% known)', () => expect(layerText({ score: 0.78, coverage: 1 })).not.toMatch(/\d\.\d{3}/));
 });

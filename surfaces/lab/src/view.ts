@@ -86,6 +86,6 @@ export function rankedRows(events: CoreEvent[]): RankedRow[] {
   }));
 }
 
-// "0.628 (47% known)" or "unknown"; a missing layer reads "not sent".
+// Plain words: "63 out of 100, 47% of the inputs known", "unknown", or "not sent".
 export const layerText = (l: Layer | null) =>
-  !l ? 'not sent' : `${l.score === null ? 'unknown' : l.score.toFixed(3)} (${Math.round(l.coverage * 100)}% known)`;
+  !l ? 'not sent' : l.score === null ? 'unknown' : `${Math.round(l.score * 100)} out of 100, ${Math.round(l.coverage * 100)}% of the inputs known`;

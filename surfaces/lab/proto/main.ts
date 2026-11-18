@@ -1,7 +1,7 @@
 // Prototype page: plays the core fixture on its own clock, pauses at each wait for the person's tap, paints render().
 import { parseStream, type CoreEvent } from '../src/contract';
-import { action, type UserAction } from '../src/actions';
 import { screen, render, type Screen } from '../src/screen';
+import { applyControl, blankPlayback } from '../src/replay';
 import { tools, type Port, type Target } from '../src/agent-surface';
 import { LAYERS } from './placeholder';
 import { segments, eventsAt, progressAt, span } from '../src/trace';
@@ -13,8 +13,7 @@ const all: CoreEvent[] = parseStream(RAW).map((e) => Array.isArray(e.data.ranked
   ? { ...e, data: { ...e.data, ranked: e.data.ranked.map((r: any) => ({ ...r, ...(LAYERS[r.id] ?? {}) })) } } : e);
 const run = all[0].run_id;
 const app = document.getElementById('app')!, live = document.getElementById('live')!;
-let clock = 0, shown = 0, paused = false, last = performance.now();
-const acts: UserAction[] = []; const actT: number[] = [];
+let play = blankPlayback(), last = performance.now();
 const segs = segments(all);
 const trace = mountTrace(document.getElementById('trace'), segs, span(segs), (t) => seek(t));
 const character = mountCharacter(document.getElementById('character')!);
@@ -22,11 +21,11 @@ const speed = Number(new URLSearchParams(location.search).get('speed') ?? 1);
 
 let current: Screen;
 function paint(fresh?: CoreEvent) {
-  const s = current = screen(all.slice(0, shown), acts.filter((_, i) => actT[i] <= clock));
+  const s = current = screen(all.slice(0, play.shown), play.acts.filter((_, i) => play.actT[i] <= play.clock));
   app.innerHTML = render(s);
   character.set(s.character);
-  trace?.update(clock, progressAt(segs, clock));
-  paused = s.next !== null;
+  trace?.update(play.clock, progressAt(segs, play.clock));
+  if (!play.stopped && s.next) play.paused = true;
   document.body.dataset.state = s.state;
   if (fresh) {
     const lane = fresh.system;
@@ -34,7 +33,6 @@ function paint(fresh?: CoreEvent) {
     live.textContent = fresh.data.text ?? fresh.data.title ?? (fresh.data.reading ? `reading ${fresh.data.reading.join(', ')}` : `${fresh.step} · ${fresh.status}`);
     if (lane === 's2') stream(live);
   }
-  app.querySelector<HTMLButtonElement>('.next')?.addEventListener('click', () => tap(s.next!.action));
 }
 
 // S2 text arrives as a stream; S1 snaps in at once (class only, no delay).
@@ -44,27 +42,28 @@ function stream(el: HTMLElement) {
   step();
 }
 
-function tap(name: string) {
-  const ev = all.slice(0, shown);
-  const a = name === 'choose' ? action.choose(run, ev.find((e) => e.data.ranked)?.data.ranked[0].id)
-    : name === 'approve_answer' ? action.approve_answer(run, ev.at(-1)!.data.answer_id)
-    : name === 'show_field' ? action.show_field(run, ev.at(-1)!.data.field)
-    : action.confirm_submitted(run);
-  acts.push(a); actT.push(clock);
-  (window as any).taps = acts.length;
-  paused = false; last = performance.now(); paint();
-}
+app.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button');
+  const name = b?.dataset.action;
+  if (!name) return;
+  if (name !== 'pause' && name !== 'stop' && name !== 'undo' && current?.next?.action !== name) return;
+  play = applyControl(play, name, b?.dataset.id, all, run);
+  (window as any).taps = play.acts.length;
+  last = performance.now();
+  paint();
+});
 
 function tick(now: number) {
-  if (!paused) clock += ((now - last) / 1000) * speed;
+  if (!play.paused && !play.stopped) play.clock += ((now - last) / 1000) * speed;
   last = now;
-  while (!paused && shown < all.length && all[shown].t <= clock) { shown++; paint(all[shown - 1]); }
-  (window as any).done = shown === all.length;
+  while (!play.paused && !play.stopped && play.shown < all.length && all[play.shown].t <= play.clock) { play.shown++; paint(all[play.shown - 1]); }
+  (window as any).done = play.stopped || play.shown === all.length;
   requestAnimationFrame(tick);
 }
 // Scrub: the screen is rebuilt from the events up to t (and taps made before t), the same forward and back.
 function seek(t: number) {
-  clock = t; shown = eventsAt(all, t).length; paint(all[shown - 1]);
+  if (play.stopped) return;
+  play.clock = t; play.shown = eventsAt(all, t).length; paint(all[play.shown - 1]);
 }
 (window as any).seek = seek;
 paint(); requestAnimationFrame(tick);
@@ -72,7 +71,7 @@ paint(); requestAnimationFrame(tick);
 // Optional agent surface (WebMCP). The port has no tap, so every wait stays the person's. Loaded only when the browser
 // has WebMCP; never in Tauri; off with ?enhance=off. Pointing is a passing outline: no focus, so a stray Enter can't tap.
 const port: Port = {
-  getScreen: () => current, clock: () => clock, seek: (t) => seek(t),
+  getScreen: () => current, clock: () => play.clock, seek: (t) => seek(t),
   point: (t: Target) => {
     const el = t === 'next' ? app.querySelector('.next') : app.querySelector(`.card[data-id="${CSS.escape(t.slice(5))}"]`);
     if (!el) return false;

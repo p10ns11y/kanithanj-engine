@@ -59,8 +59,8 @@ describe('rows, marks and why as received', () => {
   it('screen rows carry text, marks and why', () => {
     const s = screen([...at(2.0), pick({ phase: 'hint', ranked: ROWS })], []);
     expect(s.rows.map((r) => [r.id, r.text, r.marks])).toEqual([
-      ['a', { preference: '0.800 (100% known)', general: '0.500 (25% known)', combined: '0.650 (63% known)' }, ['thin']],
-      ['b', { preference: 'not sent', general: 'unknown (0% known)', combined: 'not sent' }, ['veto', 'pending']]]);
+      ['a', { preference: '80 out of 100, 100% of the inputs known', general: '50 out of 100, 25% of the inputs known', combined: '65 out of 100, 63% of the inputs known' }, ['thin']],
+      ['b', { preference: 'not sent', general: 'unknown', combined: 'not sent' }, ['veto', 'pending']]]);
   });
 });
 
@@ -69,6 +69,27 @@ describe('render', () => {
   it('golden: why station opens the why panel', () => expect(render(screen(at(5.8), []))).toMatchSnapshot());
   it('golden: confirm', () => expect(render(screen(at(22.4), []))).toMatchSnapshot());
   it('golden: end, no button', () => expect(render(screen(ev, []))).toMatchSnapshot());
+  it('the blank first screen explains the timeline and offers pause, stop and undo', () => {
+    const h = render(screen([], []));
+    expect(h).toContain('The timeline is this run from the start.');
+    expect(h).toContain('data-action="pause"');
+    expect(h).toContain('data-action="stop"');
+    expect(h).toContain('data-action="undo"');
+    expect(h).toContain('Rules');
+    expect(h).toContain('Quick hint');
+    expect(h).toContain('SI thinking');
+  });
+  it('Choose this job is on that card, in plain words', () => {
+    const h = render(screen([...at(2.0), pick({ phase: 'hint', ranked: ROWS })], []));
+    expect(h).toContain('data-action="choose" data-id="a"');
+    expect(h).toContain('data-action="choose" data-id="b"');
+    expect(h).toContain('80 out of 100, 100% of the inputs known');
+    expect(h).not.toMatch(/\d\.\d{3} \(\d+% known\)/);
+    expect(h).not.toContain('>rule<');
+    expect(h).not.toContain('>quick<');
+    expect(h).not.toContain('>SI<');
+    expect(h).not.toContain('>you<');
+  });
   it('escapes text from the stream', () => {
     const h = render(screen([...at(2.0), pick({ phase: 'hint', ranked: [{ ...ROWS[1], role: '"&"', why: 0 }] })], []));
     expect(h).toContain('Synth &lt;B&gt;'); expect(h).toContain('&quot;&amp;&quot;'); expect(h).not.toContain('<B>');
