@@ -41,3 +41,37 @@ scripts/lab-live-bundle.sh OUT_DIR            # on the box: copy packs + job ind
   and proxies `serve --agui` (`GET /runs/<run_id>`). `apply` only returns the posting URL; `submitted` is sent only on his tap.
 - `scripts/appdb.py` is the local app DB (SQLite): a one-time, read-only (`mode=ro`) import of the old collab-finder DB,
   the week37 ledger and WATCHLIST.json, idempotent, with counts. Search hides roles he applied to or was rejected from.
+
+## Agent surface (optional, WebMCP)
+
+An SI agent in the browser can read the prototype's screen and point at things. It can never press his buttons.
+
+```mermaid
+flowchart LR
+  F[events.jsonl] --> S["screen() / render()<br/>unchanged"] --> P[proto/main.ts paint]
+  P -->|"Port: getScreen, point, seek(rewind)<br/>no tap"| A["src/agent-surface.ts<br/>pure tools"]
+  P -. "feature detected and not ?enhance=off and not Tauri" .-> D["dynamic import<br/>proto/enhance/webmcp.ts"]
+  D -->|registerTool| W["document.modelContext"]
+  A --> D
+  H((person)) -->|tap| P
+```
+
+- Four tools, all flagged as untrusted content: `lab_snapshot` and `lab_why` are read-only, `lab_point` highlights
+  the next action or a card, `lab_seek` only rewinds the replay.
+- No tool can tap, so every wait stays the person's.
+- Loaded only when the browser has WebMCP; off in Tauri and with `?enhance=off`. Without it the page is unchanged.
+- ui-sdk and agent-browser are not used yet.
+- Check: `npm run build:web && npm run check:dist` (the surface is one lazy chunk, absent from the entry chunk).
+- Live pages (real data): off by default. `?agent=on` opts in, stored locally, and a badge shows; `?agent=off` or the
+  badge button turns it off. Read and navigate only.
+- Live tools: `today_view`, `today_nav` (allowlisted view keys only), `jobs_search`. The search page gets `jobs_search` only.
+- Never exposed: claims, undo/redo, `:` commands, voice, open URL, draft/prepare/apply/submitted/check/refresh.
+- The confirm page gets nothing.
+- Check: `npm run build:live && npm run check:dist:live`.
+- `today_nav` also refuses while Today asks a yes/no question (reject, fix): that answer is his.
+
+### Today safety (live)
+- A y or Enter pressed before a reject/fix question showed, or within 600 ms of it, is held, never sent
+  (`src/today/gate.ts`). Typing a word with a missed `/` can no longer reject a claim.
+- `#keys=` replay links take view keys only, so a link cannot verify, reject, fix or undo.
+- Prepare fails out loud: with no run back, the list stays and says why (`src/live/prepare.ts`).

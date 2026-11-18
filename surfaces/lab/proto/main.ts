@@ -1,7 +1,8 @@
 // Prototype page: plays the core fixture on its own clock, pauses at each wait for the person's tap, paints render().
 import { parseStream, type CoreEvent } from '../src/contract';
 import { action, type UserAction } from '../src/actions';
-import { screen, render } from '../src/screen';
+import { screen, render, type Screen } from '../src/screen';
+import { tools, type Port, type Target } from '../src/agent-surface';
 import { LAYERS } from './placeholder';
 import { segments, eventsAt, progressAt, span } from '../src/trace';
 import { mountTrace } from './trace-gsap';
@@ -19,8 +20,9 @@ const trace = mountTrace(document.getElementById('trace'), segs, span(segs), (t)
 const character = mountCharacter(document.getElementById('character')!);
 const speed = Number(new URLSearchParams(location.search).get('speed') ?? 1);
 
+let current: Screen;
 function paint(fresh?: CoreEvent) {
-  const s = screen(all.slice(0, shown), acts.filter((_, i) => actT[i] <= clock));
+  const s = current = screen(all.slice(0, shown), acts.filter((_, i) => actT[i] <= clock));
   app.innerHTML = render(s);
   character.set(s.character);
   trace?.update(clock, progressAt(segs, clock));
@@ -66,3 +68,24 @@ function seek(t: number) {
 }
 (window as any).seek = seek;
 paint(); requestAnimationFrame(tick);
+
+// Optional agent surface (WebMCP). The port has no tap, so every wait stays the person's. Loaded only when the browser
+// has WebMCP; never in Tauri; off with ?enhance=off. Pointing is a passing outline: no focus, so a stray Enter can't tap.
+const port: Port = {
+  getScreen: () => current, clock: () => clock, seek: (t) => seek(t),
+  point: (t: Target) => {
+    const el = t === 'next' ? app.querySelector('.next') : app.querySelector(`.card[data-id="${CSS.escape(t.slice(5))}"]`);
+    if (!el) return false;
+    app.querySelectorAll('.agent-point').forEach((x) => x.classList.remove('agent-point'));
+    el.classList.add('agent-point'); el.scrollIntoView({ block: 'nearest' });
+    return true;
+  },
+};
+if (!('__TAURI_INTERNALS__' in window) && new URLSearchParams(location.search).get('enhance') !== 'off') {
+  import('./enhance/webmcp').then(({ detect, register }) => {
+    const mc = detect();
+    if (!mc) return;
+    const off = register(mc, tools(port));
+    addEventListener('pagehide', off, { once: true });
+  }).catch(() => {});
+}

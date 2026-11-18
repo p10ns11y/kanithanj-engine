@@ -1,11 +1,20 @@
 // Today glue: a thin client. Each key press goes to the core as a CCM token (POST /api/keys -> kanithanj-state
 // call keys); the core parses, runs and returns the screen, which we draw. `o` gives back a URL for us to open.
 import { render, token, type Screen } from '../src/today/today';
+import { hold, HELD } from '../src/today/gate';
+import { viewKeys } from '../src/live/agent';
 
 const root = document.getElementById('tw')!;
 const err = document.getElementById('tw-err')!;
 let mic: Screen['voice'] = undefined;
-const show = (s: Screen) => { mic = s.voice; syncMic(); root.innerHTML = render(s); root.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); };
+// When the core's current yes/no question (reject, fix) appeared on screen; see src/today/gate.ts.
+let askedAt: number | null = null, asked = '';
+const show = (s: Screen) => {
+  mic = s.voice; syncMic();
+  const q = s.view.readback?.prompt ?? '';
+  if (q !== asked) { asked = q; askedAt = q ? performance.now() : null; }
+  root.innerHTML = render(s); root.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+};
 async function post(path: string, body: unknown) {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -17,15 +26,18 @@ document.addEventListener('keydown', (ev) => {
   const t = token(ev);
   if (t === null) return;
   ev.preventDefault();
+  const at = performance.now();
   busy = busy.then(async () => {
+    if (hold(t, at, askedAt)) { err.hidden = false; err.textContent = HELD; return; }
     const out = await post('/api/keys', { keys: t });
     if (!out) return;
     for (const a of out.applied ?? []) if (a.result?.open_url) window.open(a.result.open_url, '_blank', 'noopener');
     show(out.screen);
   });
 });
-// '#keys=...' replays a key sequence on load (links and screenshots), e.g. #keys=2j<Enter>w
-const replay = decodeURIComponent(location.hash.match(/keys=([^&]*)/)?.[1] ?? '');
+// '#keys=...' replays a key sequence on load (links and screenshots), e.g. #keys=2j<Enter>w. View keys only: a link
+// must never verify, reject, fix or undo for him.
+const replay = viewKeys(decodeURIComponent(location.hash.match(/keys=([^&]*)/)?.[1] ?? '')) ?? '';
 void (replay ? post('/api/keys', { keys: replay }).then((o) => o && show(o.screen)) : fetch('/api/view').then((r) => r.json()).then(show));
 
 // Push-to-talk: hold the mic button. Only when the core says the mic is open (ptt or listening); when muted no
@@ -57,3 +69,16 @@ btn?.addEventListener('pointerdown', async () => {
   rec.start();
 });
 for (const ev of ['pointerup', 'pointerleave'] as const) btn?.addEventListener(ev, () => rec?.stop());
+
+// Optional SI agent surface (WebMCP): off unless he opts in with ?agent=on. Agent keys queue behind his own and
+// never open a URL (out.applied is ignored); the allowlist of keys lives in src/live/agent.ts.
+const port = {
+  view: () => fetch('/api/view').then((r) => r.json()),
+  keys: (k: string) => {
+    const out = busy.then(async () => { const o = await post('/api/keys', { keys: k }); if (o) show(o.screen); return o; });
+    busy = out.then(() => undefined, () => undefined);
+    return out;
+  },
+  search: (q: URLSearchParams) => fetch('/api/search?' + q).then((r) => r.json()),
+};
+import('./enhance').then(({ enhance }) => enhance('today', port, document.querySelector<HTMLElement>('.brand')!)).catch(() => {});
