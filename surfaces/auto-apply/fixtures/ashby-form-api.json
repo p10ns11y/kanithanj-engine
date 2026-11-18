@@ -1,0 +1,39 @@
+{
+  "applicationForm": {
+    "sections": [
+      {
+        "fieldEntries": [
+          {
+            "isRequired": true,
+            "field": {
+              "type": "ValueSelect",
+              "title": "Are you authorized to work here?",
+              "selectableValues": [
+                { "label": "Yes", "value": "yes" },
+                { "label": "No", "value": "no" }
+              ]
+            }
+          },
+          {
+            "isRequired": false,
+            "field": {
+              "type": "MultiValueSelect",
+              "title": "Which languages do you use?",
+              "selectableValues": [
+                { "label": "Rust", "value": "rust" },
+                { "label": "Go", "value": "go" }
+              ]
+            }
+          },
+          {
+            "isRequired": true,
+            "field": {
+              "type": "String",
+              "title": "Preferred name"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
