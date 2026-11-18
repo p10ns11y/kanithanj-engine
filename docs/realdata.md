@@ -3,6 +3,8 @@
 Real postings, ledger and profile never enter git, CI, a PR or a hosted model. They live in a data dir
 outside the repo, on the box or laptop-1 only.
 
+Exception: daily apply packs are kept in git as redacted markdown under `data/apply-packs/` (owner decision, 18 Nov 2026). Only `scripts/apply_packs/publish.py` writes there; see [data/apply-packs/README.md](../data/apply-packs/README.md).
+
 Build the data dir (no network):
 
     python3 scripts/realdata-prep.py --jobs <jobindex>/jobs.jsonl --watchlist <apply-watch>/WATCHLIST.json \

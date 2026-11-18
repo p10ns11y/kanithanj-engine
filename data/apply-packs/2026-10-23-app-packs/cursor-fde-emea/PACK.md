@@ -1,0 +1,44 @@
+# Cursor: Forward Deployed Engineer, EMEA (pack v1, from kanithanj app). Not submitted.
+- Outcome: **ready, awaiting user submit**. You press Submit.
+- Apply: https://jobs.ashbyhq.com/cursor/0a82f564-de1b-4c72-9ba4-10cf2b63c483/application
+- Posting: open (posting_check.py ashby: posting-api 200: job listed, publishedAt=2026-10-08T13:52:24.671+00:00, checked 2026-10-23T21:51:39Z)
+- CV: `<box>/ops/apply-packs/2026-10-23-app-packs/cursor-fde-emea/cv-cursor-fde-SI.pdf` (sha256 1ca6ae28a913…)
+- Contains personal data: local only, never in git.
+
+## Paste-ready answers
+- **Name**: [name] [name]
+  - source: CV v6 header
+- **Email**: [email]
+  - source: CV v6 header
+- **LinkedIn**: [profile-url]
+  - source: you (CoS relay 23 Oct 23:50)
+- **GitHub**: https://github.com/p10ns11y
+  - source: CV v6 header
+- **Portfolio / website**: https://captain.kingsparrow.space/
+  - source: CV v6 header
+- **Location**: Stockholm, Sweden (CET/CEST)
+  - source: CV v6 header
+- **Work authorisation**: Swedish citizen (EU). No sponsorship needed to work in Sweden or the EU.
+  - source: you (CoS relay 23 Oct 23:50); CV header
+- **Salary expectation**: Open to discuss
+  - source: you (CoS relay 23 Oct 23:50)
+- **Start date / notice**: Available now
+  - source: CV v6 summary ('ready now')
+- **Oneflow roles (if a work-history field asks)**: Oneflow AB: Engineering Team Lead, Oct 2021 - Dec 2022; then Senior Software Engineer, Jan 2023 - Dec 2024.
+  - source: CLAIMS.md v6 #23 (confirmed by you 23 Oct)
+- **Employment gap (if asked)**: Since December 2024 I have taken a career break for family care while building in public (github.com/p10ns11y).
+  - source: CV v6 summary
+- **Languages**: English (proficient), Swedish (basic)
+  - source: CV v6 skills
+- **Phone (only if the form requires it)**: [phone]
+  - source: you (standing rule: only when an ATS requires it)
+- **Date of birth (only if asked)**: [private]
+  - source: you (CoS relay 23 Oct 23:50)
+- **Resume**: Upload cv-cursor-fde-SI.pdf
+  - source: cv-elevenlabs-modal-SI.pdf v6 (SI variant, agentic focus, company-neutral)
+- **Tell us about a time you convinced a technical audience to adopt a new solution or tool**: At Oneflow, as Senior Software Engineer, I introduced TypeScript to our codebase. To make the switch cheap for the team, I automated the move with a script that kept code history, which saved 200+ hours, and type errors dropped by 70%. [Optional before pasting: add one sentence on what the team's doubts were and how you answered them.]
+  - source: CV v6 Oneflow bullets (TypeScript, 70%, 200+ hours)
+- **Visa sponsorship in the country of the position (London, UK)**: [Your decision] No UK right to work is on record; I would work remotely from Sweden. Sweden/EU: no sponsorship needed.
+  - source: Cursor PACK v4 (left to you)
+- **Referral email**: (leave blank)
+  - source: Cursor PACK v4: apply direct
