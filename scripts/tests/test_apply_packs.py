@@ -25,6 +25,11 @@ BOX = "/work" + "space"
 TOKEN = "gh" + "p_" + "A" * 30
 
 
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def tmp_json(d):
     f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
     json.dump(d, f)
@@ -147,7 +152,7 @@ class Publish(unittest.TestCase):
         r = self.run_pub()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.files(), ["2030-01-01-daily/INDEX.md", "2030-01-01-daily/acme-engineer/PACK.md"])
-        text = open(os.path.join(self.dest, "2030-01-01-daily/acme-engineer/PACK.md")).read()
+        text = read(os.path.join(self.dest, "2030-01-01-daily/acme-engineer/PACK.md"))
         for leak in (NAME, EMAIL, PHONE, DOB, BOX, "/Users/", "linkedin.com/in/"):
             self.assertNotIn(leak, text)
         for mark in ("[name]", "[email]", "[phone]", "[private]", "<box>", "~/dev", "[profile-url]"):
@@ -164,7 +169,7 @@ class Publish(unittest.TestCase):
         self.write(self.day, "acme-engineer/PACK.md", f"Call {local} from box" + "host42\n")
         r = self.run_pub("--standing", sa, "--deny", deny.name)
         self.assertEqual(r.returncode, 0, r.stdout)
-        text = open(os.path.join(self.dest, "2030-01-01-daily/acme-engineer/PACK.md")).read()
+        text = read(os.path.join(self.dest, "2030-01-01-daily/acme-engineer/PACK.md"))
         self.assertNotIn(local, text)
         self.assertNotIn("host42", text)
         self.assertIn("[contact]", text)
@@ -184,6 +189,116 @@ class Publish(unittest.TestCase):
         self.assertTrue(text.splitlines()[0].endswith("|"))
         self.assertNotIn("pre-push-allow", text.splitlines()[1])
         self.assertNotIn("pre-push-allow", pub.mark_gate_false_positives(f"frontend-" f"desktop {TOKEN}"))
+
+
+class PublishPaths(unittest.TestCase):
+    """Inputs stay under --src-root, outputs under --dest; any escape fails closed with nothing written."""
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp()
+        self.src = os.path.join(self.base, "src")
+        self.dest = os.path.join(self.base, "dest")
+        self.outside = os.path.join(self.base, "outside")
+        for d in (os.path.join(self.src, "2030-01-01-daily", "acme"), self.outside):
+            os.makedirs(d)
+        self.put(os.path.join(self.src, "2030-01-01-daily", "acme", "PACK.md"), "# Acme\n")
+        self.put(os.path.join(self.src, "list.md"), "# List\n")
+        self.put(os.path.join(self.outside, "secret.md"), "# not a pack\n")
+        self.put(os.path.join(self.base, "sibling.md"), "# sibling\n")
+
+    def put(self, path, body):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(body)
+
+    def run_pub(self, *items, dest=None):
+        return subprocess.run([sys.executable, os.path.join(PKG, "publish.py"), "--src-root", self.src,
+                               "--dest", dest or self.dest, *items], capture_output=True, text=True)
+
+    def written(self):
+        if not os.path.isdir(self.dest):
+            return []
+        return sorted(os.path.relpath(os.path.join(d, n), self.dest) for d, _, ns in os.walk(self.dest) for n in ns)
+
+    def assert_refused(self, r, why):
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn(why, r.stderr)
+        self.assertIn("nothing written", r.stderr)
+        self.assertEqual(self.written(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.base, "outside", "2030-01-01-daily")))
+
+    def test_good_run_and_loose_list(self):
+        r = self.run_pub("2030-01-01-daily", "list.md")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.written(), ["2030-01-01-daily/acme/PACK.md", "list.md"])
+
+    def test_traversal_out_of_src_root(self):
+        for item in ("../sibling.md", "../outside", "2030-01-01-daily/../../sibling.md"):
+            with self.subTest(item=item):
+                self.assert_refused(self.run_pub(item), "bad run name")
+
+    def test_bad_run_names(self):
+        for item in ("", "..", ".", ".hidden", "a/b", "2030-01-01-daily/acme", os.path.join(self.base, "sibling.md"), "a\\b"):
+            with self.subTest(item=item):
+                self.assert_refused(self.run_pub(item), "bad run name")
+
+    def test_good_names_still_checked_with_bad_ones(self):
+        # One bad name fails the whole run before any write.
+        self.assert_refused(self.run_pub("2030-01-01-daily", "../sibling.md"), "bad run name")
+
+    def test_symlinked_file_escape(self):
+        os.symlink(os.path.join(self.outside, "secret.md"), os.path.join(self.src, "2030-01-01-daily", "acme", "NOTES.md"))
+        self.assert_refused(self.run_pub("2030-01-01-daily"), "symlink escapes --src-root")
+
+    def test_symlinked_run_dir(self):
+        os.symlink(self.outside, os.path.join(self.src, "2030-01-02-daily"))
+        self.assert_refused(self.run_pub("2030-01-02-daily"), "symlink refused")
+
+    def test_symlinked_subdir_escape(self):
+        os.symlink(self.outside, os.path.join(self.src, "2030-01-01-daily", "beta"))
+        self.assert_refused(self.run_pub("2030-01-01-daily"), "symlink escapes --src-root")
+
+    def test_symlink_inside_src_root_is_skipped_not_copied(self):
+        other = os.path.join(self.src, "2030-01-02-daily")
+        os.makedirs(other)
+        os.symlink(os.path.join("..", "2030-01-01-daily", "acme"), os.path.join(other, "acme"))
+        os.symlink(os.path.join("..", "list.md"), os.path.join(other, "LIST.md"))
+        self.put(os.path.join(other, "INDEX.md"), "# Index\n")
+        r = self.run_pub("2030-01-02-daily")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("skip symlink", r.stdout)
+        self.assertEqual(self.written(), ["2030-01-02-daily/INDEX.md"])
+
+    def test_symlinked_loose_list(self):
+        os.symlink(os.path.join(self.outside, "secret.md"), os.path.join(self.src, "evil.md"))
+        self.assert_refused(self.run_pub("evil.md"), "symlink refused")
+
+    def test_src_root_itself_may_be_a_symlink(self):
+        link = os.path.join(self.base, "src-link")
+        os.symlink(self.src, link)
+        r = subprocess.run([sys.executable, os.path.join(PKG, "publish.py"), "--src-root", link, "--dest", self.dest,
+                            "2030-01-01-daily"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_dest_symlink_escape(self):
+        os.makedirs(self.dest)
+        os.symlink(self.outside, os.path.join(self.dest, "2030-01-01-daily"))
+        r = self.run_pub("2030-01-01-daily")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("outside --dest", r.stderr)
+        self.assertEqual(os.listdir(self.outside), ["secret.md"])
+
+    def test_dest_file_symlink_refused(self):
+        os.makedirs(os.path.join(self.dest, "2030-01-01-daily", "acme"))
+        os.symlink(os.path.join(self.outside, "secret.md"), os.path.join(self.dest, "2030-01-01-daily", "acme", "PACK.md"))
+        r = self.run_pub("2030-01-01-daily")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("symlink refused in --dest", r.stderr)
+        with open(os.path.join(self.outside, "secret.md")) as f:
+            self.assertEqual(f.read(), "# not a pack\n")
+
+    def test_out_path_rejects_dotdot(self):
+        with self.assertRaises(pub.PathError):
+            pub.out_path(os.path.realpath(self.base), os.path.join("..", "x.md"))
 
 
 class LocalFileScan(unittest.TestCase):

@@ -14,6 +14,12 @@ home and box paths, private hosts, profile URLs, literals from the local
 standing answers and deny lists), then scanned again with the repo privacy
 and host-alias rules. A file that still has a hit is not written and the run
 exits 1. Hits print the rule and path only, never the value.
+
+Paths fail closed (exit 2, nothing written): a run name must be one plain
+name under --src-root (no '/', no '..', no leading dot) and not a symlink;
+a symlink inside a run is never followed or copied, and one pointing outside
+--src-root fails the run; every source must resolve inside --src-root and
+every output inside --dest (a symlink there is refused).
 """
 from __future__ import annotations
 
@@ -178,27 +184,87 @@ def wanted(rel_parts: list[str]) -> bool:
     return not any(p in SKIP_DIRS or p.startswith(".") for p in rel_parts[:-1])
 
 
+class PathError(Exception):
+    pass
+
+
+def check_run_name(item: str) -> str:
+    """A run is one name directly under --src-root: no separators, no '..', no leading dot."""
+    if (not item or item != item.strip() or "/" in item or "\\" in item or "\0" in item
+            or item in (".", "..") or ".." in item.split(os.sep) or item.startswith(".")
+            or os.path.isabs(item) or (os.altsep and os.altsep in item)):
+        raise PathError(f"bad run name: {item!r}")
+    return item
+
+
+def inside(root: str, path: str) -> bool:
+    return os.path.commonpath([root, path]) == root
+
+
+def real_src(src_root: str, path: str) -> str:
+    """Real path of a source entry. A symlink, or anything resolving outside src_root, is refused."""
+    if os.path.islink(path):
+        raise PathError(f"symlink refused: {os.path.relpath(path, src_root)}")
+    real = os.path.realpath(path)
+    if not inside(src_root, real):
+        raise PathError(f"outside --src-root: {os.path.relpath(path, src_root)}")
+    return real
+
+
+def skip_link(src_root: str, path: str) -> bool:
+    """Inside a run, a symlink is never followed or copied.
+
+    One that points elsewhere under src_root (a pack shared between runs) is skipped;
+    its target is published under its own run. One that points outside src_root
+    fails the whole run.
+    """
+    if not os.path.islink(path):
+        return False
+    if not inside(src_root, os.path.realpath(path)):
+        raise PathError(f"symlink escapes --src-root: {os.path.relpath(path, src_root)}")
+    print(f"skip symlink {os.path.relpath(path, src_root)}")
+    return True
+
+
 def collect(src_root: str, items: list[str]) -> list[str]:
+    """Relative paths of the .md files to publish. Raises PathError before anything is written."""
+    src_root = os.path.realpath(src_root)
     rels = []
     for item in items:
-        full = os.path.join(src_root, item)
+        full = real_src(src_root, os.path.join(src_root, check_run_name(item)))
         if os.path.isfile(full):
             rel = os.path.relpath(full, src_root)
             if wanted(rel.split(os.sep)):
                 rels.append(rel)
             continue
         if not os.path.isdir(full):
-            raise SystemExit(f"publish: not found: {item}")
-        for dirpath, dirnames, names in os.walk(full):
-            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
+            raise PathError(f"not found: {item}")
+        for dirpath, dirnames, names in os.walk(full, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames
+                                 if not skip_link(src_root, os.path.join(dirpath, d))
+                                 and d not in SKIP_DIRS and not d.startswith("."))
             for n in sorted(names):
                 p = os.path.join(dirpath, n)
-                if os.path.islink(p):
+                if skip_link(src_root, p):
                     continue
                 rel = os.path.relpath(p, src_root)
-                if wanted(rel.split(os.sep)):
-                    rels.append(rel)
+                if not wanted(rel.split(os.sep)):
+                    continue
+                real_src(src_root, p)
+                rels.append(rel)
     return rels
+
+
+def out_path(dest_root: str, rel: str) -> str:
+    """Target under dest_root; refuses '..', absolute rels, symlinked targets and anything resolving outside."""
+    if os.path.isabs(rel) or ".." in rel.split(os.sep):
+        raise PathError(f"bad output path: {rel!r}")
+    out = os.path.join(dest_root, rel)
+    if os.path.islink(out):
+        raise PathError(f"symlink refused in --dest: {rel}")
+    if not inside(dest_root, os.path.realpath(out)):
+        raise PathError(f"outside --dest: {rel}")
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -214,9 +280,18 @@ def main(argv: list[str] | None = None) -> int:
     deny_paths = a.deny + [os.environ.get("KANITHANJ_PRIVACY_DENY", ""), os.path.join(SCRIPTS, "privacy-deny")]
     hosts = literals_from_deny(deny_paths)
     denials = hosts + contact
-    src_root = os.path.abspath(a.src_root)
+    src_root = os.path.realpath(a.src_root)
+    try:
+        rels = collect(src_root, a.items)
+        if not a.dry_run:
+            os.makedirs(a.dest, exist_ok=True)
+        dest_root = os.path.realpath(a.dest)
+        outs = {rel: out_path(dest_root, rel) for rel in rels}
+    except PathError as e:
+        print(f"publish: {e}; nothing written", file=sys.stderr)
+        return 2
     wrote = blocked = 0
-    for rel in collect(src_root, a.items):
+    for rel in rels:
         full = os.path.join(src_root, rel)
         if os.path.getsize(full) > MAX_BYTES:
             print(f"skip {rel}: larger than {MAX_BYTES} bytes")
@@ -231,8 +306,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"BLOCK {h}")
             continue
         if not a.dry_run:
-            out = os.path.join(a.dest, rel)
+            out = outs[rel]
             os.makedirs(os.path.dirname(out), exist_ok=True)
+            out = out_path(dest_root, rel)  # re-check after creating parents
             with open(out, "w", encoding="utf-8") as f:
                 f.write(text)
         wrote += 1
