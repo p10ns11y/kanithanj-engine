@@ -22,7 +22,7 @@ dispatches through it, so the same input gives the same result everywhere:
 | MCP stdio | `kanithanj-mcp --db <db>` | JSON-RPC 2.0, protocol 2025-06-18, tools = operations |
 | MCP HTTP | `kanithanj-mcp --db <db> --http 127.0.0.1:4192` | `POST /mcp`; binds 127.0.0.1 only; non-local `Origin` gets 403 |
 | ACP | `kanithanj-acp --db <db>` | prompts are `/<op> {json}`; each runs as a tool call (`read` or `edit`) |
-| AG-UI | `kanithanj-state <db> agui <op> '<json>'`, or `POST /agui` on the MCP HTTP server (SSE) | RUN_STARTED, TOOL_CALL_*, STATE_DELTA for writes, RUN_FINISHED / RUN_ERROR |
+| AG-UI | `kanithanj-state <db> agui <op> '<json>'`, or `POST /agui` on the MCP HTTP server (SSE). Replay is a different process: `kanithanj serve --agui` then `GET /runs/<run_id>`. Both are in [docs/cards/29-agui.md](../docs/cards/29-agui.md). | RUN_STARTED, TOOL_CALL_*, STATE_DELTA for writes, RUN_FINISHED / RUN_ERROR |
 
 Effects: read (`readOnlyHint`), **STATEFUL** (`claim_verify`, `claim_reopen`, `today`), **DESTRUCTIVE**
 (`claim_reject`, `claim_fix`: final chart states, kept but not undoable). The label is in the MCP annotations, the
