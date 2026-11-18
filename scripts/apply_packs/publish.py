@@ -19,11 +19,15 @@ Paths fail closed (exit 2, nothing written): a run name must be one plain
 name under --src-root (no '/', no '..', no leading dot) and not a symlink;
 a symlink inside a run is never followed or copied, and one pointing outside
 --src-root fails the run; every source must resolve inside --src-root and
-every output inside --dest (a symlink there is refused).
+every output inside --dest (a symlink there is refused). A source file with
+more than one hard link is refused (stat cannot show where the other links
+are). Every file is read through an O_NOFOLLOW fd that is fstat-checked, and
+all reads finish before the first write.
 """
 from __future__ import annotations
 
 import argparse
+import stat as _stat
 import importlib.util
 import json
 import os
@@ -211,6 +215,68 @@ def real_src(src_root: str, path: str) -> str:
     return real
 
 
+def check_single_link(src_root: str, path: str) -> None:
+    """A file with more than one hard link may share content with a file outside src_root.
+
+    stat cannot prove where the other links are, so any st_nlink > 1 is refused.
+    """
+    st = os.lstat(path)
+    if st.st_nlink > 1:
+        raise PathError(f"hard link refused (st_nlink={st.st_nlink}): {os.path.relpath(path, src_root)}")
+
+
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+
+
+def read_nofollow(src_root: str, rel: str) -> str:
+    """Read src_root/rel without following any symlink on the way, and check the fd actually read.
+
+    Each directory is opened with O_DIRECTORY|O_NOFOLLOW relative to its parent fd, the file with
+    O_NOFOLLOW; fstat on that same fd must show a regular file with one link and a size within
+    MAX_BYTES. The content comes from that fd, so a swap after collect() cannot change what is read.
+    """
+    if not NOFOLLOW or os.open not in os.supports_dir_fd:
+        raise PathError("platform lacks O_NOFOLLOW or dir_fd; refusing to read")
+    parts = rel.split(os.sep)
+    fds = []
+    try:
+        fd = os.open(src_root, os.O_RDONLY | DIRECTORY)
+        fds.append(fd)
+        for d in parts[:-1]:
+            try:
+                fd = os.open(d, os.O_RDONLY | DIRECTORY | NOFOLLOW, dir_fd=fd)
+            except OSError as e:
+                raise PathError(f"cannot open dir without following links: {rel} ({e.strerror})")
+            fds.append(fd)
+        try:
+            ffd = os.open(parts[-1], os.O_RDONLY | NOFOLLOW | getattr(os, "O_NOCTTY", 0), dir_fd=fd)
+        except OSError as e:
+            raise PathError(f"cannot open without following links: {rel} ({e.strerror})")
+        fds.append(ffd)
+        st = os.fstat(ffd)
+        if not _stat.S_ISREG(st.st_mode):
+            raise PathError(f"not a regular file: {rel}")
+        if st.st_nlink > 1:
+            raise PathError(f"hard link refused (st_nlink={st.st_nlink}): {rel}")
+        if st.st_size > MAX_BYTES:
+            raise PathError(f"larger than {MAX_BYTES} bytes: {rel}")
+        chunks, total = [], 0
+        while True:
+            b = os.read(ffd, 65536)
+            if not b:
+                break
+            total += len(b)
+            if total > MAX_BYTES:
+                raise PathError(f"larger than {MAX_BYTES} bytes: {rel}")
+            chunks.append(b)
+        text = b"".join(chunks).decode("utf-8", "replace")
+        return text.replace("\r\n", "\n").replace("\r", "\n")  # same as text-mode open()
+    finally:
+        for f in reversed(fds):
+            os.close(f)
+
+
 def skip_link(src_root: str, path: str) -> bool:
     """Inside a run, a symlink is never followed or copied.
 
@@ -235,6 +301,7 @@ def collect(src_root: str, items: list[str]) -> list[str]:
         if os.path.isfile(full):
             rel = os.path.relpath(full, src_root)
             if wanted(rel.split(os.sep)):
+                check_single_link(src_root, full)
                 rels.append(rel)
             continue
         if not os.path.isdir(full):
@@ -251,6 +318,7 @@ def collect(src_root: str, items: list[str]) -> list[str]:
                 if not wanted(rel.split(os.sep)):
                     continue
                 real_src(src_root, p)
+                check_single_link(src_root, p)
                 rels.append(rel)
     return rels
 
@@ -283,22 +351,16 @@ def main(argv: list[str] | None = None) -> int:
     src_root = os.path.realpath(a.src_root)
     try:
         rels = collect(src_root, a.items)
-        if not a.dry_run:
-            os.makedirs(a.dest, exist_ok=True)
         dest_root = os.path.realpath(a.dest)
         outs = {rel: out_path(dest_root, rel) for rel in rels}
+        # Read every source through a no-follow fd before anything is written.
+        texts = {rel: read_nofollow(src_root, rel) for rel in rels}
     except PathError as e:
         print(f"publish: {e}; nothing written", file=sys.stderr)
         return 2
     wrote = blocked = 0
     for rel in rels:
-        full = os.path.join(src_root, rel)
-        if os.path.getsize(full) > MAX_BYTES:
-            print(f"skip {rel}: larger than {MAX_BYTES} bytes")
-            continue
-        with open(full, encoding="utf-8", errors="replace") as f:
-            text = redact(f.read(), contact, hosts)
-        text = mark_gate_false_positives(text, hosts)
+        text = mark_gate_false_positives(redact(texts[rel], contact, hosts), hosts)
         hits = residual_hits(rel, text, denials)
         if hits:
             blocked += 1

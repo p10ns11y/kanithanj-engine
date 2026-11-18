@@ -296,6 +296,50 @@ class PublishPaths(unittest.TestCase):
         with open(os.path.join(self.outside, "secret.md")) as f:
             self.assertEqual(f.read(), "# not a pack\n")
 
+    def test_hardlink_to_outside_file_refused(self):
+        os.link(os.path.join(self.outside, "secret.md"), os.path.join(self.src, "2030-01-01-daily", "acme", "NOTES.md"))
+        self.assert_refused(self.run_pub("2030-01-01-daily"), "hard link refused")
+
+    def test_hardlinked_loose_list_refused(self):
+        os.link(os.path.join(self.outside, "secret.md"), os.path.join(self.src, "evil.md"))
+        self.assert_refused(self.run_pub("evil.md"), "hard link refused")
+
+    def test_hardlink_inside_src_root_still_refused(self):
+        # stat cannot prove where the other link lives, so both-inside is refused too.
+        os.link(os.path.join(self.src, "list.md"), os.path.join(self.src, "2030-01-01-daily", "LIST.md"))
+        self.assert_refused(self.run_pub("2030-01-01-daily"), "hard link refused")
+
+    def test_read_nofollow_refuses_swapped_file(self):
+        # A file swapped for a symlink after collect() is refused at read time.
+        src = os.path.realpath(self.src)
+        target = os.path.join(src, "2030-01-01-daily", "acme", "PACK.md")
+        os.remove(target)
+        os.symlink(os.path.join(self.outside, "secret.md"), target)
+        with self.assertRaisesRegex(pub.PathError, "without following links"):
+            pub.read_nofollow(src, os.path.join("2030-01-01-daily", "acme", "PACK.md"))
+
+    def test_read_nofollow_refuses_swapped_dir(self):
+        src = os.path.realpath(self.src)
+        run = os.path.join(src, "2030-01-01-daily")
+        os.rename(run, os.path.join(self.base, "moved"))
+        os.makedirs(os.path.join(self.outside, "acme"))
+        self.put(os.path.join(self.outside, "acme", "PACK.md"), "# outside\n")
+        os.symlink(self.outside, run)
+        with self.assertRaisesRegex(pub.PathError, "without following links"):
+            pub.read_nofollow(src, os.path.join("2030-01-01-daily", "acme", "PACK.md"))
+
+    def test_read_nofollow_refuses_hardlink_made_after_collect(self):
+        src = os.path.realpath(self.src)
+        os.link(os.path.join(src, "list.md"), os.path.join(self.outside, "list-copy.md"))
+        with self.assertRaisesRegex(pub.PathError, "hard link refused"):
+            pub.read_nofollow(src, "list.md")
+
+    def test_read_nofollow_matches_text_mode(self):
+        src = os.path.realpath(self.src)
+        with open(os.path.join(src, "crlf.md"), "wb") as f:
+            f.write("a\r\nb\rc\n\u00e5".encode())
+        self.assertEqual(pub.read_nofollow(src, "crlf.md"), read(os.path.join(src, "crlf.md")))
+
     def test_out_path_rejects_dotdot(self):
         with self.assertRaises(pub.PathError):
             pub.out_path(os.path.realpath(self.base), os.path.join("..", "x.md"))
