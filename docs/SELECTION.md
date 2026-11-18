@@ -70,7 +70,8 @@ When a URL is not an Ashby, Greenhouse, Lever or Workable board, ingest can scra
 ## Commands
 
 ```
-kanithanj ingest --run <id> --pull <pull.json> --source-rank <source_rank.csv>
+kanithanj ingest --run <id> --pull <pull.json>
+`--source-rank` defaults to the bundled source_rank.csv. A `--pull` file may be the pull.py shape or a saved Ashby, Greenhouse or Lever `jobs[]` board.
 kanithanj ingest --run <id> --url <career-page-url> --evidence-dir <dir> [--firm Acme]
 kanithanj select --run <id> --config contract/fixtures/selection --private <box private.json> [--top 5]
 kanithanj select-eval --config contract/fixtures/selection --private <box private.json> --outcomes <box outcomes.json>

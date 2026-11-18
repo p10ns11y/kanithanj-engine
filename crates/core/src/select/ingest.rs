@@ -83,8 +83,88 @@ fn norm(s: &str) -> String {
     s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
-/// `pull` = {"fetched", "boards_ok": {board: bool}, "roles": [{co, ats, title, loc, remote, age, url}]} (pull.py shape).
+fn board_of(url: &str) -> String {
+    url.split("://").nth(1).and_then(|h| h.split('/').nth(1)).unwrap_or("unknown").to_string()
+}
+
+fn ats_of(url: &str) -> &'static str {
+    if url.contains("greenhouse.io") {
+        "greenhouse"
+    } else if url.contains("lever.co") {
+        "lever"
+    } else {
+        "ashby"
+    }
+}
+
+fn rfc3339_or(s: &str) -> Option<DateTime<chrono::FixedOffset>> {
+    DateTime::parse_from_rfc3339(s).ok()
+}
+
+/// Turn a saved public board (`jobs[]` from Ashby, Greenhouse or Lever) into the pull.py shape.
+/// A file that already has `roles` is left as it is.
+pub fn normalize_pull(pull: &Value) -> Result<Value, String> {
+    if pull.get("roles").is_some() {
+        return Ok(pull.clone());
+    }
+    let jobs = pull.get("jobs").and_then(Value::as_array).or_else(|| pull.as_array()).ok_or("pull: roles[] missing")?;
+    let mut published: Vec<String> = vec![];
+    for j in jobs {
+        let p = j["publishedAt"].as_str().or_else(|| j["updated_at"].as_str()).unwrap_or("");
+        if rfc3339_or(p).is_some() {
+            published.push(p.to_string());
+        }
+    }
+    let fetched = pull["fetched"].as_str().map(str::to_string).or_else(|| {
+        published.iter().filter_map(|s| rfc3339_or(s).map(|t| (t, s.clone()))).max_by_key(|(t, _)| *t).map(|(_, s)| s)
+    });
+    let fetched = fetched.unwrap_or_else(|| "1970-01-01T00:00:00+00:00".into());
+    let fetched_at = rfc3339_or(&fetched);
+    let mut roles = vec![];
+    let mut boards: BTreeMap<String, bool> = BTreeMap::new();
+    for j in jobs {
+        let url = j["jobUrl"]
+            .as_str()
+            .or_else(|| j["absolute_url"].as_str())
+            .or_else(|| j["hostedUrl"].as_str())
+            .unwrap_or("");
+        let title = j["title"].as_str().or_else(|| j["text"].as_str()).unwrap_or("").trim();
+        if url.is_empty() || title.is_empty() {
+            continue;
+        }
+        let co = j["company"].as_str().filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| board_of(url));
+        let loc = j["location"].as_str().or_else(|| j["location"]["name"].as_str()).unwrap_or("").trim().to_string();
+        let published_at = j["publishedAt"].as_str().or_else(|| j["updated_at"].as_str()).unwrap_or("");
+        let age = match (fetched_at, rfc3339_or(published_at)) {
+            (Some(f), Some(p)) => (f - p).num_days().max(0),
+            _ => 0,
+        };
+        let listed = j["isListed"].as_bool().unwrap_or(true);
+        boards.insert(co.clone(), boards.get(&co).copied().unwrap_or(false) || listed);
+        let desc = j["descriptionPlain"]
+            .as_str()
+            .or_else(|| j["descriptionHtml"].as_str())
+            .or_else(|| j["content"].as_str())
+            .or_else(|| j["description"].as_str())
+            .unwrap_or("");
+        roles.push(json!({
+            "co": co,
+            "ats": ats_of(url),
+            "title": title,
+            "loc": loc,
+            "remote": j["isRemote"].as_bool().or_else(|| j["remote"].as_bool()).unwrap_or(false),
+            "age": age,
+            "url": url,
+            "desc": desc,
+        }));
+    }
+    Ok(json!({"fetched": fetched, "boards_ok": boards, "roles": roles}))
+}
+
+/// `pull` = {"fetched", "boards_ok": {board: bool}, "roles": [{co, ats, title, loc, remote, age, url}]} (pull.py shape),
+/// or a saved public board file (`jobs[]`).
 pub fn ingest(pull: &Value, source_rank_csv: &str) -> Result<IngestReport, String> {
+    let pull = normalize_pull(pull)?;
     let fetched = pull["fetched"].as_str().ok_or("pull: fetched missing")?;
     let at = DateTime::parse_from_rfc3339(fetched).map_err(|e| format!("pull: fetched: {e}"))?;
     let boards = pull["boards_ok"].as_object().ok_or("pull: boards_ok missing")?;
