@@ -4,7 +4,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, extname, sep } from 'node:path';
@@ -21,6 +21,7 @@ import { runState, latestRun, applicationsOf } from '../src/live/applications';
 import { pullToJobs } from '../src/live/pull';
 import { toAnswer, confirmedSkills } from '../src/app/words';
 import { allowed, jobLines } from '../src/live/guard';
+import { CORE_LOG, childStdio } from '../src/live/detach';
 
 const env = (k: string, d = '') => process.env[k] ?? d;
 const C = {
@@ -50,7 +51,8 @@ const log = (...a: unknown[]) => console.error('[lab-live]', ...a);
 
 // ---------- core: serve --loop (one JSON line in, one out) and serve --agui ----------
 const kj = (args: string[]) => [...(['--home', C.home]), ...args];
-const loop: ChildProcess = spawn(C.bin, kj(['serve', '--loop']), { stdio: ['pipe', 'pipe', 'inherit'] });
+const coreLog = openSync(join(C.home, CORE_LOG), 'a');
+const loop: ChildProcess = spawn(C.bin, kj(['serve', '--loop']), childStdio(coreLog, true));
 const waiting: ((v: any) => void)[] = [];
 createInterface({ input: loop.stdout! }).on('line', (l) => { const w = waiting.shift(); try { w?.(JSON.parse(l)); } catch { w?.({ error: l }); } });
 const send = (line: string) => new Promise<any>((r) => { waiting.push(r); loop.stdin!.write(`${line}\n`); });
@@ -73,7 +75,7 @@ const sendAll = (lines: string[]) => {
 };
 // The core's refusal in a run, if any: every run endpoint fails out loud on it (never a 200 with the error inside).
 const refused = (outs: any[]) => outs.find((o) => o?.error)?.error as string | undefined;
-const agui: ChildProcess = spawn(C.bin, kj(['serve', '--agui', `127.0.0.1:${C.aguiPort}`]), { stdio: ['ignore', 'inherit', 'inherit'] });
+const agui: ChildProcess = spawn(C.bin, kj(['serve', '--agui', `127.0.0.1:${C.aguiPort}`]), childStdio(coreLog, false));
 for (const p of [loop, agui]) p.on('exit', (c) => { log('core exited', c); process.exit(1); });
 
 // ---------- data ----------
