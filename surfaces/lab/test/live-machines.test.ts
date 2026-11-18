@@ -29,18 +29,48 @@ function world(start: RunState = rec()) {
   return { w, ports, freshStore: () => { w.record = rec(); w.runs = 0; w.sends = 0; w.store++; } };
 }
 
+describe('machine names', () => {
+  it('each machine starts where its chart says, under its own name', () => {
+    const charts = [
+      [applyMachine, 'apply', 'loading', ['loading', 'missing', 'ready', 'opening', 'waiting', 'sending', 'sent']],
+      [questionMachine, 'question', 'closed', ['closed', 'settling', 'ready', 'answering']],
+      [linkMachine, 'link', 'online', ['online', 'lost']],
+      [moodMachine, 'mood', 'idle', ['idle', 'thinking', 'asking', 'happy', 'sleepy']],
+    ] as const;
+    for (const [machine, id, initial, states] of charts) {
+      expect(machine.id).toBe(id);
+      expect(machine.config.initial).toBe(initial);
+      expect(Object.keys(machine.config.states)).toEqual([...states]);
+      expect(Object.keys(machine.config.schemas.events ?? {})).not.toEqual([]);
+    }
+    expect(questionMachine.config.states.answering.initial).toBe('yes');
+    expect(Object.keys(questionMachine.config.states.answering.states)).toEqual(['yes', 'no']);
+    const q = createActor(questionMachine).start();
+    expect(q.getSnapshot().context).toEqual({ text: '', held: false });
+    const link = createActor(linkMachine).start();
+    expect(link.getSnapshot().context).toEqual({ boot: '', misses: 0 });
+    const mood = createActor(moodMachine).start();
+    expect(mood.getSnapshot().value).toBe('idle');
+  });
+});
+
 describe('apply machine', () => {
   it('open, then sent: the page follows the record', async () => {
     const { w, ports } = world();
     const a = createActor(applyMachine, { input: { url: 'https://jobs.example.test/1', ports } }).start();
     expect(await until(a, 'ready')).toBe('ready');
+    expect(a.getSnapshot().context).toMatchObject({ row: { title: 'Eng' }, pack: null, run: 'run-1', due: null, problem: '', target: null });
     a.send({ type: 'open' });
     expect(await until(a, 'waiting')).toBe('waiting');
     expect(a.getSnapshot().context.target).toBe('https://jobs.example.test/1');
+    expect(a.getSnapshot().context.problem).toBe('');
+    expect(a.getSnapshot().context.pack).toEqual({ fields: [] });
+    expect(ports.open).toHaveBeenCalledWith('https://jobs.example.test/1', false);
     a.send({ type: 'sent' });
     expect(await until(a, 'sent')).toBe('sent');
     expect(a.getSnapshot().context.due).toBe('2030-01-06');
     expect([w.runs, w.sends]).toEqual([1, 1]);
+    expect(ports.load).toHaveBeenCalledTimes(1);
   });
   it('starts where the record is: opened -> waiting, sent -> sent, unknown -> missing', async () => {
     for (const [r, place] of [[rec({ started: true, opened: true }), 'waiting'], [rec({ started: true, opened: true, sent: true }), 'sent']] as const) {
@@ -87,6 +117,7 @@ describe('apply machine', () => {
     expect(a.getSnapshot().context.problem).toBe('no link');
     const t = createActor(applyMachine, { input: { url: 'u', ports: { ...ports, open: async () => { throw new Error('x'); } } } }).start();
     await until(t, 'ready'); t.send({ type: 'open' }); await settle(); await settle();
+    expect(t.getSnapshot().value).toBe('ready');
     expect(t.getSnapshot().context.problem).toMatch(/could not be opened/);
     const s = createActor(applyMachine, { input: { url: 'u', ports: { ...ports, send: async () => { throw new Error('x'); } } } }).start();
     await until(s, 'ready'); s.send({ type: 'open' }); await until(s, 'waiting'); s.send({ type: 'sent' }); await settle(); await settle();
@@ -105,6 +136,53 @@ describe('apply machine', () => {
     expect(await until(a, 'ready')).toBe('ready');
     expect(ports.load).toHaveBeenCalledTimes(2);
   });
+  it('keeps a loaded pack and due when opening does not replace them', async () => {
+    const pack = { fields: ['keep'] };
+    const record = rec({ due: '2030-02-02' });
+    const { ports } = world(record);
+    ports.load = vi.fn(async () => ({ row: { title: 'Eng' }, pack, run: 'run-9', record }));
+    ports.open = vi.fn(async () => ({ ok: true as const, run: 'run-9', pack: null, target: 'https://jobs.example.test/9', sent: false }));
+    const a = createActor(applyMachine, { input: { url: 'keep', ports } }).start();
+    expect(await until(a, 'ready')).toBe('ready');
+    expect(a.getSnapshot().context).toMatchObject({ pack, run: 'run-9', due: '2030-02-02' });
+    a.send({ type: 'open' });
+    expect(await until(a, 'waiting')).toBe('waiting');
+    expect(ports.open).toHaveBeenCalledWith('keep', true);
+    expect(a.getSnapshot().context.pack).toEqual(pack);
+    expect(a.getSnapshot().context.problem).toBe('');
+  });
+  it('shows nothing until the record answers, then clears a problem before opening again', async () => {
+    let release: (v: Loaded) => void = () => {};
+    let openImpl: ApplyPorts['open'] = async () => ({ ok: false, problem: 'no link' });
+    let sendImpl: ApplyPorts['send'] = () => new Promise(() => {});
+    const { ports } = world();
+    ports.load = vi.fn(() => new Promise<Loaded>((r) => { release = r; }));
+    ports.open = vi.fn((url, hasPack) => openImpl(url, hasPack));
+    ports.send = vi.fn((run) => sendImpl(run));
+    const a = createActor(applyMachine, { input: { url: 'u', ports } }).start();
+    expect(a.getSnapshot()).toMatchObject({ value: 'loading', context: { run: '', problem: '' } });
+    release({ row: { title: 'Eng' }, pack: null, run: null as unknown as string, record: rec() });
+    expect(await until(a, 'ready')).toBe('ready');
+    expect(a.getSnapshot().context.run).toBe('');
+    a.send({ type: 'open' });
+    await settle(); await settle();
+    expect(a.getSnapshot().context.problem).toBe('no link');
+    openImpl = async () => ({ ok: true, run: 'run-2', pack: null, target: 'https://jobs.example.test/2', sent: false });
+    a.send({ type: 'open' });
+    expect(await until(a, 'waiting')).toBe('waiting');
+    expect(a.getSnapshot().context.problem).toBe('');
+    sendImpl = async () => { throw new Error('x'); };
+    a.send({ type: 'sent' });
+    await settle(); await settle();
+    expect(a.getSnapshot()).toMatchObject({ value: 'waiting', context: { problem: 'That was not written down: no answer from the app. Nothing was changed.' } });
+    let releaseSend: (v: { ok: true; record: RunState }) => void = () => {};
+    sendImpl = () => new Promise((r) => { releaseSend = r; });
+    a.send({ type: 'sent' });
+    await settle();
+    expect(a.getSnapshot()).toMatchObject({ value: 'sending', context: { problem: '' } });
+    releaseSend({ ok: true, record: rec({ started: true, opened: true, sent: true, due: '2030-03-03' }) });
+    expect(await until(a, 'sent')).toBe('sent');
+  });
 });
 
 describe('question machine', () => {
@@ -112,6 +190,7 @@ describe('question machine', () => {
     vi.useFakeTimers();
     const q = createActor(questionMachine).start();
     q.send({ type: 'ask', text: 'Mark “Rust” as not true?' });
+    expect(q.getSnapshot()).toMatchObject({ value: 'settling', context: { held: false } });
     q.send({ type: 'yes' });
     expect(q.getSnapshot().value).toBe('settling');
     expect(q.getSnapshot().context.held).toBe(true);
@@ -143,7 +222,7 @@ describe('question machine', () => {
     q.send({ type: 'ask', text: 'fact 3?' });
     expect(q.getSnapshot()).toMatchObject({ value: 'settling', context: { text: 'fact 3?', held: false } });
     q.send({ type: 'ask', text: 'fact 4?' });
-    expect(q.getSnapshot().context.text).toBe('fact 4?');
+    expect(q.getSnapshot()).toMatchObject({ value: 'settling', context: { text: 'fact 4?' } });
     q.send({ type: 'no' });
     expect(q.getSnapshot().value).toEqual({ answering: 'no' });
     q.send({ type: 'gone' });
