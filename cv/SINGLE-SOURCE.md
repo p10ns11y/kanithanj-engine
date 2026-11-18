@@ -91,6 +91,21 @@ source and skipped). This was proven on synthetic fixtures. A clean run on the
 operator machine against the live private source is a local check, not part of
 this PR.
 
+## Build
+
+The CV checks need the Python packages in `contract/check/requirements.txt`
+(jsonschema and its dependencies). Install them in a virtual environment
+before `make cv`. Typst 0.13.1 must be on `PATH`.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r contract/check/requirements.txt
+make cv
+```
+
+`make cv` runs `kanithanj cv release`. The data file stays outside git
+unless you pass a fixture with `CV_DATA`.
+
 ## Golden PDF snapshot
 
 `cv/scripts/check-golden-pdf.sh` rebuilds the ledger CV from the synthetic

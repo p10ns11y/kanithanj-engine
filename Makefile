@@ -1,5 +1,7 @@
 # make cv: build + verify the CV into a versioned dir. Idempotent: same inputs -> same v<N>, no rebuild.
 # Real data stays local (default path below); the repo only ships fictional fixtures (cv/fixtures/).
+# Once, before the first build: python3 -m venv .venv && .venv/bin/pip install -r contract/check/requirements.txt
+# See cv/SINGLE-SOURCE.md.
 KANITHANJ ?= cargo run -q -p kanithanj-cli --
 CV_DATA ?= $(HOME)/.kanithanj/cv/cv.json
 CV_OUT ?= $(HOME)/.kanithanj/cv/out
