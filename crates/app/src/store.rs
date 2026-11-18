@@ -211,45 +211,52 @@ impl Store {
         hook: &mut dyn FnMut(&rusqlite::Transaction, &Step) -> Result<(), String>,
     ) -> Result<Option<Step>, String> {
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
-        let (chart_id, snap, seq): (String, String, i64) = tx
-            .query_row("SELECT chart, snapshot, seq FROM chart_instance WHERE id=?1", [instance], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })
-            .map_err(|x| format!("instance {instance}: {x}"))?;
-        let chart = self.charts.get(&chart_id).ok_or_else(|| format!("chart {chart_id} not loaded"))?;
-        let snap: Snapshot = serde_json::from_str(&snap).map_err(e)?;
-        let Some(mut step) = chart.send(&snap, event, guard)? else {
-            return Ok(None);
-        };
-        merge(&mut step.after.context, &patch);
-        let at = now();
-        let after = serde_json::to_string(&step.after).map_err(e)?;
-        tx.execute(
-            "INSERT INTO transition_log(instance,seq,chart,event,input,utterance,guards,before,after,patch,device,at)
-             VALUES(?1,?2,?3,?4,?5,NULL,?6,?7,?8,?9,?10,?11)",
-            params![
-                instance,
-                seq + 1,
-                chart_id,
+        let step = apply_event(&self.charts, &self.device, &tx, instance, event, &patch, guard, hook)?;
+        if step.is_some() {
+            tx.commit().map_err(e)?;
+        }
+        Ok(step)
+    }
+
+    /// Apply one event to many claims in a single transaction. A claim that cannot take the event is
+    /// left out, unless `require_all`, which rolls the whole batch back. Returns the ids whose status
+    /// changed, in request order. Nothing is committed when none change.
+    pub fn claim_events(&mut self, ids: &[String], event: &str, require_all: bool) -> Result<Vec<String>, String> {
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
+        let mut moved = Vec::new();
+        for id in ids {
+            let has: i64 =
+                tx.query_row("SELECT count(*) FROM evidence WHERE claim_id=?1", [id], |r| r.get(0)).map_err(e)?;
+            let instance = format!("claim:{id}");
+            let step = apply_event(
+                &self.charts,
+                &self.device,
+                &tx,
+                &instance,
                 event,
-                json!({"type": event}).to_string(),
-                serde_json::to_string(&step.guards).map_err(e)?,
-                serde_json::to_string(&step.before).map_err(e)?,
-                after,
-                patch.to_string(),
-                self.device,
-                at
-            ],
-        )
-        .map_err(e)?;
-        tx.execute(
-            "UPDATE chart_instance SET snapshot=?2, seq=?3, updated_at=?4 WHERE id=?1",
-            params![instance, after, seq + 1, at],
-        )
-        .map_err(e)?;
-        hook(&tx, &step)?;
-        tx.commit().map_err(e)?;
-        Ok(Some(step))
+                &json!({}),
+                &mut |g| match g {
+                    "hasEvidence" => has > 0,
+                    "notInSubmittedApplication" => true,
+                    _ => false,
+                },
+                &mut |tx, st| {
+                    let status = st.after.value[0].trim_start_matches("claim.").to_string();
+                    tx.execute("UPDATE claim SET status=?2, updated_at=?3 WHERE id=?1", params![id, status, now()])
+                        .map_err(e)?;
+                    Ok(())
+                },
+            )?;
+            match step {
+                Some(_) => moved.push(id.clone()),
+                None if require_all => return Err(format!("{event} not allowed for {id}")),
+                None => {}
+            }
+        }
+        if !moved.is_empty() {
+            tx.commit().map_err(e)?;
+        }
+        Ok(moved)
     }
 
     /// Rebuild an instance from its initial snapshot and the transition log, using the guard results
@@ -406,6 +413,58 @@ impl Store {
         tx.commit().map_err(e)?;
         Ok(after)
     }
+}
+
+/// One chart event on an open transaction: the transition_log row, the snapshot, and `hook`.
+/// Unhandled events write nothing and return None. The caller commits or rolls back.
+fn apply_event(
+    charts: &BTreeMap<String, Chart>,
+    device: &str,
+    tx: &rusqlite::Transaction,
+    instance: &str,
+    event: &str,
+    patch: &Value,
+    guard: &mut dyn FnMut(&str) -> bool,
+    hook: &mut dyn FnMut(&rusqlite::Transaction, &Step) -> Result<(), String>,
+) -> Result<Option<Step>, String> {
+    let (chart_id, snap, seq): (String, String, i64) = tx
+        .query_row("SELECT chart, snapshot, seq FROM chart_instance WHERE id=?1", [instance], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .map_err(|x| format!("instance {instance}: {x}"))?;
+    let chart = charts.get(&chart_id).ok_or_else(|| format!("chart {chart_id} not loaded"))?;
+    let snap: Snapshot = serde_json::from_str(&snap).map_err(e)?;
+    let Some(mut step) = chart.send(&snap, event, guard)? else {
+        return Ok(None);
+    };
+    merge(&mut step.after.context, patch);
+    let at = now();
+    let after = serde_json::to_string(&step.after).map_err(e)?;
+    tx.execute(
+        "INSERT INTO transition_log(instance,seq,chart,event,input,utterance,guards,before,after,patch,device,at)
+         VALUES(?1,?2,?3,?4,?5,NULL,?6,?7,?8,?9,?10,?11)",
+        params![
+            instance,
+            seq + 1,
+            chart_id,
+            event,
+            json!({"type": event}).to_string(),
+            serde_json::to_string(&step.guards).map_err(e)?,
+            serde_json::to_string(&step.before).map_err(e)?,
+            after,
+            patch.to_string(),
+            device,
+            at
+        ],
+    )
+    .map_err(e)?;
+    tx.execute(
+        "UPDATE chart_instance SET snapshot=?2, seq=?3, updated_at=?4 WHERE id=?1",
+        params![instance, after, seq + 1, at],
+    )
+    .map_err(e)?;
+    hook(tx, &step)?;
+    Ok(Some(step))
 }
 
 fn merge(ctx: &mut Value, patch: &Value) {

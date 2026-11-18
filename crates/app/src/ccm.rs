@@ -715,7 +715,10 @@ impl Store {
             ("claim_reopen", _) => (format!("Moved “{}” back to the facts to check.", v()), true),
             ("claims_verify", Ok(x)) => {
                 let n = x["count"].as_u64().unwrap_or(0);
-                (format!("Confirmed {} {}. Your scores count them now.", n, if n == 1 { "fact" } else { "facts" }), true)
+                (
+                    format!("Confirmed {} {}. Your scores count them now.", n, if n == 1 { "fact" } else { "facts" }),
+                    true,
+                )
             }
             ("role_verify", Ok(x)) => {
                 let n = x["count"].as_u64().unwrap_or(0);
@@ -723,7 +726,15 @@ impl Store {
             }
             ("skill_verify", Ok(x)) => {
                 let n = x["count"].as_u64().unwrap_or(0);
-                (format!("Confirmed {} ({} {}).", x["skill"].as_str().unwrap_or(""), n, if n == 1 { "place" } else { "places" }), true)
+                (
+                    format!(
+                        "Confirmed {} ({} {}).",
+                        x["skill"].as_str().unwrap_or(""),
+                        n,
+                        if n == 1 { "place" } else { "places" }
+                    ),
+                    true,
+                )
             }
             ("claim_reject", _) => (format!("Marked “{}” as not true. This is final.", v()), false),
             ("claim_fix", _) => (

@@ -193,7 +193,10 @@ pub fn call(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
     let inverse = match name {
         "claim_verify" => Some(json!({"op": "claim_reopen", "args": id()})),
         "claim_reopen" => Some(json!({"op": "claim_verify", "args": id()})),
-        "skill_verify" | "role_verify" | "claims_verify" => Some(json!({"op": "claims_reopen", "args": {"ids": v["ids"]}})),
+        "skill_verify" | "role_verify" | "claims_verify" => {
+            Some(json!({"op": "claims_reopen", "args": {"ids": v["ids"]}}))
+        }
+        "claims_reopen" => Some(json!({"op": "claims_verify", "args": {"ids": v["ids"]}})),
         "claim_reject" => {
             Some(json!({"final": format!("{} is rejected, which is final", v["id"].as_str().unwrap_or(""))}))
         }
@@ -248,15 +251,11 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
         "claim_reopen" => claim(st, a, "REOPEN"),
         "skill_verify" => {
             let skill = s(a, "skill")?;
-            let ids = st.skill_claims(skill, "check")?;
-            if ids.is_empty() {
+            let waiting = st.skill_claims(skill, "check")?;
+            if waiting.is_empty() {
                 return Err(format!("nothing about {skill} is waiting for your yes"));
             }
-            for id in &ids {
-                if st.claim_event(id, "VERIFY")?.is_none() {
-                    return Err(format!("VERIFY not allowed for {id}"));
-                }
-            }
+            let ids = st.claim_events(&waiting, "VERIFY", true)?;
             Ok(json!({"skill": skill, "ids": ids, "count": ids.len()}))
         }
         "role_verify" => {
@@ -264,38 +263,43 @@ fn exec(st: &mut Store, name: &str, args: &Value) -> Result<Value, String> {
             if !subject.starts_with("role:") {
                 return Err(format!("{subject} is not a role"));
             }
-            let ids = st.subject_claims(subject, "check")?;
-            if ids.is_empty() {
+            let waiting = st.subject_claims(subject, "check")?;
+            if waiting.is_empty() {
                 return Err("nothing about this role is waiting for your yes".into());
             }
-            for id in &ids {
-                if st.claim_event(id, "VERIFY")?.is_none() {
-                    return Err(format!("VERIFY not allowed for {id}"));
-                }
-            }
+            let ids = st.claim_events(&waiting, "VERIFY", true)?;
             Ok(json!({"subject": subject, "ids": ids, "count": ids.len()}))
         }
         "claims_verify" => {
-            let want: Vec<String> = a["ids"].as_array().ok_or("ids: list required")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+            let want: Vec<String> = a["ids"]
+                .as_array()
+                .ok_or("ids: list required")?
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
             // Only the ones still waiting: a list read a moment ago may hold one confirmed since (another tab).
-            let mut ids = vec![];
+            let mut waiting = vec![];
             for id in &want {
                 if st.claim_status(id)?.as_deref() == Some("check") {
-                    if st.claim_event(id, "VERIFY")?.is_none() {
-                        return Err(format!("VERIFY not allowed for {id}"));
-                    }
-                    ids.push(id.clone());
+                    waiting.push(id.clone());
                 }
             }
-            if ids.is_empty() {
+            if waiting.is_empty() {
                 return Err("none of those facts is waiting for your yes".into());
             }
+            let ids = st.claim_events(&waiting, "VERIFY", true)?;
             Ok(json!({"ids": ids, "count": ids.len(), "skipped": want.len() - ids.len()}))
         }
         "claims_reopen" => {
-            let ids: Vec<String> = a["ids"].as_array().ok_or("ids: list required")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
-            for id in &ids {
-                st.claim_event(id, "REOPEN")?;
+            let want: Vec<String> = a["ids"]
+                .as_array()
+                .ok_or("ids: list required")?
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
+            let ids = st.claim_events(&want, "REOPEN", false)?;
+            if ids.is_empty() {
+                return Err("none of those facts can be reopened".into());
             }
             Ok(json!({"ids": ids}))
         }

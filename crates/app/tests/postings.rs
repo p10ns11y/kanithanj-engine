@@ -282,6 +282,7 @@ fn merge_fills_a_missing_firm_and_place_and_never_overwrites() {
     let other = Incoming { company: "Other", location: "Paris", ..bare };
     st.ingest_posting(&other).unwrap();
     let c = rusqlite::Connection::open(d.path().join("k.db")).unwrap();
-    let got: (String, String) = c.query_row("SELECT company, location FROM posting WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    let got: (String, String) =
+        c.query_row("SELECT company, location FROM posting WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
     assert_eq!(got, ("Acme".into(), "Berlin".into()));
 }

@@ -324,7 +324,12 @@ fn three_requirement_states() {
 #[test]
 fn reasons_are_plain_words_and_add_up_to_the_score() {
     let p = parse("Senior Product Engineer", "<p>Used by 40,000 customers. We care about craft.</p>");
-    let r = score(&input("Senior Product Engineer", "Stockholm", "Used by 40,000 customers. We care about craft.", &p, Some(3)), &prof(), &Filters::default()).unwrap();
+    let r = score(
+        &input("Senior Product Engineer", "Stockholm", "Used by 40,000 customers. We care about craft.", &p, Some(3)),
+        &prof(),
+        &Filters::default(),
+    )
+    .unwrap();
     assert_eq!(
         r.reasons,
         [

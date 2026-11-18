@@ -422,7 +422,10 @@ fn notice_and_question_are_plain_and_never_promise_an_undo_that_cannot_happen() 
     assert_eq!(q, format!("Mark “{value}” as not true? This is final. It cannot be undone."));
     assert!(!q.contains(&id) || value.contains(&id));
     assert!(v["notice"].is_null(), "a question is not an outcome");
-    assert!(v["readback"]["prompt"].as_str().unwrap().starts_with(&format!("Reject {id}?")), "key clients keep their prompt");
+    assert!(
+        v["readback"]["prompt"].as_str().unwrap().starts_with(&format!("Reject {id}?")),
+        "key clients keep their prompt"
+    );
     // no: nothing changed, and it says so
     let v = keys(&mut s, "n")["screen"]["view"].clone();
     assert_eq!(v["notice"], json!({"text": "Nothing was changed.", "undo": false}));
@@ -444,13 +447,17 @@ fn notice_and_question_are_plain_and_never_promise_an_undo_that_cannot_happen() 
         let it = &r["screen"]["items"][0];
         (it["id"].as_str().unwrap().to_string(), it["row"]["value"].as_str().unwrap().to_string())
     };
-    let v = call(&mut s, "command", &json!({"text": format!(":fix {id2} Better words")})).unwrap()["screen"]["view"].clone();
+    let v = call(&mut s, "command", &json!({"text": format!(":fix {id2} Better words")})).unwrap()["screen"]["view"]
+        .clone();
     assert_eq!(
         v["readback"]["question"],
         format!("Change “{old}” to “Better words”? The old wording is kept as replaced. This is final. It cannot be undone.")
     );
     let v = keys(&mut s, "y")["screen"]["view"].clone();
-    assert_eq!(v["notice"], json!({"text": "Saved “Better words”. The old wording is kept as replaced. This is final.", "undo": false}));
+    assert_eq!(
+        v["notice"],
+        json!({"text": "Saved “Better words”. The old wording is kept as replaced. This is final.", "undo": false})
+    );
     assert!(keys(&mut s, "j")["screen"]["view"]["notice"].is_null());
     // a key that is not a command: the reason, in both
     let v = keys(&mut s, "Z")["screen"]["view"].clone();
@@ -525,4 +532,97 @@ fn verify_all_confirms_a_read_list_as_one_act() {
     assert_eq!(r["screen"]["view"]["notice"]["text"], "none of those facts is waiting for your yes");
     keys(&mut s, "u");
     assert_eq!(s.skill_claims("rust", "check").unwrap(), waiting, "undo reopens exactly those two");
+}
+
+/// Leave the claim row waiting, but move its chart where VERIFY is refused.
+fn refuse_verify(s: &mut Store, id: &str) {
+    let step = s.send(&format!("claim:{id}"), "REJECT", json!({}), &mut |_| true).unwrap();
+    assert!(step.is_some(), "{id}: chart should leave the state that accepts VERIFY");
+    assert_eq!(status(s, id), "check", "{id}: the row stays waiting so the batch still asks");
+}
+
+/// A later claim that cannot take VERIFY must roll the whole batch back, with no action_log row.
+#[test]
+fn mid_list_verify_refusal_rolls_the_batch_back() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let copies = s.skill_claims("rust", "check").unwrap();
+    assert!(copies.len() >= 2, "{copies:?}");
+    let refused = copies.last().unwrap().clone();
+    refuse_verify(&mut s, &refused);
+    let err = call(&mut s, "skill_verify", &json!({"skill": "Rust"})).unwrap_err();
+    assert!(err.contains(&refused), "{err}");
+    for id in &copies {
+        assert_eq!(status(&s, id), "check", "skill_verify left {id} verified after {refused} refused");
+    }
+    assert_eq!(call(&mut s, "undo", &json!({})).unwrap_err(), "nothing to undo");
+
+    let subject = "role:bluefjord-ab:senior-software-engineer:2020-07";
+    let facts = s.subject_claims(subject, "check").unwrap();
+    assert!(facts.len() >= 2, "{facts:?}");
+    let refused = facts.last().unwrap().clone();
+    refuse_verify(&mut s, &refused);
+    let err = call(&mut s, "role_verify", &json!({"subject": subject})).unwrap_err();
+    assert!(err.contains(&refused), "{err}");
+    for id in &facts {
+        assert_eq!(status(&s, id), "check", "role_verify left {id} verified after {refused} refused");
+    }
+    assert_eq!(call(&mut s, "undo", &json!({})).unwrap_err(), "nothing to undo");
+
+    let waiting = s.skill_claims("typescript", "check").unwrap();
+    assert!(waiting.len() >= 1, "{waiting:?}");
+    let graphql = s.skill_claims("graphql", "check").unwrap();
+    assert!(graphql.len() >= 1, "{graphql:?}");
+    let refused = graphql[0].clone();
+    refuse_verify(&mut s, &refused);
+    let err = call(&mut s, "claims_verify", &json!({"ids": [waiting[0], "no:such:claim", refused]})).unwrap_err();
+    assert!(err.contains(&refused), "{err}");
+    assert_eq!(status(&s, &waiting[0]), "check", "claims_verify kept the earlier confirm");
+    assert_eq!(status(&s, &refused), "check");
+    assert_eq!(call(&mut s, "undo", &json!({})).unwrap_err(), "nothing to undo");
+}
+
+/// Reopen names only claims that moved. Undo of one successful batch restores exactly those.
+#[test]
+fn reopen_reports_only_claims_that_moved() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = store(d.path());
+    let rust = s.skill_claims("rust", "check").unwrap();
+    assert!(rust.len() >= 2, "{rust:?}");
+    let (a, b) = (rust[0].clone(), rust[1].clone());
+    let kept = s.skill_claims("typescript", "check").unwrap()[0].clone();
+    let still = s.skill_claims("graphql", "check").unwrap()[0].clone();
+
+    call(&mut s, "claim_verify", &json!({"id": &kept})).unwrap();
+    let verified = call(&mut s, "claims_verify", &json!({"ids": [&a, "no:such:claim", &b]})).unwrap();
+    assert_eq!(verified["ids"], json!([a, b]));
+    assert_eq!(verified["skipped"], 1);
+    call(&mut s, "undo", &json!({})).unwrap();
+    assert_eq!(status(&s, &a), "check");
+    assert_eq!(status(&s, &b), "check");
+    assert_eq!(status(&s, &kept), "verified", "undo restores only the claims that batch changed");
+    call(&mut s, "redo", &json!({})).unwrap();
+    assert_eq!(status(&s, &a), "verified");
+    assert_eq!(status(&s, &b), "verified");
+    assert_eq!(status(&s, &kept), "verified");
+
+    let reopened = call(&mut s, "claims_reopen", &json!({"ids": [&a, &still, &b]})).unwrap();
+    assert_eq!(reopened["ids"], json!([a, b]), "already-checked claims are not reported as reopened");
+    assert_eq!(status(&s, &a), "check");
+    assert_eq!(status(&s, &b), "check");
+    assert_eq!(status(&s, &still), "check");
+    assert_eq!(status(&s, &kept), "verified");
+    let err = call(&mut s, "claims_reopen", &json!({"ids": [&still]})).unwrap_err();
+    assert_eq!(err, "none of those facts can be reopened");
+    call(&mut s, "undo", &json!({})).unwrap();
+    assert_eq!(status(&s, &a), "verified", "undo re-verifies only the claims the reopen moved");
+    assert_eq!(status(&s, &b), "verified");
+    assert_eq!(status(&s, &still), "check");
+    assert_eq!(status(&s, &kept), "verified");
+
+    let err = call(&mut s, "claims_reopen", &json!({"ids": [&a, "no:such:claim"]})).unwrap_err();
+    assert!(err.contains("no:such:claim"), "{err}");
+    assert_eq!(status(&s, &a), "verified", "a missing id rolls back the claims that had already reopened");
+    let undone = call(&mut s, "undo", &json!({})).unwrap();
+    assert_eq!(undone["undone"]["op"], "claims_verify");
 }
