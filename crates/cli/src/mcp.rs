@@ -9,7 +9,7 @@ use std::path::Path;
 
 pub const PROTOCOL: &str = "2025-06-18";
 /// Exposed without --allow: they only read the run store.
-pub const READ_ONLY: [&str; 4] = ["why", "status", "followups", "apply_url"];
+pub const READ_ONLY: [&str; 6] = ["why", "status", "followups", "apply_url", "index", "posting_check"];
 
 struct Tool {
     name: &'static str,
@@ -19,7 +19,7 @@ struct Tool {
     about: &'static str,
 }
 
-const TOOLS: [Tool; 7] = [
+const TOOLS: [Tool; 9] = [
     Tool {
         name: "why",
         cmd: "why",
@@ -38,6 +38,18 @@ const TOOLS: [Tool; 7] = [
         cmd: "apply",
         args: &[("run", "--run", true)],
         about: "The picked posting's apply URL. He opens and submits it himself.",
+    },
+    Tool {
+        name: "index",
+        cmd: "index",
+        args: &[("jobs", "--jobs", true), ("today", "--today", false)],
+        about: "Job-index age, and the live app's refresh (POST /api/refresh). Read-only; does not fetch.",
+    },
+    Tool {
+        name: "posting_check",
+        cmd: "posting-check",
+        args: &[("url", "--url", true), ("board", "--board", false), ("apply", "--apply", false)],
+        about: "Whether one ATS URL or id is listed, and whether the apply page is open. A jobs.ashbyhq.com URL is read from the public board; pass board and apply files to skip the network. Read-only.",
     },
     Tool {
         name: "approve",

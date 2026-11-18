@@ -44,6 +44,13 @@ C.packs ||= join(C.home, 'applications'); mkdirSync(C.packs, { recursive: true }
 const ownJobs = join(C.home, 'jobs.jsonl');
 C.jobs ||= ownJobs;
 const today = () => new Date().toISOString().slice(0, 10);
+// The CLI owns the age. This only shows what `kanithanj index --json` prints.
+function indexAge(): unknown {
+  if (!C.jobs || !existsSync(C.jobs) || !C.bin) return null;
+  try {
+    return JSON.parse(execFileSync(C.bin, ['index', '--jobs', C.jobs, '--today', today(), '--json'], { encoding: 'utf8', timeout: 15_000 }));
+  } catch (e) { log('index age', e); return null; }
+}
 // A new id each time the app starts: a page that outlived a start (perhaps on another data store) reads everything again.
 const BOOT = randomUUID();
 const log = (...a: unknown[]) => console.error('[lab-live]', ...a);
@@ -236,7 +243,7 @@ const byUrl = (u: string) => index.find((r) => canonUrl(r.url) === canonUrl(u));
 
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const p = url.pathname;
-  if (p === '/api/state') return json(res, 200, { applications: applicationsNow(), packs: packs.map((k) => ({ ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) })), past: pastDb.past.length, seen: pastDb.seen, companies: pastDb.companies, index: index.length, today: today(), jobsFile: !!C.jobs && existsSync(C.jobs) });
+  if (p === '/api/state') return json(res, 200, { applications: applicationsNow(), packs: packs.map((k) => ({ ...k, cvAlt: k.cv.found || !C.cvDir || !existsSync(C.cvDir) ? [] : cvChoices(readdirSync(C.cvDir), k.firm) })), past: pastDb.past.length, seen: pastDb.seen, companies: pastDb.companies, index: index.length, index_age: indexAge(), today: today(), jobsFile: !!C.jobs && existsSync(C.jobs) });
   if (p === '/api/setup') return json(res, 200, setup());
   if (p === '/api/job') {
     const r = byUrl(url.searchParams.get('url') ?? '');

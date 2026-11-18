@@ -1,6 +1,6 @@
 // Plain words for the live app: what a first-time person reads (synthetic data only).
 import { describe, it, expect } from 'vitest';
-import { activityLines, roleName, confirmedSkills, outOfOrder, groupStatus, groupFacts, foundIn, toAnswer, isSkillFact, findSays, shortPlace, daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
+import { activityLines, roleName, confirmedSkills, outOfOrder, groupStatus, groupFacts, foundIn, toAnswer, isSkillFact, findSays, indexAgeNote, shortPlace, daypart, greeting, pulse, factsMeter, weekDots, kaniSays, ago, jobCard, reason, coverage, requirement, listHead, fact, factCount, isNew, empty, startSteps, applySteps, note, cv, shortcuts, type Setup } from '../src/app/words';
 import type { Row, Claim, Item, Cover } from '../src/today/today';
 
 const cover = (skill: string, extra: Partial<Cover> = {}): Cover => ({ skill, claim: null, tier: 'missing', points: 0, unverified: null, ...extra });
@@ -9,6 +9,17 @@ const row = (extra: Partial<Row> = {}): Row => ({ id: 1, url: 'https://jobs.exam
   reasons: [], pending: [], match: { skill_match: 0.4, missing: [], items: [item()] }, ...extra });
 const claim = (extra: Partial<Claim> = {}): Claim => ({ id: 'skill:rust:declared', predicate: 'declared', value: 'Rust', status: 'check', tier: 'declared', evidence: [{ source: 'linkedin:x', locator: 'Skills.csv row 3', quote: 'Rust' }], ...extra });
 const setup = (extra: Partial<Setup> = {}): Setup => ({ demo: false, jobs: 12, facts: { check: 3, verified: 2 }, applications: 1, listBuilt: true, canAdd: true, ownJobs: true, ...extra });
+
+describe('job index age', () => {
+  it('shows the age the CLI measured, and the refresh when that age is a warning', () => {
+    expect(indexAgeNote({ newest: '2026-10-26', age_days: 23, stale: true })).toBe(
+      'Job index newest 2026-10-26, 23 days old. It is older than the warning. More, Get fresh jobs, reads the public boards again.',
+    );
+    expect(indexAgeNote({ newest: '2026-11-16', age_days: 2, stale: false })).toBe('Job index newest 2026-11-16, 2 days old.');
+    expect(indexAgeNote(null)).toBe('');
+    expect(indexAgeNote({ newest: null, age_days: null, stale: false })).toBe('');
+  });
+});
 
 describe('dates', () => {
   it('says how long ago in words', () => expect([null, -1, 0, 1, 2, 30].map(ago)).toEqual(['date not known', 'today', 'today', 'yesterday', '2 days ago', '30 days ago']));

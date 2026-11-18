@@ -360,6 +360,36 @@ enum Cmd {
         #[arg(long)]
         due_by: Option<String>,
     },
+    /// Job-index age. Warns when the newest posting is older than --warn-after days.
+    /// --refresh names the live app's existing refresh. This command does not fetch.
+    Index {
+        /// jobs.jsonl. Defaults to KANITHANJ_JOBS.
+        #[arg(long)]
+        jobs: Option<PathBuf>,
+        /// Calendar day YYYY-MM-DD. Defaults to the date of --now.
+        #[arg(long)]
+        today: Option<String>,
+        #[arg(long, default_value_t = kanithanj_core::index::INDEX_WARN_DAYS)]
+        warn_after: i64,
+        #[arg(long)]
+        json: bool,
+        /// Print the refresh line first. Does not fetch boards.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Whether one posting is listed, and whether its apply page is open.
+    /// A jobs.ashbyhq.com URL is read from the public board. --board and --apply skip the network.
+    PostingCheck {
+        /// ATS URL or job id.
+        #[arg(long)]
+        url: String,
+        /// Board JSON: a jobs array, or {"jobs":[...]}. With --apply, nothing is fetched.
+        #[arg(long)]
+        board: Option<PathBuf>,
+        /// Apply-page HTML. With --board, nothing is fetched.
+        #[arg(long)]
+        apply: Option<PathBuf>,
+    },
     /// Validate a JSONL file against the contract (events, or actions with --actions).
     Validate {
         file: PathBuf,
@@ -1073,6 +1103,59 @@ fn cmd_apply(c: &mut Ctx) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_index(
+    jobs: Option<&Path>,
+    today: Option<&str>,
+    warn_after: i64,
+    json_out: bool,
+    refresh: bool,
+    now: &str,
+) -> Result<String, String> {
+    let path = jobs
+        .map(|p| p.to_path_buf())
+        .or_else(|| std::env::var_os("KANITHANJ_JOBS").map(PathBuf::from))
+        .ok_or("index: pass --jobs or set KANITHANJ_JOBS")?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let day = today.unwrap_or(now);
+    let s = kanithanj_core::index::index_status(&text, day, warn_after);
+    Ok(kanithanj_core::index::format_index(&s, json_out, refresh))
+}
+
+fn cmd_posting_check(url: &str, board: Option<&Path>, apply: Option<&Path>) -> Result<String, String> {
+    let (board_text, apply_text) = match (board, apply) {
+        (Some(b), Some(a)) => (
+            std::fs::read_to_string(b).map_err(|e| format!("{}: {e}", b.display()))?,
+            std::fs::read_to_string(a).map_err(|e| format!("{}: {e}", a.display()))?,
+        ),
+        (None, None) => fetch_ashby(url)?,
+        _ => return Err("posting-check: pass both --board and --apply, or neither".into()),
+    };
+    let r = kanithanj_core::index::posting_check(url, &board_text, &apply_text)?;
+    Ok(kanithanj_core::index::format_posting(&r))
+}
+
+/// Public board plus the posting page. Hosts are fixed; this is not a general fetch.
+fn fetch_ashby(url: &str) -> Result<(String, String), String> {
+    let (api, page) = kanithanj_core::index::ashby_read_urls(url)?;
+    Ok((https_get(&api)?, https_get(&page)?))
+}
+
+fn https_get(url: &str) -> Result<String, String> {
+    let ok = url.starts_with("https://api.ashbyhq.com/posting-api/job-board/")
+        || url.starts_with("https://jobs.ashbyhq.com/");
+    if !ok || url.contains([' ', '\n', '\r', '"', '\'']) {
+        return Err(format!("posting-check: refused {url}"));
+    }
+    let out = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "20", "--", url])
+        .output()
+        .map_err(|e| format!("curl: {e}. Install curl, or pass --board and --apply."))?;
+    if !out.status.success() {
+        return Err(format!("posting-check: curl exited {} for {url}", out.status));
+    }
+    String::from_utf8(out.stdout).map_err(|e| format!("posting-check: {e}"))
+}
+
 fn cmd_followups(home: &Path, due_by: Option<&str>) -> Result<String, String> {
     let mut rows = vec![];
     let dir = home.join("runs");
@@ -1344,6 +1427,10 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             return Ok(String::new());
         }
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
+        Cmd::Index { jobs, today, warn_after, json, refresh } => {
+            return cmd_index(jobs.as_deref(), today.as_deref(), *warn_after, *json, *refresh, &now)
+        }
+        Cmd::PostingCheck { url, board, apply } => return cmd_posting_check(url, board.as_deref(), apply.as_deref()),
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
             CvCmd::Choose { pdf } => {
@@ -1467,6 +1554,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Demo { .. }
         | Cmd::Serve { .. }
         | Cmd::Followups { .. }
+        | Cmd::Index { .. }
+        | Cmd::PostingCheck { .. }
         | Cmd::SelectEval { .. }
         | Cmd::Score { .. }
         | Cmd::Validate { .. }

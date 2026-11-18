@@ -5,7 +5,7 @@
 import { parseRoute, hashOf, screenOf, routeOfScreen, tabOf, webUrl, GOTO, type Route } from '../src/app/route';
 import { forward, onRow, tap, filterKeys, fixCommand, question, type Screen, type Target } from '../src/today/today';
 import { hold, HELD } from '../src/today/gate';
-import { isNew, daypart, pulse, kaniSays, jobCard, findSays, type Setup } from '../src/app/words';
+import { isNew, daypart, pulse, kaniSays, jobCard, findSays, indexAgeNote, type Setup } from '../src/app/words';
 import { prepareProblem } from '../src/live/prepare';
 import { extra, wants, extraWords, EXTRA_KEYS, type ExtraState } from '../src/live/extras';
 import type { Posting } from '../src/live/search';
@@ -22,7 +22,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 let route: Route = parseRoute(location.hash);
 let screen: Screen | null = null;
 let setup: Setup = { demo: false, jobs: 0, facts: {}, applications: 0, listBuilt: false, canAdd: false, ownJobs: false };
-let live: { packs: Pack[]; applications: AppRow[]; today: string } = { packs: [], applications: [], today: new Date().toISOString().slice(0, 10) };
+let live: { packs: Pack[]; applications: AppRow[]; today: string; index_age?: { newest?: string | null; age_days?: number | null; stale?: boolean } | null } = { packs: [], applications: [], today: new Date().toISOString().slice(0, 10) };
 const openGroups = new Set<string>(), ticked = new Set<string>();
 let consent: V.Consent | null = null, consentLater = false, activity: Parameters<typeof V.activityView>[0] = null;
 let fixing: string | null = null, startSaid = '', offline = false, agent = { on: false, says: 'SI agent tools are off. No agent can read this page.' }, hints: ExtraState = 'off';
@@ -49,8 +49,10 @@ async function reqOnce(path: string, body?: unknown): Promise<{ ok: boolean; j: 
 }
 function paintBanner() {
   const back = !offline && Date.now() - backSaid < 2500;
-  banner.innerHTML = back ? '<p class="back" role="status"><span><b>Back in touch.</b> Everything here is up to date.</span></p>' : offline ? '<p role="alert"><span><b>Lost contact with the app on this computer.</b> It may have been closed. Start it again, then try once more.</span><button data-retry>Try again</button></p>'
-    : setup.demo ? '<p><span><b>Sample data.</b> These jobs and facts are made up, so you can look around safely.</span></p>' : '';
+  const age = indexAgeNote(live.index_age);
+  const ageHtml = age ? `<p role="status"><span>${age.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] ?? c))}</span></p>` : '';
+  banner.innerHTML = (back ? '<p class="back" role="status"><span><b>Back in touch.</b> Everything here is up to date.</span></p>' : offline ? '<p role="alert"><span><b>Lost contact with the app on this computer.</b> It may have been closed. Start it again, then try once more.</span><button data-retry>Try again</button></p>'
+    : setup.demo ? '<p><span><b>Sample data.</b> These jobs and facts are made up, so you can look around safely.</span></p>' : '') + ageHtml;
 }
 async function refreshSetup() { const r = await req('/api/setup'); if (r.ok) { setup = r.j; link.send({ type: 'hello', boot: r.j.boot }); paintNav(); paintBanner(); } }
 
@@ -105,7 +107,7 @@ link.on('back', () => { backSaid = Date.now(); paintBanner(); say('Back in touch
 link.on('restarted', () => { void boot(); });
 const listen = () => { if (document.visibilityState === 'visible') void refreshSetup(); };
 addEventListener('focus', listen); document.addEventListener('visibilitychange', listen); setInterval(listen, 20_000);
-async function refreshLive() { const r = await req('/api/state'); if (r.ok) live = r.j; }
+async function refreshLive() { const r = await req('/api/state'); if (r.ok) { live = r.j; paintBanner(); } }
 
 // ---------- drawing ----------
 function paintNav() {

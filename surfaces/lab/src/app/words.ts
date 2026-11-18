@@ -197,6 +197,13 @@ export function kaniSays(p: { due: AppLike[]; sentWeek: number }, best: { title:
 }
 
 // What Find says about its results. When nothing matches only because the list is older than the date window, it
+// One line for the job index age the CLI computed. `stale` is the CLI's warning (older than its N days).
+export function indexAgeNote(age: { newest?: string | null; age_days?: number | null; stale?: boolean } | null | undefined): string {
+  if (!age || typeof age.age_days !== 'number' || !age.newest) return '';
+  const base = `Job index newest ${age.newest}, ${age.age_days} days old.`;
+  return age.stale ? `${base} It is older than the warning. More, Get fresh jobs, reads the public boards again.` : base;
+}
+
 // says how old the list is, instead of blaming his filters.
 export function findSays(r: { shown: number; total: number; newest?: string | null }, maxAge: number | null, today: string): string {
   if (r.shown) return `${r.shown} of ${r.total} jobs match. Jobs you have answers for come first, then the newest.`;

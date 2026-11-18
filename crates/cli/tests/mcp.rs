@@ -61,7 +61,7 @@ fn mcp_initialize_list_and_why_equals_cli() {
     let tools = rpc(h, &[], "tools/list", json!({}));
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["why", "status", "followups", "apply_url"], "read-only by default");
+    assert_eq!(names, ["why", "status", "followups", "apply_url", "index", "posting_check"], "read-only by default");
     let traces: Value =
         serde_json::from_str(&std::fs::read_to_string(h.join("store/run-m/traces.json")).unwrap()).unwrap();
     let id = traces[0]["posting_id"].as_str().unwrap();
@@ -92,7 +92,7 @@ fn mcp_denies_by_default_and_mark_submitted_is_idempotent() {
     assert!(allow_set(&["delete_everything".into()]).is_err());
     let all = ["approve,prepare,mark_submitted"];
     let tools = rpc(h, &all, "tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 9);
     let ms =
         tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "mark_submitted").unwrap().clone();
     assert_eq!(ms["inputSchema"]["required"], json!(["run", "key"]));
