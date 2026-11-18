@@ -186,13 +186,41 @@ fn one(st: &mut Store, s: TcpStream) -> std::io::Result<()> {
                 &err(&Value::Null, -32700, &e.to_string()).to_string(),
             ),
         },
-        ("POST", "/agui") => {
-            let m = msg.unwrap_or(Value::Null);
-            let run = m["run_id"].as_str().unwrap_or("run").to_string();
-            let (_, ev) = api::call_events(st, m["op"].as_str().unwrap_or(""), &m["args"], &run);
-            let sse: String = ev.iter().map(|e| format!("data: {e}\n\n")).collect();
-            respond(&mut s, "200 OK", "text/event-stream", &sse)
-        }
+        ("POST", "/agui") => match msg {
+            // A bad request is an HTTP error with a JSON body. RUN_ERROR stays inside the stream,
+            // and only after a known operation has started.
+            Err(e) => respond(
+                &mut s,
+                "400 Bad Request",
+                "application/json",
+                &json!({"error": format!("invalid json: {e}")}).to_string(),
+            ),
+            Ok(m) => {
+                let name = m["op"].as_str().unwrap_or("");
+                if api::op(name).is_none() {
+                    return respond(
+                        &mut s,
+                        "400 Bad Request",
+                        "application/json",
+                        &json!({"error": format!("unknown operation {name}")}).to_string(),
+                    );
+                }
+                let empty = Value::Object(Default::default());
+                let args = if m.get("args").is_none_or(Value::is_null) { &empty } else { &m["args"] };
+                if !args.is_object() {
+                    return respond(
+                        &mut s,
+                        "400 Bad Request",
+                        "application/json",
+                        r#"{"error":"args must be an object"}"#,
+                    );
+                }
+                let run = m["run_id"].as_str().unwrap_or("run").to_string();
+                let (_, ev) = api::call_events(st, name, args, &run);
+                let sse: String = ev.iter().map(|e| format!("data: {e}\n\n")).collect();
+                respond(&mut s, "200 OK", "text/event-stream", &sse)
+            }
+        },
         _ => respond(&mut s, "404 Not Found", "text/plain", "not found"),
     }
 }

@@ -153,6 +153,20 @@ impl Http {
         let addr = l.trim().rsplit("http://").next().unwrap().trim_end_matches("/mcp").to_string();
         Http { child, addr }
     }
+    fn post_raw(&self, path: &str, body: &str) -> (String, String) {
+        let mut s = TcpStream::connect(&self.addr).unwrap();
+        write!(
+            s,
+            "POST {path} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            self.addr,
+            body.len()
+        )
+        .unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        let (head, body) = out.split_once("\r\n\r\n").unwrap();
+        (head.lines().next().unwrap().to_string(), body.to_string())
+    }
     fn post(&self, path: &str, body: &Value, origin: Option<&str>) -> (String, String) {
         let mut s = TcpStream::connect(&self.addr).unwrap();
         let b = body.to_string();
@@ -418,6 +432,27 @@ fn agui_events_are_the_same_from_cli_and_http() {
     let (ok, out) = cli(&db, &["agui", "match", r#"{"posting_id":999}"#]);
     assert!(!ok);
     assert_eq!(serde_json::from_str::<Value>(out.lines().last().unwrap()).unwrap()["type"], "RUN_ERROR");
+}
+
+#[test]
+fn agui_request_errors_are_http_status() {
+    let d = tempfile::tempdir().unwrap();
+    let h = Http::spawn(&store(d.path()));
+    let (status, body) = h.post_raw("/agui", "not json");
+    assert!(status.contains("400"), "{status} {body}");
+    let v: Value = serde_json::from_str(&body).expect(&body);
+    assert!(v["error"].is_string(), "{body}");
+    assert!(!body.contains("RUN_ERROR"), "{body}");
+
+    let (status, body) = h.post("/agui", &json!({"op": "no_such_op", "args": {}}), None);
+    assert!(status.contains("400"), "{status} {body}");
+    assert!(serde_json::from_str::<Value>(&body).unwrap()["error"].is_string());
+    assert!(!body.contains("RUN_ERROR"), "{body}");
+
+    // A known operation that fails after the run has started stays an in-band RUN_ERROR.
+    let (status, body) = h.post("/agui", &json!({"op": "match", "args": {"posting_id": 999}, "run_id": "run-1"}), None);
+    assert!(status.contains("200"), "{status} {body}");
+    assert!(body.contains("RUN_ERROR"), "{body}");
 }
 
 #[test]
