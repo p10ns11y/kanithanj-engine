@@ -2,6 +2,7 @@
 mutants.out*/
 FREEZE
 __pycache__/
+loop/__pycache__/
 
 # real data never in git (KSP-51); see docs/realdata.md
 /local/
