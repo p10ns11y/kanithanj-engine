@@ -15,6 +15,26 @@ pub struct Row {
     #[serde(default)]
     pub submit_time: Option<String>,
     pub cv_version: String,
+    #[serde(default)]
+    pub run_id: Option<String>,
+}
+
+/// Markdown tracker. Run is the last column so existing Status and Submitted-at indexes stay put.
+/// A row with no run id prints `-`.
+pub fn tracker_table(rows: &[Row]) -> String {
+    let mut s = String::from(
+        "| Company | Role | Apply URL | Posted | Lane | Status | Submitted at | Linear | Trello | Pack | Run |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",
+    );
+    for r in rows {
+        let link = r.apply_url.as_deref().unwrap_or(&r.link);
+        let at = r.submit_time.as_deref().unwrap_or("-");
+        let run = r.run_id.as_deref().filter(|s| !s.is_empty()).unwrap_or("-");
+        s.push_str(&format!(
+            "| {} | {} | {} | - | - | {} | {} | - | - | - | {} |\n",
+            r.company, r.role, link, r.status, at, run
+        ));
+    }
+    s
 }
 
 /// Canonical key: drop query/fragment, trailing slash and an Ashby-style `/application` suffix.
@@ -86,6 +106,7 @@ pub struct AppendRow<'a> {
     pub apply_url: Option<&'a str>,
     pub submit_time: &'a str,
     pub cv_version: &'a str,
+    pub run_id: Option<&'a str>,
 }
 
 /// Append a `submitted` row via `<ensembly_bin> apps --ledger <ledger> append ...`.
@@ -97,6 +118,9 @@ pub fn append_submitted(ensembly_bin: &Path, ledger: &Path, r: &AppendRow) -> Re
     cmd.args(["--submit-time", r.submit_time, "--cv-version", r.cv_version]);
     if let Some(u) = r.apply_url {
         cmd.args(["--apply-url", u]);
+    }
+    if let Some(id) = r.run_id.filter(|s| !s.is_empty()) {
+        cmd.args(["--run-id", id]);
     }
     let out = cmd.output().map_err(|e| format!("run {}: {e}", ensembly_bin.display()))?;
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
@@ -176,6 +200,7 @@ mod tests {
                 apply_url: Some("https://jobs.example.test/acme/1/application"),
                 submit_time: "2026-10-27T10:00:00+01:00",
                 cv_version: "v1",
+                run_id: None,
             },
         )
         .unwrap();
@@ -186,5 +211,44 @@ mod tests {
             ledger.display()
         );
         assert_eq!(args, want);
+        append_submitted(
+            &stub,
+            &ledger,
+            &AppendRow {
+                company: "Acme",
+                role: "Eng",
+                link: "https://jobs.example.test/acme/1",
+                apply_url: None,
+                submit_time: "2026-10-27T10:00:00+01:00",
+                cv_version: "v1",
+                run_id: Some("run-acme"),
+            },
+        )
+        .unwrap();
+        let args = std::fs::read_to_string(&log).unwrap();
+        assert!(args.contains("--run-id\nrun-acme\n"), "{args}");
+    }
+
+    #[test]
+    fn tracker_table_adds_a_run_column_and_old_rows_still_parse() {
+        let rows = parse(L).unwrap();
+        assert!(rows.iter().all(|r| r.run_id.is_none()));
+        let with = parse(
+            r#"{"company":"Acme","role":"Eng","link":"https://jobs.example.test/acme/1","status":"prepared","cv_version":"v1","run_id":"run-acme"}"#,
+        )
+        .unwrap();
+        assert_eq!(with[0].run_id.as_deref(), Some("run-acme"));
+        let table = tracker_table(&with);
+        assert!(table.starts_with(
+            "| Company | Role | Apply URL | Posted | Lane | Status | Submitted at | Linear | Trello | Pack | Run |\n"
+        ));
+        assert!(
+            table.contains(
+                "| Acme | Eng | https://jobs.example.test/acme/1 | - | - | prepared | - | - | - | - | run-acme |\n"
+            ),
+            "{table}"
+        );
+        let blank = tracker_table(&rows[..1]);
+        assert!(blank.ends_with("| - |\n"), "{blank}");
     }
 }
