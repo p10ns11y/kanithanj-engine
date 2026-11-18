@@ -20,6 +20,7 @@ use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub mod check;
 pub mod firecrawl;
 
 pub mod a2a;
@@ -359,6 +360,17 @@ enum Cmd {
     Followups {
         #[arg(long)]
         due_by: Option<String>,
+    },
+    /// Save one posting and its form definition. Read-only. Pass --posting and --form to skip the network.
+    Check {
+        #[arg(long)]
+        url: String,
+        #[arg(long)]
+        posting: Option<PathBuf>,
+        #[arg(long)]
+        form: Option<PathBuf>,
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Validate a JSONL file against the contract (events, or actions with --actions).
     Validate {
@@ -1344,6 +1356,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             return Ok(String::new());
         }
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
+        Cmd::Check { url, posting, form, out } => {
+            return check::write_evidence(url, posting.as_deref(), form.as_deref(), out)
+        }
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
             CvCmd::Choose { pdf } => {
@@ -1467,6 +1482,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Demo { .. }
         | Cmd::Serve { .. }
         | Cmd::Followups { .. }
+        | Cmd::Check { .. }
         | Cmd::SelectEval { .. }
         | Cmd::Score { .. }
         | Cmd::Validate { .. }
