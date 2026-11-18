@@ -55,6 +55,7 @@ fn post(firm: &str) -> Posting {
         evidence_path: None,
         evidence_sha256: None,
         extract_hint: None,
+        evergreen: false,
     }
 }
 fn cfg() -> Value {

@@ -135,6 +135,7 @@ pub fn ingest(pull: &Value, source_rank_csv: &str) -> Result<IngestReport, Strin
             evidence_path: None,
             evidence_sha256: None,
             extract_hint: None,
+            evergreen: r["evergreen"].as_bool().unwrap_or(false),
         });
     }
     out.failed_boards = boards.iter().filter(|(_, v)| v.as_bool() == Some(false)).map(|(k, _)| k.clone()).collect();
@@ -323,6 +324,7 @@ pub fn ingest_scrape(
         evidence_path: Some(evidence_path.to_string_lossy().into_owned()),
         evidence_sha256: Some(evidence_sha256),
         extract_hint,
+        evergreen: false,
     };
     Ok(IngestReport { postings: vec![posting], sources: vec![firecrawl_source_stat()], ..IngestReport::default() })
 }

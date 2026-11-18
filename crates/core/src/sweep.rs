@@ -44,6 +44,9 @@ pub struct Posting {
     /// Firecrawl JSON extract. Hint only: never used for fit, eligibility, or the same-firm reject rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extract_hint: Option<Value>,
+    /// The source marked this posting evergreen (always open, not a dated listing).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub evergreen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -281,6 +284,7 @@ pub fn sweep(docs: &[(Source, Value)], fetched_at: &str, permit: &BTreeMap<Strin
                 evidence_path: None,
                 evidence_sha256: None,
                 extract_hint: None,
+                evergreen: false,
             });
         }
     }
@@ -375,6 +379,7 @@ fn board_row(r: &Value, fetched_at: &str) -> Result<Posting, String> {
         evidence_path: None,
         evidence_sha256: None,
         extract_hint: None,
+        evergreen: r["evergreen"].as_bool().unwrap_or(false),
     })
 }
 
