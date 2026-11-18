@@ -30,7 +30,10 @@ fn off_then_session_then_trusted_until_the_version_changes() {
     // A different version: off again, and it says why.
     s.set_pref("consent", &json!({"mode": "trusted", "version": "0.0.0-old", "at": "x"}).to_string()).unwrap();
     assert_eq!(state(&s, None), "off");
-    assert_eq!(s.consent(None).unwrap()["said"], "Off: a new version is running. Turn it on again if you still want it.");
+    assert_eq!(
+        s.consent(None).unwrap()["said"],
+        "Off: a new version is running. Turn it on again if you still want it."
+    );
     assert_eq!(s.consent_set("disable", None).unwrap()["state"], "off");
     assert!(s.consent_set("go", None).is_err());
 }
@@ -39,12 +42,17 @@ fn off_then_session_then_trusted_until_the_version_changes() {
 fn consent_changes_never_block_undo_and_activity_reads_them_back() {
     let d = tempfile::tempdir().unwrap();
     let mut s = open(&d.path().join("k.db"));
-    s.import_cv(Path::new(&format!("{}/../../contract/fixtures/profile/cv-claims.md", env!("CARGO_MANIFEST_DIR")))).unwrap();
+    s.import_cv(Path::new(&format!("{}/../../contract/fixtures/profile/cv-claims.md", env!("CARGO_MANIFEST_DIR"))))
+        .unwrap();
     let id = s.skill_claims("rust", "check").unwrap()[0].clone();
     call(&mut s, "claim_verify", &json!({"id": id})).unwrap();
     call(&mut s, "consent_set", &json!({"mode": "start", "session": "a"})).unwrap();
     call(&mut s, "undo", &json!({})).unwrap();
-    assert_eq!(s.claim_status(&id).unwrap().as_deref(), Some("check"), "undo reached his change past the consent change");
+    assert_eq!(
+        s.claim_status(&id).unwrap().as_deref(),
+        Some("check"),
+        "undo reached his change past the consent change"
+    );
     let a = call(&mut s, "activity", &json!({"n": 10})).unwrap();
     assert_eq!(a["changes"][0]["op"], "claim_verify");
     assert_eq!(a["changes"][0]["state"], "undone");
@@ -59,12 +67,21 @@ fn mcp_offers_slash_commands_that_only_instruct() {
     let init = mcp::handle(&mut s, &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})).unwrap();
     assert!(init["result"]["capabilities"]["prompts"].is_object());
     let list = mcp::handle(&mut s, &json!({"jsonrpc": "2.0", "id": 2, "method": "prompts/list"})).unwrap();
-    let names: Vec<&str> = list["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> =
+        list["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["start", "stop", "enable", "disable", "today", "facts", "activity"]);
-    let get = |s: &mut Store, n: &str| mcp::handle(s, &json!({"jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": {"name": n}})).unwrap();
+    let get = |s: &mut Store, n: &str| {
+        mcp::handle(s, &json!({"jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": {"name": n}})).unwrap()
+    };
     let start = get(&mut s, "start")["result"]["messages"][0]["content"]["text"].as_str().unwrap().to_string();
-    assert!(start.contains("consent_set") && start.contains("\"start\"") && start.contains("session \"mcp-"), "{start}");
-    assert!(get(&mut s, "enable")["result"]["messages"][0]["content"]["text"].as_str().unwrap().starts_with("Ask me first"));
+    assert!(
+        start.contains("consent_set") && start.contains("\"start\"") && start.contains("session \"mcp-"),
+        "{start}"
+    );
+    assert!(get(&mut s, "enable")["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap()
+        .starts_with("Ask me first"));
     let facts = get(&mut s, "facts")["result"]["messages"][0]["content"]["text"].as_str().unwrap().to_string();
     assert!(facts.contains("Only after I answer") && facts.contains("Never call claim_reject unless"));
     assert_eq!(get(&mut s, "nope")["error"]["code"], -32602);

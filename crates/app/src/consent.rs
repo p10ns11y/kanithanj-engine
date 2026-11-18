@@ -31,18 +31,20 @@ impl Store {
         };
         let v = version();
         Ok(json!({"state": state, "version": v, "since": saved["at"],
-            "said": match state {
-                "trusted" => format!("On every start until the next version ({v})."),
-                "session" => "On for this session. It stops when you say stop or the app starts again.".to_string(),
-                _ => if mode == "trusted" { "Off: a new version is running. Turn it on again if you still want it.".to_string() } else { "Off: the app only does what you tap.".to_string() },
-            }}))
+        "said": match state {
+            "trusted" => format!("On every start until the next version ({v})."),
+            "session" => "On for this session. It stops when you say stop or the app starts again.".to_string(),
+            _ => if mode == "trusted" { "Off: a new version is running. Turn it on again if you still want it.".to_string() } else { "Off: the app only does what you tap.".to_string() },
+        }}))
     }
 
     /// start (needs a session) | stop | enable | disable. Every change is kept in the consent history.
     pub fn consent_set(&mut self, how: &str, session: Option<&str>) -> Result<Value, String> {
         let at = now();
         let saved = match how {
-            "start" => json!({"mode": "session", "session": session.ok_or("start needs a session (the running app's id)")?, "at": at}),
+            "start" => {
+                json!({"mode": "session", "session": session.ok_or("start needs a session (the running app's id)")?, "at": at})
+            }
             "enable" => json!({"mode": "trusted", "version": version(), "at": at}),
             "stop" | "disable" => json!({"mode": "off", "at": at}),
             _ => return Err("mode must be start, stop, enable or disable".into()),
@@ -60,9 +62,14 @@ impl Store {
     /// (`consent`). A reader merges them by `at` for one timeline. Read only.
     pub fn activity(&self, n: usize) -> Result<Value, String> {
         let mut changes: Vec<Value> = vec![];
-        let mut st = self.conn.prepare("SELECT seq, action, undone, at FROM action_log ORDER BY seq DESC LIMIT ?1").map_err(|x| x.to_string())?;
+        let mut st = self
+            .conn
+            .prepare("SELECT seq, action, undone, at FROM action_log ORDER BY seq DESC LIMIT ?1")
+            .map_err(|x| x.to_string())?;
         let rows = st
-            .query_map([n as i64], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?)))
+            .query_map([n as i64], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?))
+            })
             .map_err(|x| x.to_string())?;
         for r in rows {
             let (seq, action, undone, at) = r.map_err(|x| x.to_string())?;
@@ -72,7 +79,9 @@ impl Store {
         }
         let mut st = self
             .conn
-            .prepare("SELECT instance, event, before, after, device, at FROM transition_log ORDER BY rowid DESC LIMIT ?1")
+            .prepare(
+                "SELECT instance, event, before, after, device, at FROM transition_log ORDER BY rowid DESC LIMIT ?1",
+            )
             .map_err(|x| x.to_string())?;
         let statuses = st
             .query_map([n as i64], |r| {
