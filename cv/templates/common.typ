@@ -56,6 +56,7 @@
   let p = data.person
   let parts = (
     p.location,
+    p.at("citizenship", default: ""),
     p.email,
   )
   let link-parts = p.links.map(l => cv-link("link-" + l.label, l.url, l.label))
