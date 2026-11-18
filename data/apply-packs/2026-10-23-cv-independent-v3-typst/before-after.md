@@ -1,0 +1,6 @@
+# v2 (React-PDF single column) → v3 (Typst)
+- Generator: React-PDF → Typst 0.15.1 (`cv.typ`; build: `typst compile --input w=SI|AI --input focus=agentic|product cv.typ out.pdf`).
+- Design: 24pt name header, contact on 2 lines, one accent (#1f4e79) on headings, thin rules and links. IBM Plex Sans 10pt, leading ~1.35. Role bold · company muted · dates right-aligned with h(1fr) (no tables). Small-caps subheads for the Independent groups. Roles never split across pages. No footer, so extracted text has no page-number noise. 17mm side margins, 16mm top and bottom.
+- Content: same verified claims as v2/CLAIMS.md. Bullets trimmed to 1–2 lines, so some secondary numbers were dropped (ensembly 72 commits, plugins 187 commits, premflow 40 commits, Adaptate 171 commits, planner 58 commits). "Released 1.0.0 (19 Aug 2026) to 1.2.0 (22 Oct)". Links show short text and point to the full URL.
+- Experience wording tidied, facts unchanged: "Innovatively Integrated" → "Integrated"; "Strategically integrated" → "Introduced"; "Pioneered…Later, I spearheaded" → "Led…"; added missing full stops; "Reactjs" → "React". JavaScript Developer's 2nd and 3rd bullets merged; Weavler's grant line moved into a bullet; Bumbee has 1 bullet. Babel Plugin (OSS) and Laravel/Heroku tool lists dropped.
+- Education abbreviated (M.Sc./B.Sc., NIT Tiruchirappalli). Publications get a short venue.
