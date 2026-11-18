@@ -59,9 +59,50 @@ pub fn fit_section(row: Option<(usize, usize, &Value)>) -> (String, Value) {
     }
 }
 
+fn is_multi(ty: &str) -> bool {
+    matches!(
+        ty.to_ascii_lowercase().as_str(),
+        "multi"
+            | "multi_select"
+            | "multivalueselect"
+            | "multiple-select"
+            | "multiple_select"
+            | "multiple_choice"
+            | "multiselect"
+            | "multi-select"
+    )
+}
+
+/// Fields from a saved form definition (`form.fields` on a check evidence file, or `fields`).
+/// A multi-select is stored as a list. Every other field is stored as text.
+pub fn stored_form(form: &Value) -> Value {
+    let empty = Vec::new();
+    let fields = form
+        .pointer("/form/fields")
+        .and_then(|v| v.as_array())
+        .or_else(|| form.get("fields").and_then(|v| v.as_array()))
+        .unwrap_or(&empty);
+    let out: Vec<Value> = fields
+        .iter()
+        .map(|f| {
+            let ty = f["type"].as_str().unwrap_or("text");
+            let value = if is_multi(ty) { serde_json::json!([]) } else { serde_json::json!("") };
+            serde_json::json!({
+                "label": f["label"].as_str().unwrap_or(""),
+                "type": ty,
+                "required": f["required"].as_bool().unwrap_or(false),
+                "value": value,
+            })
+        })
+        .collect();
+    serde_json::json!({"fields": out})
+}
+
 /// `form` = captured `forms/<posting_id>.json`: {source, fetched_at, fields:[{label,type,required}]}.
 pub fn form_section(posting_id: &str, form: Option<&Value>) -> (String, usize) {
-    let fields = form.and_then(|f| f["fields"].as_array());
+    let fields = form.and_then(|f| {
+        f.pointer("/form/fields").and_then(|v| v.as_array()).or_else(|| f.get("fields").and_then(|v| v.as_array()))
+    });
     let Some((f, fields)) = form.zip(fields) else {
         return (format!("## Form fields to fill\n\n- Unknown: no form capture at forms/{posting_id}.json\n"), 0);
     };
@@ -72,8 +113,38 @@ pub fn form_section(posting_id: &str, form: Option<&Value>) -> (String, usize) {
     );
     for x in fields {
         let req = if x["required"].as_bool() == Some(true) { "required" } else { "optional" };
-        let _ =
-            writeln!(s, "- [ ] {} ({}, {req})", x["label"].as_str().unwrap_or("?"), x["type"].as_str().unwrap_or("?"));
+        let ty = x["type"].as_str().unwrap_or("?");
+        let store = if is_multi(ty) { ", stored as a list" } else { "" };
+        let _ = writeln!(s, "- [ ] {} ({ty}, {req}{store})", x["label"].as_str().unwrap_or("?"));
     }
     (s, fields.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_multi_select_from_the_saved_form_is_stored_as_a_list() {
+        let evidence = json!({"form":{"fields":[
+            {"label":"Which languages do you use?","type":"MultiValueSelect","required":false,"options":["Rust","Go"]},
+            {"label":"Preferred name","type":"String","required":true,"options":[]},
+            {"label":"Languages","type":"multi_select","required":false,"options":["Rust"]},
+            {"label":"Stack","type":"multiple-select","required":false,"options":["Rust"]}
+        ]}});
+        let stored = stored_form(&evidence);
+        assert_eq!(stored["fields"][0]["value"], json!([]));
+        assert_eq!(stored["fields"][0]["type"], "MultiValueSelect");
+        assert_eq!(stored["fields"][1]["value"], "");
+        assert_eq!(stored["fields"][2]["value"], json!([]));
+        assert_eq!(stored["fields"][3]["value"], json!([]));
+        let (text, n) = form_section(
+            "p1",
+            Some(&json!({"source":"check","fetched_at":"2026-11-18","fields": evidence["form"]["fields"]})),
+        );
+        assert_eq!(n, 4);
+        assert!(text.contains("stored as a list"), "{text}");
+        assert!(!text.contains("Preferred name (String, required, stored as a list"), "{text}");
+    }
 }

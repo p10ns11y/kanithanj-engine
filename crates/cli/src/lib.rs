@@ -831,6 +831,13 @@ fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
     let form = if form_path.exists() { Some(read_json(&form_path)?) } else { None };
     let (form_text, n_fields) = pack_sections::form_section(&pid, form.as_ref());
     let mut files = vec![format!("packs/{}/PACK.md", c.run_id)];
+    if let Some(f) = form.as_ref() {
+        let stored = pack_sections::stored_form(f);
+        let form_out = out.with_file_name("form.json");
+        std::fs::write(&form_out, serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())? + "\n")
+            .map_err(|e| e.to_string())?;
+        files.push(format!("packs/{}/form.json", c.run_id));
+    }
     let (cv_text, cvj) = match cv_choose::chosen(&c.home) {
         cv_choose::ChosenCv::Ok(ch) => {
             std::fs::copy(&ch.pdf, out.with_file_name("cv.pdf")).map_err(|e| e.to_string())?;
