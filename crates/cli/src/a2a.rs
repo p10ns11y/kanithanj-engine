@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 pub struct A2a {
     pub home: PathBuf,
-    /// Dir with profile.json and postings.json (the handoff's input).
+    /// Dir with profile.json, postings.json, and ledger.jsonl (the handoff's input).
     pub fixtures: PathBuf,
     pub now: String,
     pub allow_prepare: bool,
@@ -74,8 +74,16 @@ impl A2a {
             .join(" ")
             .to_lowercase();
         let run_id = format!("run-a2a-{}", self.tasks.len() + 1);
-        let (prof, posts) = (self.fixtures.join("profile.json"), self.fixtures.join("postings.json"));
-        let (prof, posts) = (prof.to_string_lossy().to_string(), posts.to_string_lossy().to_string());
+        let (prof, posts, ledger) = (
+            self.fixtures.join("profile.json"),
+            self.fixtures.join("postings.json"),
+            self.fixtures.join("ledger.jsonl"),
+        );
+        let (prof, posts, ledger) = (
+            prof.to_string_lossy().to_string(),
+            posts.to_string_lossy().to_string(),
+            ledger.to_string_lossy().to_string(),
+        );
         let wants_prepare = text.contains("prepare");
         if !text.contains("find") && !wants_prepare {
             return self.task(&ctx, "rejected", "unknown request; skills: find_today, prepare_pick", None);
@@ -88,10 +96,12 @@ impl A2a {
                 None,
             );
         }
-        let found = match self.cli(&["today", "--run", &run_id, "--profile", &prof, "--postings", &posts]) {
-            Ok(o) => o,
-            Err(e) => return self.task(&ctx, "failed", &e, None),
-        };
+        let found =
+            match self.cli(&["today", "--run", &run_id, "--profile", &prof, "--postings", &posts, "--ledger", &ledger])
+            {
+                Ok(o) => o,
+                Err(e) => return self.task(&ctx, "failed", &e, None),
+            };
         if !wants_prepare {
             return self.task(&ctx, "completed", &format!("{run_id}: today's survivors"), Some(("today", found)));
         }
@@ -104,7 +114,7 @@ impl A2a {
         };
         let steps = self
             .cli(&["approve", "--run", &run_id, "--id", &top])
-            .and_then(|_| self.cli(&["prepare", "--run", &run_id]));
+            .and_then(|_| self.cli(&["prepare", "--run", &run_id, "--ledger", &ledger]));
         if let Err(e) = steps {
             return self.task(&ctx, "failed", &e, None);
         }

@@ -7,6 +7,14 @@ fn k(home: &Path, args: &[&str]) -> Result<String, String> {
     kanithanj_cli::run(&a)
 }
 
+fn empty_ledger(dir: &Path) -> String {
+    let p = dir.join("ledger.jsonl");
+    if !p.exists() {
+        fs::write(&p, "").unwrap();
+    }
+    p.to_str().unwrap().to_string()
+}
+
 fn confirmations(dir: &Path) -> String {
     let p = dir.join("confirmations.jsonl");
     fs::write(
@@ -19,18 +27,20 @@ fn confirmations(dir: &Path) -> String {
 }
 
 #[test]
-fn check_dedupe_blocks_on_a_confirmation_and_force_records_the_reason() {
+fn dedupe_blocks_on_a_confirmation_and_force_records_the_reason() {
     let d = tempfile::tempdir().unwrap();
     let conf = confirmations(d.path());
+    let ledger = empty_ledger(d.path());
     let err = k(
         d.path(),
         &[
-            "check",
-            "--dedupe",
+            "dedupe",
             "--company",
             "Acme Synthetic AB",
             "--role",
             "Senior Full-Stack Engineer",
+            "--ledger",
+            &ledger,
             "--confirmations",
             &conf,
         ],
@@ -45,12 +55,13 @@ fn check_dedupe_blocks_on_a_confirmation_and_force_records_the_reason() {
     let forced = k(
         d.path(),
         &[
-            "check",
-            "--dedupe",
+            "dedupe",
             "--company",
             "Acme Synthetic",
             "--role",
             "Full-Stack Engineer",
+            "--ledger",
+            &ledger,
             "--confirmations",
             &conf,
             "--force",
@@ -66,12 +77,13 @@ fn check_dedupe_blocks_on_a_confirmation_and_force_records_the_reason() {
     let missing = k(
         d.path(),
         &[
-            "check",
-            "--dedupe",
+            "dedupe",
             "--company",
             "Acme Synthetic",
             "--role",
             "Full-Stack Engineer",
+            "--ledger",
+            &ledger,
             "--confirmations",
             &conf,
             "--force",
@@ -97,6 +109,7 @@ fn today_and_pack_stop_on_a_prior_application() {
     let prof = h.join("profile.json");
     fs::write(&prof, r#"{"max_age_days":21,"daily_cap":3,"max_active_per_firm":1,"reject_window_days":90}"#).unwrap();
     let conf = confirmations(h);
+    let ledger = empty_ledger(h);
     let today = k(
         h,
         &[
@@ -107,6 +120,8 @@ fn today_and_pack_stop_on_a_prior_application() {
             prof.to_str().unwrap(),
             "--postings",
             posts.to_str().unwrap(),
+            "--ledger",
+            &ledger,
             "--confirmations",
             &conf,
         ],
@@ -120,7 +135,7 @@ fn today_and_pack_stop_on_a_prior_application() {
     assert!(!today.lines().any(|l| l.contains("Acme Synthetic —")), "{today}");
     let id = today.lines().find(|l| l.contains("Tidepool —")).unwrap().split_whitespace().next().unwrap().to_string();
     k(h, &["approve", "--run", "run-dedupe", "--id", &id]).unwrap();
-    k(h, &["pack", "--run", "run-dedupe", "--confirmations", &conf]).unwrap();
+    k(h, &["pack", "--run", "run-dedupe", "--ledger", &ledger, "--confirmations", &conf]).unwrap();
     assert!(h.join("packs/run-dedupe/PACK.md").is_file());
 
     let blocked_home = tempfile::tempdir().unwrap();
@@ -128,6 +143,7 @@ fn today_and_pack_stop_on_a_prior_application() {
     fs::copy(&posts, bh.join("postings.json")).unwrap();
     fs::copy(&prof, bh.join("profile.json")).unwrap();
     let conf2 = confirmations(bh);
+    let ledger2 = empty_ledger(bh);
     let listed = k(
         bh,
         &[
@@ -138,22 +154,245 @@ fn today_and_pack_stop_on_a_prior_application() {
             bh.join("profile.json").to_str().unwrap(),
             "--postings",
             bh.join("postings.json").to_str().unwrap(),
+            "--ledger",
+            &ledger2,
         ],
     )
     .unwrap();
     let acme =
         listed.lines().find(|l| l.contains("Acme Synthetic —")).unwrap().split_whitespace().next().unwrap().to_string();
     k(bh, &["approve", "--run", "run-block", "--id", &acme]).unwrap();
-    let err = k(bh, &["pack", "--run", "run-block", "--confirmations", &conf2]).unwrap_err();
+    let err = k(bh, &["pack", "--run", "run-block", "--ledger", &ledger2, "--confirmations", &conf2]).unwrap_err();
     assert!(err.contains("on 2026-11-01 from ats-confirmation ashby"), "{err}");
     assert!(!bh.join("packs/run-block/PACK.md").exists());
     let ok = k(
         bh,
-        &["pack", "--run", "run-block", "--confirmations", &conf2, "--force", "--reason", "reposted under a new team"],
+        &[
+            "pack",
+            "--run",
+            "run-block",
+            "--ledger",
+            &ledger2,
+            "--confirmations",
+            &conf2,
+            "--force",
+            "--reason",
+            "reposted under a new team",
+        ],
     )
     .unwrap();
     assert!(ok.contains("dedupe force recorded: reposted under a new team"), "{ok}");
     assert!(bh.join("packs/run-block/PACK.md").is_file());
     let recorded = fs::read_to_string(bh.join("dedupe-force.jsonl")).unwrap();
     assert!(recorded.contains("reposted under a new team"), "{recorded}");
+}
+
+fn posts(dir: &Path, body: &str) -> (String, String) {
+    let posts = dir.join("postings.json");
+    let prof = dir.join("profile.json");
+    fs::write(&posts, body).unwrap();
+    fs::write(&prof, r#"{"max_age_days":21,"daily_cap":1,"max_active_per_firm":1,"reject_window_days":90}"#).unwrap();
+    (posts.to_str().unwrap().to_string(), prof.to_str().unwrap().to_string())
+}
+
+#[test]
+fn unset_ledger_fails_closed_unless_skip_dedupe_records_a_reason() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let err = k(h, &["dedupe", "--company", "Acme Synthetic", "--role", "Backend Engineer"]).unwrap_err();
+    assert!(err.contains("KANITHANJ_LEDGER") && err.contains("--skip-dedupe"), "{err}");
+    let (posts, prof) = posts(
+        h,
+        r#"[{"url":"https://jobs.example.test/acme/1","title":"Backend Engineer","company":"Acme Synthetic","location":"Stockholm","posted":"2026-10-20"}]"#,
+    );
+    let err = k(h, &["today", "--run", "run-unset", "--profile", &prof, "--postings", &posts]).unwrap_err();
+    assert!(err.contains("KANITHANJ_LEDGER"), "{err}");
+    let skipped = k(
+        h,
+        &[
+            "today",
+            "--run",
+            "run-skip",
+            "--profile",
+            &prof,
+            "--postings",
+            &posts,
+            "--skip-dedupe",
+            "--reason",
+            "fixture has no ledger",
+        ],
+    )
+    .unwrap();
+    assert!(skipped.contains("dedupe skipped: fixture has no ledger"), "{skipped}");
+    assert!(skipped.contains("Acme Synthetic —"), "{skipped}");
+    let recorded = fs::read_to_string(h.join("dedupe-force.jsonl")).unwrap();
+    assert!(recorded.contains("fixture has no ledger") && recorded.contains("skip_dedupe"), "{recorded}");
+    assert!(!recorded.contains('@'), "{recorded}");
+    let refused = k(
+        h,
+        &[
+            "dedupe",
+            "--company",
+            "Acme Synthetic",
+            "--role",
+            "Backend Engineer",
+            "--skip-dedupe",
+            "--reason",
+            "ping a@example.test",
+        ],
+    )
+    .unwrap_err();
+    assert!(refused.contains("must not contain @"), "{refused}");
+    let still = fs::read_to_string(h.join("dedupe-force.jsonl")).unwrap();
+    assert!(!still.contains('@'), "{still}");
+    let missing_reason =
+        k(h, &["dedupe", "--company", "Acme Synthetic", "--role", "Engineer", "--skip-dedupe"]).unwrap_err();
+    assert!(missing_reason.contains("--skip-dedupe needs a reason"), "{missing_reason}");
+
+    let ledger = empty_ledger(h);
+    k(h, &["today", "--run", "run-pack", "--profile", &prof, "--postings", &posts, "--ledger", &ledger]).unwrap();
+    let id = {
+        let s: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(h.join("store/run-pack/survivors.json")).unwrap()).unwrap();
+        s[0]["posting_id"].as_str().unwrap().to_string()
+    };
+    k(h, &["approve", "--run", "run-pack", "--id", &id]).unwrap();
+    let err = k(h, &["pack", "--run", "run-pack"]).unwrap_err();
+    assert!(err.contains("KANITHANJ_LEDGER"), "{err}");
+}
+
+#[test]
+fn an_empty_ledger_file_is_a_clear_ledger() {
+    let d = tempfile::tempdir().unwrap();
+    let ledger = empty_ledger(d.path());
+    let out =
+        k(d.path(), &["dedupe", "--company", "Acme Synthetic", "--role", "Backend Engineer", "--ledger", &ledger])
+            .unwrap();
+    assert!(out.contains("dedupe clear"), "{out}");
+}
+
+#[test]
+fn today_force_clears_only_the_named_pair() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (posts, prof) = posts(
+        h,
+        r#"[
+          {"url":"https://jobs.example.test/acme/1","title":"Backend Engineer","company":"Acme","location":"Stockholm","posted":"2026-10-22"},
+          {"url":"https://jobs.example.test/nw/1","title":"Backend Engineer","company":"Northwind","location":"Remote","posted":"2026-10-21"}
+        ]"#,
+    );
+    let ledger = h.join("applied.jsonl");
+    fs::write(
+        &ledger,
+        r#"{"company":"Acme","role":"Backend Engineer","link":"https://jobs.example.test/acme/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/nw/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+"#,
+    )
+    .unwrap();
+    let ledger = ledger.to_str().unwrap();
+    let err = k(
+        h,
+        &[
+            "today",
+            "--run",
+            "run-half",
+            "--profile",
+            &prof,
+            "--postings",
+            &posts,
+            "--ledger",
+            ledger,
+            "--force-company",
+            "Acme",
+        ],
+    )
+    .unwrap_err();
+    assert!(err.contains("--force-role"), "{err}");
+    let out = k(
+        h,
+        &[
+            "today",
+            "--run",
+            "run-one",
+            "--profile",
+            &prof,
+            "--postings",
+            &posts,
+            "--ledger",
+            ledger,
+            "--force-company",
+            "Acme, Stockholm",
+            "--force-role",
+            "Backend Engineer",
+            "--reason",
+            "different team",
+        ],
+    )
+    .unwrap();
+    assert!(out.contains("Acme —"), "{out}");
+    assert!(!out.lines().any(|l| l.contains("Northwind —")), "{out}");
+    assert!(out.contains("dedupe block: Northwind / Backend Engineer"), "{out}");
+    let recorded = fs::read_to_string(h.join("dedupe-force.jsonl")).unwrap();
+    assert!(recorded.contains("different team"), "{recorded}");
+    assert!(!recorded.contains("Northwind"), "{recorded}");
+}
+
+#[test]
+fn blocked_rows_land_in_drops_and_an_all_blocked_today_exits_ok() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (posts, prof) = posts(
+        h,
+        r#"[{"url":"https://jobs.example.test/acme/1","title":"Backend Engineer","company":"Acme Synthetic","location":"Stockholm","posted":"2026-10-20"}]"#,
+    );
+    let ledger = h.join("applied.jsonl");
+    fs::write(
+        &ledger,
+        r#"{"company":"Acme Synthetic","role":"Backend Engineer","link":"https://jobs.example.test/acme/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+"#,
+    )
+    .unwrap();
+    let out = k(
+        h,
+        &["today", "--run", "run-all", "--profile", &prof, "--postings", &posts, "--ledger", ledger.to_str().unwrap()],
+    )
+    .unwrap();
+    assert!(out.contains("dedupe block: Acme Synthetic / Backend Engineer"), "{out}");
+    assert!(!out.lines().any(|l| l.contains("Acme Synthetic —")), "{out}");
+    let drops: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(h.join("store/run-all/drops.json")).unwrap()).unwrap();
+    let row = drops.as_array().unwrap().iter().find(|d| d["reason"] == "dedupe").unwrap();
+    assert!(row["detail"].as_str().unwrap().contains("status submitted"), "{row}");
+    let evs = kanithanj_core::log::read_run(&h.join("runs/run-all.jsonl")).unwrap();
+    let failed = evs.iter().find(|e| e["step"] == "pick" && e["status"] == "failed").unwrap();
+    assert!(failed["data"]["drops"].to_string().contains("status submitted"), "{failed}");
+}
+
+#[test]
+fn dedupe_runs_before_the_daily_cap() {
+    let d = tempfile::tempdir().unwrap();
+    let h = d.path();
+    let (posts, prof) = posts(
+        h,
+        r#"[
+          {"url":"https://jobs.example.test/acme/1","title":"Backend Engineer","company":"Acme Synthetic","location":"Stockholm","posted":"2026-10-22"},
+          {"url":"https://jobs.example.test/nw/1","title":"Platform Engineer","company":"Northwind","location":"Remote","posted":"2026-10-20"}
+        ]"#,
+    );
+    let ledger = h.join("applied.jsonl");
+    fs::write(
+        &ledger,
+        r#"{"company":"Acme Synthetic","role":"Backend Engineer","link":"https://jobs.example.test/acme/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+"#,
+    )
+    .unwrap();
+    let out = k(
+        h,
+        &["today", "--run", "run-cap", "--profile", &prof, "--postings", &posts, "--ledger", ledger.to_str().unwrap()],
+    )
+    .unwrap();
+    assert!(out.contains("Northwind —"), "{out}");
+    assert!(!out.lines().any(|l| l.contains("Acme Synthetic —")), "{out}");
+    assert!(out.contains("dedupe block: Acme Synthetic / Backend Engineer"), "{out}");
 }

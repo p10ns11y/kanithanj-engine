@@ -28,6 +28,8 @@ fn today(h: &std::path::Path) -> String {
         &fx("profile.json"),
         "--postings",
         &fx("postings.json"),
+        "--ledger",
+        &fx("ledger.jsonl"),
     ])
     .unwrap();
     let s: Value =
@@ -113,7 +115,7 @@ fn acp_denies_by_default_and_asks_before_writes() {
     assert_eq!(asked[0]["id"], "perm-3");
     assert_eq!(o[1]["result"]["stopReason"], "end_turn");
     assert!(d.path().join("store/run-a/picked.json").exists());
-    let (_, _) = call(&mut a, prompt("sess-1", "prepare run-a"), Some("allow"));
+    let (_, _) = call(&mut a, prompt("sess-1", &format!("prepare run-a {}", fx("ledger.jsonl"))), Some("allow"));
     assert!(d.path().join("packs/run-a/PACK.md").exists());
 }
 

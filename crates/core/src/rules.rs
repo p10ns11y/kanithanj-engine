@@ -14,6 +14,8 @@ pub enum DropReason {
     SameFirmReject,
     Duplicate,
     DailyCap,
+    /// Already applied for this company and role. Detail is the dedupe reason.
+    Dedupe,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

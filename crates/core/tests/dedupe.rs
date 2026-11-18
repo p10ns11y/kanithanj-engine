@@ -66,3 +66,143 @@ fn a_confirmation_line_with_an_email_or_a_body_is_refused() {
     .unwrap_err();
     assert!(err.contains("body"), "{err}");
 }
+
+fn judge_one(company: &str, role: &str, ledger: &str) -> kanithanj_core::dedupe::Verdict {
+    let ledger = parse_ledger(ledger).unwrap();
+    judge(&Query { company, role, evergreen: false, ledger: &ledger, confirmations: &[] })
+}
+
+#[test]
+fn missing_status_blocks_and_names_the_status() {
+    let v = judge_one(
+        "Northwind",
+        "Backend Engineer",
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1"}"#,
+    );
+    assert_eq!(v.blocks.len(), 1);
+    assert!(v.blocks[0].reason.contains("missing"), "{}", v.blocks[0].reason);
+}
+
+#[test]
+fn unknown_status_blocks_and_names_the_status() {
+    let v = judge_one(
+        "Northwind",
+        "Backend Engineer",
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"holding"}"#,
+    );
+    assert_eq!(v.blocks.len(), 1);
+    assert!(v.blocks[0].reason.contains("holding"), "{}", v.blocks[0].reason);
+}
+
+#[test]
+fn submitted_status_matches_case_insensitively() {
+    let v = judge_one(
+        "Northwind",
+        "Backend Engineer",
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"Submitted","submit_time":"2026-10-26T19:00:00+01:00"}"#,
+    );
+    assert_eq!(v.blocks.len(), 1);
+    assert_eq!(v.blocks[0].date, "2026-10-26");
+    assert!(v.blocks[0].reason.to_ascii_lowercase().contains("submitted"), "{}", v.blocks[0].reason);
+}
+
+#[test]
+fn later_row_for_the_same_link_replaces_the_earlier_status() {
+    let corrected = judge_one(
+        "Northwind",
+        "Backend Engineer",
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"prepared","submit_time":"2026-10-02T00:00:00Z"}"#,
+    );
+    assert!(corrected.blocks.is_empty(), "{corrected:?}");
+    assert!(corrected.warnings.iter().any(|w| w.contains("seen before")));
+    let resubmitted = judge_one(
+        "Northwind",
+        "Backend Engineer",
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"prepared","submit_time":"2026-10-01T00:00:00Z"}
+{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"Submitted","submit_time":"2026-10-02T00:00:00Z"}"#,
+    );
+    assert_eq!(resubmitted.blocks.len(), 1, "{resubmitted:?}");
+    assert_eq!(resubmitted.blocks[0].date, "2026-10-02");
+}
+
+#[test]
+fn location_suffix_on_the_title_still_blocks() {
+    let v = judge_one(
+        "Northwind",
+        "Senior Backend Engineer - Stockholm",
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"submitted","submit_time":"2026-10-26T00:00:00Z"}"#,
+    );
+    assert_eq!(v.blocks.len(), 1, "{v:?}");
+    let remote = judge_one(
+        "Northwind",
+        "Backend Engineer (Remote)",
+        r#"{"company":"Northwind","role":"Backend Engineer","status":"applied","submit_time":"2026-10-26T00:00:00Z"}"#,
+    );
+    assert_eq!(remote.blocks.len(), 1, "{remote:?}");
+    let berlin = judge_one(
+        "Northwind",
+        "Backend Engineer | Berlin",
+        r#"{"company":"Northwind","role":"Backend Engineer, Stockholm","status":"applied","submit_time":"2026-10-26T00:00:00Z"}"#,
+    );
+    assert_eq!(berlin.blocks.len(), 1, "{berlin:?}");
+}
+
+#[test]
+fn trailing_place_on_the_company_still_blocks() {
+    let v = judge_one(
+        "Acme",
+        "Backend Engineer",
+        r#"{"company":"Acme, Stockholm","role":"Backend Engineer","link":"https://jobs.example.test/a/1","status":"submitted","submit_time":"2026-10-26T00:00:00Z"}"#,
+    );
+    assert_eq!(v.blocks.len(), 1, "{v:?}");
+}
+
+#[test]
+fn same_company_different_role_stays_open() {
+    let v = judge_one(
+        "Acme",
+        "Product Engineer",
+        r#"{"company":"Acme, Stockholm","role":"Backend Engineer","link":"https://jobs.example.test/a/1","status":"submitted","submit_time":"2026-10-26T00:00:00Z"}"#,
+    );
+    assert!(v.blocks.is_empty(), "{v:?}");
+}
+
+#[test]
+fn same_role_blocks_even_when_the_ledger_link_is_a_different_url() {
+    let v = judge_one(
+        "Northwind",
+        "Backend Engineer",
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/old","status":"submitted","submit_time":"2026-10-26T00:00:00Z"}"#,
+    );
+    assert_eq!(v.blocks.len(), 1, "{v:?}");
+}
+
+#[test]
+fn full_stack_hyphen_matches_full_stack_words() {
+    let v = judge_one(
+        "Acme Synthetic",
+        "Full Stack Engineer",
+        r#"{"company":"Acme Synthetic","role":"Full-Stack Engineer","link":"https://jobs.example.test/a/2","status":"submitted","submit_time":"2026-10-26T00:00:00Z"}"#,
+    );
+    assert_eq!(v.blocks.len(), 1, "{v:?}");
+}
+
+#[test]
+fn confirmation_keys_match_case_insensitively_and_any_email_or_body_key() {
+    let email = parse_confirmations(
+        r#"{"company":"Northwind","role":"Engineer","ats":"ashby","received":"2026-11-01","message_id":"m","Email":"a@example.test"}"#,
+    )
+    .unwrap_err();
+    assert!(email.to_ascii_lowercase().contains("email"), "{email}");
+    let nested = parse_confirmations(
+        r#"{"company":"Northwind","role":"Engineer","ats":"ashby","received":"2026-11-01","message_id":"m","html_body":"thanks"}"#,
+    )
+    .unwrap_err();
+    assert!(nested.to_ascii_lowercase().contains("body"), "{nested}");
+    let from = parse_confirmations(
+        r#"{"company":"Northwind","role":"Engineer","ats":"ashby","received":"2026-11-01","message_id":"m","From":"board"}"#,
+    )
+    .unwrap_err();
+    assert!(from.to_ascii_lowercase().contains("from"), "{from}");
+}

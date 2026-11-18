@@ -1,20 +1,24 @@
 # Dedupe before a pack
 
-`kanithanj check --dedupe` compares one company and role with the application ledger and with an ATS confirmation index. `today` and `pack` run the same check first.
+`kanithanj dedupe --company <name> --role <title>` compares one company and role with the application ledger and with an ATS confirmation index. `today` and `pack` run the same check first, before the daily cap, so a blocked row frees a slot for the next posting.
 
-A match on an application blocks the pack and names the date and the source. `--force` is accepted only with `--reason`. The reason is appended to `<home>/dedupe-force.jsonl`.
+The ledger is required. Set `--ledger` or `$KANITHANJ_LEDGER`. If neither is set, `dedupe`, `today`, and `pack` exit non-zero and name both. An empty file is a valid empty ledger. `--skip-dedupe --reason <text>` is the only way past a missing ledger. The reason is appended to `<home>/dedupe-force.jsonl` and must not contain `@`.
 
-A prepared ledger row, or a posting marked `evergreen`, is a warning. It does not block.
+A match on an application blocks and names the date, the source, and the status. `--force` on `dedupe` and `pack` is accepted only with `--reason`. `today` does not take a global `--force`. It clears one pair only: `--force-company <name> --force-role <title> --reason <text>`.
 
-Company names are compared with the same firm key as the hard rules (case, punctuation, and a trailing AB, Inc, or Ltd do not count). Roles are compared with the title family (a seniority word such as Senior does not count).
+A blocked row is written to `drops.json` with reason `dedupe` and that same text. When every row is blocked, `today` still exits 0 and the pick event carries the reasons.
+
+A prepared ledger row, or a posting marked `evergreen`, is a warning. It does not block. Any other status blocks, including a missing status and a status the ledger does not recognise. The comparison is case-insensitive (`Submitted` blocks). When several ledger rows share an apply link, the latest row wins.
+
+Company names are compared with the firm key (case, punctuation, and a trailing AB, Inc, or Ltd do not count) after a trailing `, <place>` is removed, so `Acme, Stockholm` matches `Acme`. Roles are compared with the title family (a seniority word such as Senior does not count) after a trailing location is removed: ` - Stockholm`, `, Stockholm`, `(Remote)`, a trailing `Remote`, or ` | Berlin`. `Full Stack` and `Full-Stack` are the same role. A new URL for that same company and role still blocks. The shared firm key and title family used by the hard rules are unchanged.
 
 ## Ledger
 
-The ledger is the Ensembly JSONL (`--ledger`, or `$KANITHANJ_LEDGER`). A row blocks when its status is submitted, applied, interview, interviewed, rejected, offer, hired, or in_flight. `prepared` only warns. The date is the first ten characters of `submit_time`.
+The ledger is the Ensembly JSONL (`--ledger`, or `$KANITHANJ_LEDGER`). A row blocks when its status is submitted, applied, interview, interviewed, rejected, offer, hired, or in_flight, and also when the status is missing or unknown. `prepared` only warns. The date is the first ten characters of `submit_time`.
 
 ## Confirmation index
 
-`--confirmations`, or `$KANITHANJ_CONFIRMATIONS`, is a local JSONL file. One object per line. It is mail metadata, not the mail.
+`--confirmations`, or `$KANITHANJ_CONFIRMATIONS`, is a local JSONL file. One object per line. It is mail metadata, not the mail. It is optional. The ledger is not.
 
 | Field | Meaning |
 | --- | --- |
@@ -24,7 +28,7 @@ The ledger is the Ensembly JSONL (`--ledger`, or `$KANITHANJ_LEDGER`). A row blo
 | received | Date the confirmation arrived, `YYYY-MM-DD` |
 | message_id | The mail's message id |
 
-Do not store a body, an email address, or a subject. A line that contains `email`, `body`, `from`, `to`, `subject`, `html`, or `text` is refused.
+Do not store a body, an email address, or a subject. A key is refused when it matches `email`, `body`, `from`, `to`, `subject`, `html`, or `text` in any case, and when it contains `email` or `body` (for example `Email` or `html_body`).
 
 ```json
 {"company":"Northwind","role":"Backend Engineer","ats":"ashby","received":"2026-11-01","message_id":"msg-synthetic-1"}

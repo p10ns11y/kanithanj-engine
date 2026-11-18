@@ -40,6 +40,7 @@ fn setup() -> tempfile::TempDir {
         &s("private.synthetic.json"),
     ])
     .unwrap();
+    std::fs::write(d.path().join("ledger.jsonl"), "").unwrap();
     d
 }
 
@@ -105,7 +106,12 @@ fn mcp_denies_by_default_and_mark_submitted_is_idempotent() {
         false
     );
     assert_eq!(
-        rpc(h, &all, "tools/call", json!({"name": "prepare", "arguments": {"run": "run-m"}}))["result"]["isError"],
+        rpc(
+            h,
+            &all,
+            "tools/call",
+            json!({"name": "prepare", "arguments": {"run": "run-m", "ledger": h.join("ledger.jsonl").to_str().unwrap()}})
+        )["result"]["isError"],
         false
     );
     let no_key = rpc(h, &all, "tools/call", json!({"name": "mark_submitted", "arguments": {"run": "run-m"}}));
