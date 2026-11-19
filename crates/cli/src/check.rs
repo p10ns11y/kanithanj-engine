@@ -1,0 +1,430 @@
+//! One posting, read-only. The evidence file keeps the posting and the form
+//! definition (field type, required, options). Tests pass the bodies in;
+//! the network is used only when both files are absent.
+
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadPlan {
+    pub ats: String,
+    pub gets: Vec<String>,
+    /// Ashby form read is a POST. Empty for the other three.
+    pub post: String,
+}
+
+pub fn read_plan(url: &str) -> Result<ReadPlan, String> {
+    let (ats, board, id) = split(url)?;
+    let gets = match ats {
+        "ashby" => vec![format!("https://api.ashbyhq.com/posting-api/job-board/{board}")],
+        "greenhouse" => vec![format!("https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{id}?questions=true")],
+        "lever" => vec![format!("https://api.lever.co/v0/postings/{board}/{id}")],
+        "teamtailor" => vec![format!("https://{board}.teamtailor.com/jobs/{id}.json")],
+        _ => unreachable!("split only returns the four"),
+    };
+    let post = if ats == "ashby" {
+        "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting".into()
+    } else {
+        String::new()
+    };
+    Ok(ReadPlan { ats: ats.into(), gets, post })
+}
+
+fn split(url: &str) -> Result<(&'static str, String, String), String> {
+    let rest = url.trim().trim_end_matches('/');
+    let err = "check: pass an Ashby, Greenhouse, Lever or Teamtailor posting URL";
+    let (host, path) = rest.split_once("://").and_then(|(_, h)| h.split_once('/')).ok_or(err)?;
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    if host == "jobs.ashbyhq.com" && parts.len() >= 2 {
+        return Ok(("ashby", parts[0].into(), parts[1].into()));
+    }
+    if (host == "boards.greenhouse.io" || host == "job-boards.greenhouse.io") && parts.len() >= 3 && parts[1] == "jobs"
+    {
+        return Ok(("greenhouse", parts[0].into(), parts[2].into()));
+    }
+    if host == "jobs.lever.co" && parts.len() >= 2 {
+        return Ok(("lever", parts[0].into(), parts[1].into()));
+    }
+    if let Some(board) = host.strip_suffix(".teamtailor.com") {
+        if parts.len() >= 2 && parts[0] == "jobs" && !board.is_empty() && !board.contains('.') {
+            return Ok(("teamtailor", board.into(), parts[1].into()));
+        }
+    }
+    Err(err.into())
+}
+
+pub fn evidence(url: &str, posting: &Value, form: &Value) -> Result<Value, String> {
+    let (ats, _, id) = split(url)?;
+    let job = find_job(ats, &id, posting);
+    let (title, description, listed) = match &job {
+        Some(j) => (title_of(ats, j), plain(&desc_of(ats, j)), listed_of(ats, j)),
+        None => (String::new(), String::new(), false),
+    };
+    Ok(json!({
+        "url": url.trim().trim_end_matches('/'),
+        "ats": ats,
+        "listed": listed,
+        "posting": {"id": id, "title": title, "description": description},
+        "form": {"fields": fields_of(ats, form)},
+    }))
+}
+
+fn find_job(ats: &str, id: &str, body: &Value) -> Option<Value> {
+    let nodes = match ats {
+        "ashby" => arr_or_one(&body["jobs"], body),
+        "greenhouse" => arr_or_one(&body["jobs"], body),
+        "lever" => body.as_array().cloned().unwrap_or_else(|| vec![body.clone()]),
+        "teamtailor" => {
+            if body["data"].is_array() {
+                body["data"].as_array().cloned().unwrap_or_default()
+            } else if body["data"].is_object() {
+                vec![body["data"].clone()]
+            } else {
+                vec![body.clone()]
+            }
+        }
+        _ => vec![],
+    };
+    nodes.into_iter().find(|j| job_id(ats, j) == id || job_url(ats, j).contains(id))
+}
+
+fn arr_or_one(arr: &Value, one: &Value) -> Vec<Value> {
+    arr.as_array().cloned().filter(|a| !a.is_empty()).unwrap_or_else(|| {
+        if one
+            .as_object()
+            .is_some_and(|o| o.contains_key("title") || o.contains_key("text") || o.contains_key("attributes"))
+        {
+            vec![one.clone()]
+        } else {
+            vec![]
+        }
+    })
+}
+
+fn job_id(ats: &str, j: &Value) -> String {
+    let v = match ats {
+        "teamtailor" => &j["id"],
+        _ => &j["id"],
+    };
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn job_url(ats: &str, j: &Value) -> String {
+    match ats {
+        "ashby" => j["jobUrl"].as_str().unwrap_or("").into(),
+        "greenhouse" => j["absolute_url"].as_str().unwrap_or("").into(),
+        "lever" => j["hostedUrl"].as_str().unwrap_or("").into(),
+        "teamtailor" => j["links"]["careersite-job-url"].as_str().unwrap_or("").into(),
+        _ => String::new(),
+    }
+}
+
+fn title_of(ats: &str, j: &Value) -> String {
+    let v = match ats {
+        "lever" => &j["text"],
+        "teamtailor" => &j["attributes"]["title"],
+        _ => &j["title"],
+    };
+    v.as_str().unwrap_or("").trim().into()
+}
+
+fn desc_of(ats: &str, j: &Value) -> String {
+    match ats {
+        "ashby" => j["descriptionPlain"].as_str().or_else(|| j["descriptionHtml"].as_str()).unwrap_or("").into(),
+        "greenhouse" => j["content"].as_str().unwrap_or("").into(),
+        "lever" => j["descriptionPlain"].as_str().or_else(|| j["description"].as_str()).unwrap_or("").into(),
+        "teamtailor" => {
+            j["attributes"]["body"].as_str().or_else(|| j["attributes"]["pitch"].as_str()).unwrap_or("").into()
+        }
+        _ => String::new(),
+    }
+}
+
+fn listed_of(ats: &str, j: &Value) -> bool {
+    match ats {
+        "ashby" => j["isListed"].as_bool().unwrap_or(true),
+        "lever" => j["state"].as_str().unwrap_or("published") == "published",
+        "teamtailor" => j["attributes"]["status"].as_str().unwrap_or("open") == "open",
+        _ => true,
+    }
+}
+
+fn fields_of(ats: &str, form: &Value) -> Vec<Value> {
+    match ats {
+        "ashby" => ashby_fields(form),
+        "greenhouse" => greenhouse_fields(form),
+        "lever" => lever_fields(form),
+        "teamtailor" => teamtailor_fields(form),
+        _ => vec![],
+    }
+}
+
+fn field(label: &str, ty: &str, required: bool, options: Vec<String>) -> Value {
+    json!({"label": label.trim(), "type": ty, "required": required, "options": options})
+}
+
+fn ashby_fields(form: &Value) -> Vec<Value> {
+    let root = form.pointer("/data/jobPosting/applicationForm").or_else(|| form.get("applicationForm")).unwrap_or(form);
+    let mut out = vec![];
+    for section in root["sections"].as_array().into_iter().flatten() {
+        for entry in section["fieldEntries"].as_array().into_iter().flatten() {
+            let f = &entry["field"];
+            let label = f["title"].as_str().unwrap_or("").trim();
+            if label.is_empty() {
+                continue;
+            }
+            let ty = f["type"].as_str().unwrap_or("String");
+            let options = f["selectableValues"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v["label"].as_str().or_else(|| v["value"].as_str()))
+                .map(|s| s.to_string())
+                .collect();
+            out.push(field(label, ty, entry["isRequired"].as_bool().unwrap_or(false), options));
+        }
+    }
+    out
+}
+
+fn greenhouse_fields(form: &Value) -> Vec<Value> {
+    let qs = form["questions"].as_array().or_else(|| form.as_array()).into_iter().flatten();
+    qs.filter_map(|q| {
+        let label = q["label"].as_str().unwrap_or("").trim();
+        if label.is_empty() {
+            return None;
+        }
+        let f = q["fields"].as_array().and_then(|a| a.first());
+        let ty = f.and_then(|f| f["type"].as_str()).unwrap_or("input_text");
+        let options = f
+            .and_then(|f| f["values"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v["label"].as_str())
+            .map(|s| s.to_string())
+            .collect();
+        Some(field(label, ty, q["required"].as_bool().unwrap_or(false), options))
+    })
+    .collect()
+}
+
+fn lever_fields(form: &Value) -> Vec<Value> {
+    let qs = form["customQuestions"].as_array().or_else(|| form.as_array()).into_iter().flatten();
+    qs.filter_map(|q| {
+        let label = q["text"].as_str().unwrap_or("").trim();
+        if label.is_empty() {
+            return None;
+        }
+        let options = q["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v["text"].as_str())
+            .map(|s| s.to_string())
+            .collect();
+        Some(field(label, q["type"].as_str().unwrap_or("text"), q["required"].as_bool().unwrap_or(false), options))
+    })
+    .collect()
+}
+
+fn teamtailor_fields(form: &Value) -> Vec<Value> {
+    let qs = form["questions"]
+        .as_array()
+        .or_else(|| form.pointer("/data/attributes/questions").and_then(|v| v.as_array()))
+        .or_else(|| form.pointer("/attributes/questions").and_then(|v| v.as_array()))
+        .or_else(|| form.as_array());
+    qs.into_iter()
+        .flatten()
+        .filter_map(|q| {
+            let label = q["label"].as_str().or_else(|| q["title"].as_str()).unwrap_or("").trim();
+            if label.is_empty() {
+                return None;
+            }
+            let options = match &q["options"] {
+                Value::Array(a) => {
+                    a.iter().filter_map(|v| v.as_str().or_else(|| v["label"].as_str())).map(|s| s.to_string()).collect()
+                }
+                _ => vec![],
+            };
+            Some(field(label, q["type"].as_str().unwrap_or("text"), q["required"].as_bool().unwrap_or(false), options))
+        })
+        .collect()
+}
+
+fn plain(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        if c == '<' {
+            tag = true;
+            continue;
+        }
+        if c == '>' {
+            tag = false;
+            out.push(' ');
+            continue;
+        }
+        if !tag {
+            out.push(c);
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+const ASHBY_QUERY: &str = "query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) { jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName, jobPostingId: $jobPostingId) { applicationForm { sections { fieldEntries { ... on FormFieldEntry { isRequired field } } } } } }";
+
+fn allow_host(url: &str) -> bool {
+    let host = url.split("://").nth(1).and_then(|h| h.split('/').next()).unwrap_or("");
+    matches!(host, "api.ashbyhq.com" | "jobs.ashbyhq.com" | "boards-api.greenhouse.io" | "api.lever.co")
+        || host.ends_with(".teamtailor.com")
+}
+
+fn curl(args: &[&str]) -> Result<String, String> {
+    let url = args.iter().rev().find(|a| a.starts_with("https://")).copied().unwrap_or("");
+    if !allow_host(url) {
+        return Err(format!("check: refusing to fetch {url}"));
+    }
+    let out = std::process::Command::new("curl").args(args).output().map_err(|e| format!("check: curl: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("check: curl failed for {url}"));
+    }
+    String::from_utf8(out.stdout).map_err(|e| format!("check: {e}"))
+}
+
+fn fetch(plan: &ReadPlan, board: &str, id: &str) -> Result<(Value, Value), String> {
+    let posting: Value = serde_json::from_str(&curl(&["-fsSL", "--max-time", "20", &plan.gets[0]])?)
+        .map_err(|e| format!("check: posting is not json: {e}"))?;
+    if plan.post.is_empty() {
+        return Ok((posting.clone(), posting));
+    }
+    let body = serde_json::to_string(&json!({
+        "operationName": "ApiJobPosting",
+        "variables": {"organizationHostedJobsPageName": board, "jobPostingId": id},
+        "query": ASHBY_QUERY,
+    }))
+    .map_err(|e| e.to_string())?;
+    if body.contains("submit") {
+        return Err("check: the form read must not submit".into());
+    }
+    let form = serde_json::from_str(&curl(&[
+        "-fsSL",
+        "--max-time",
+        "20",
+        "-X",
+        "POST",
+        "-H",
+        "content-type: application/json",
+        "--data",
+        &body,
+        &plan.post,
+    ])?)
+    .map_err(|e| format!("check: form is not json: {e}"))?;
+    Ok((posting, form))
+}
+
+pub fn write_evidence(url: &str, posting: Option<&Path>, form: Option<&Path>, out: &Path) -> Result<String, String> {
+    let plan = read_plan(url)?;
+    let (_, board, id) = split(url)?;
+    let (posting_v, form_v) = match (posting, form) {
+        (Some(p), Some(f)) => (read_json(p)?, read_json(f)?),
+        (None, None) => fetch(&plan, &board, &id)?,
+        _ => return Err("check: pass both --posting and --form, or neither".into()),
+    };
+    let ev = evidence(url, &posting_v, &form_v)?;
+    if let Some(dir) = out.parent() {
+        if !dir.as_os_str().is_empty() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+    }
+    let text = serde_json::to_string_pretty(&ev).map_err(|e| e.to_string())? + "\n";
+    std::fs::write(out, &text).map_err(|e| format!("{}: {e}", out.display()))?;
+    Ok(text)
+}
+
+fn read_json(p: &Path) -> Result<Value, String> {
+    let t = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ASHBY: &str = "https://jobs.ashbyhq.com/northwind/aaaaaaaa-0000-4000-8000-000000000001";
+
+    #[test]
+    fn four_boards_save_the_posting_and_the_form_definition() {
+        let ashby_post = json!({"jobs":[{"id":"aaaaaaaa-0000-4000-8000-000000000001","title":"Backend Engineer","descriptionPlain":"<p>Build ledger services.</p>","isListed":true,"jobUrl":ASHBY}]});
+        let ashby_form = json!({"data":{"jobPosting":{"applicationForm":{"sections":[{"fieldEntries":[
+            {"isRequired":true,"field":{"type":"ValueSelect","title":"Are you authorized to work here?","selectableValues":[{"label":"Yes"},{"label":"No"}]}},
+            {"isRequired":false,"field":{"type":"MultiValueSelect","title":"Which languages do you use?","selectableValues":[{"label":"Rust"},{"label":"Go"}]}},
+            {"isRequired":true,"field":{"type":"String","title":"Preferred name"}}
+        ]}]}}}});
+        let ev = evidence(ASHBY, &ashby_post, &ashby_form).unwrap();
+        assert_eq!(ev["ats"], "ashby");
+        assert_eq!(ev["listed"], true);
+        assert_eq!(ev["posting"]["title"], "Backend Engineer");
+        assert_eq!(ev["posting"]["description"], "Build ledger services.");
+        let fields = ev["form"]["fields"].as_array().unwrap();
+        assert_eq!(fields[0]["type"], "ValueSelect");
+        assert_eq!(fields[0]["required"], true);
+        assert_eq!(fields[0]["options"], json!(["Yes", "No"]));
+        assert_eq!(fields[1]["type"], "MultiValueSelect");
+        assert_eq!(fields[1]["options"], json!(["Rust", "Go"]));
+        assert_eq!(fields[2]["options"], json!([]));
+
+        let gh = evidence(
+            "https://boards.greenhouse.io/northwind/jobs/4242",
+            &json!({"id":4242,"title":"Backend Engineer","content":"<p>Ledger work.</p>","absolute_url":"https://boards.greenhouse.io/northwind/jobs/4242"}),
+            &json!({"questions":[
+                {"label":"Name","required":true,"fields":[{"type":"input_text"}]},
+                {"label":"Languages","required":false,"fields":[{"type":"multi_select","values":[{"label":"Rust"},{"label":"Go"}]}]}
+            ]}),
+        )
+        .unwrap();
+        assert_eq!(gh["ats"], "greenhouse");
+        assert_eq!(gh["posting"]["id"], "4242");
+        assert_eq!(gh["form"]["fields"][1]["type"], "multi_select");
+        assert_eq!(gh["form"]["fields"][1]["options"], json!(["Rust", "Go"]));
+
+        let lever = evidence(
+            "https://jobs.lever.co/northwind/aaaaaaaa-0000-4000-8000-000000000009",
+            &json!({"id":"aaaaaaaa-0000-4000-8000-000000000009","text":"Backend Engineer","descriptionPlain":"Ledger work.","state":"published"}),
+            &json!({"customQuestions":[{"text":"Languages","required":false,"type":"multiple-select","options":[{"text":"Rust"},{"text":"Go"}]}]}),
+        )
+        .unwrap();
+        assert_eq!(lever["ats"], "lever");
+        assert_eq!(lever["form"]["fields"][0]["type"], "multiple-select");
+
+        let tt = evidence(
+            "https://northwind.teamtailor.com/jobs/4242",
+            &json!({"data":{"id":"4242","attributes":{"title":"Backend Engineer","body":"Ledger work.","status":"open"}}}),
+            &json!({"questions":[{"title":"Languages","required":false,"type":"multi","options":["Rust","Go"]}]}),
+        )
+        .unwrap();
+        assert_eq!(tt["ats"], "teamtailor");
+        assert_eq!(tt["listed"], true);
+        assert_eq!(tt["form"]["fields"][0]["options"], json!(["Rust", "Go"]));
+    }
+
+    #[test]
+    fn an_unlisted_posting_stays_unlisted_and_a_foreign_url_is_refused() {
+        let ev = evidence(ASHBY, &json!({"jobs":[{"id":"aaaaaaaa-0000-4000-8000-000000000001","title":"Backend Engineer","isListed":false}]}), &json!({})).unwrap();
+        assert_eq!(ev["listed"], false);
+        let missing = evidence(ASHBY, &json!({"jobs":[]}), &json!({})).unwrap();
+        assert_eq!(missing["listed"], false);
+        assert!(read_plan("https://jobs.example.test/northwind/1").unwrap_err().contains("Ashby"));
+        let plan = read_plan(ASHBY).unwrap();
+        assert_eq!(plan.gets, vec!["https://api.ashbyhq.com/posting-api/job-board/northwind".to_string()]);
+        assert!(plan.post.contains("ApiJobPosting"));
+        assert!(!ASHBY_QUERY.contains("submit"));
+        assert_eq!(
+            read_plan("https://job-boards.greenhouse.io/northwind/jobs/4242").unwrap().gets[0],
+            "https://boards-api.greenhouse.io/v1/boards/northwind/jobs/4242?questions=true"
+        );
+    }
+}
