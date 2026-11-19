@@ -75,6 +75,11 @@ pub fn https_url(value: &str) -> String {
     s.to_string()
 }
 
+fn single_line(ty: &str) -> bool {
+    let t: String = ty.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    matches!(t.as_str(), "string" | "text" | "shorttext" | "singleline" | "url" | "email")
+}
+
 fn is_multi(ty: &str) -> bool {
     matches!(
         ty.to_ascii_lowercase().as_str(),
@@ -167,9 +172,15 @@ pub fn form_section(posting_id: &str, form: Option<&Value>) -> (String, usize) {
         let req = if x["required"].as_bool() == Some(true) { "required" } else { "optional" };
         let ty = x["type"].as_str().unwrap_or("?");
         let store = if is_multi(ty) { ", stored as a list" } else { "" };
-        let shown = x["value"].as_str().map(https_url);
+        let value = x["value"].as_str().unwrap_or("");
+        let shown = x["value"].as_str().map(https_url).filter(|v| !v.is_empty());
         let answer = shown.as_deref().map(|v| format!(": {v}")).unwrap_or_default();
-        let _ = writeln!(s, "- [ ] {} ({ty}, {req}{store}){answer}", x["label"].as_str().unwrap_or("?"));
+        let flag = if single_line(ty) && (value.contains('\n') || value.chars().count() > 80) {
+            " — long text on a single-line field"
+        } else {
+            ""
+        };
+        let _ = writeln!(s, "- [ ] {} ({ty}, {req}{store}){answer}{flag}", x["label"].as_str().unwrap_or("?"));
     }
     (s, fields.len())
 }
@@ -241,5 +252,21 @@ mod tests {
         assert!(text.contains("https://jobs.example.test/a"), "{text}");
         assert!(text.contains("Alex Sample"), "{text}");
         assert!(!text.contains("http://"), "{text}");
+    }
+
+    #[test]
+    fn a_long_answer_on_a_single_line_field_is_flagged() {
+        let long = "a".repeat(81);
+        let form = serde_json::json!({"source":"ashby","fetched_at":"2026-11-18","fields":[
+            {"label":"Why this role","type":"String","required":true,"value": long},
+            {"label":"Note","type":"text","required":false,"value":"one line\nand another"},
+            {"label":"Essay","type":"LongText","required":true,"value": long},
+            {"label":"Name","type":"String","required":true,"value":"Alex Sample"}
+        ]});
+        let (text, n) = form_section("northwind", Some(&form));
+        assert_eq!(n, 4, "{text}");
+        assert!(text.contains("Why this role") && text.contains("long text on a single-line field"), "{text}");
+        assert!(text.matches("long text on a single-line field").count() == 2, "{text}");
+        assert!(text.contains("Alex Sample"), "{text}");
     }
 }
