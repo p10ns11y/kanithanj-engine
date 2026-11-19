@@ -556,6 +556,7 @@ dependencies = [
  "clap",
  "hex",
  "hmac",
+ "kanithanj-core",
  "serde",
  "serde_json",
  "sha2",

@@ -1,7 +1,7 @@
 //! Dedupe gate: one normalized company + role against the ledger and ATS confirmation mail.
 //! Confirmation files hold metadata only. A line with an email or a body is refused.
 use crate::rules::firm_key;
-use crate::sweep::title_family;
+use crate::sweep::{normalise_url, title_family};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -79,8 +79,8 @@ pub fn judge(q: &Query<'_>) -> Verdict {
 }
 
 pub fn parse_ledger(text: &str) -> Result<Vec<Prior>, String> {
-    let mut out = vec![];
-    // Last row for a link wins, so a later correction replaces an earlier status.
+    // Rows grouped by link, in first-seen order. Rows with no link stand alone.
+    let mut groups: Vec<Vec<Prior>> = vec![];
     let mut by_link: BTreeMap<String, usize> = BTreeMap::new();
     for (i, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
@@ -101,64 +101,69 @@ pub fn parse_ledger(text: &str) -> Result<Vec<Prior>, String> {
             source: "ledger".into(),
         };
         let link = link_key(v["link"].as_str().unwrap_or(""));
-        if !link.is_empty() {
-            if let Some(&idx) = by_link.get(&link) {
-                out[idx] = prior;
-                continue;
-            }
-            by_link.insert(link, out.len());
+        if link.is_empty() {
+            groups.push(vec![prior]);
+            continue;
         }
-        out.push(prior);
+        match by_link.get(&link) {
+            Some(&idx) => groups[idx].push(prior),
+            None => {
+                by_link.insert(link, groups.len());
+                groups.push(vec![prior]);
+            }
+        }
     }
-    Ok(out)
+    Ok(groups.into_iter().flat_map(collapse_link).collect())
 }
 
-/// Latest-row identity: lowercase host, no trailing slash, no trailing `/application`.
+/// One prior per company and role on a link. A later row corrects an earlier one, but it
+/// never clears a blocking row: once a link holds a submitted (or other blocking) row, every
+/// company and role seen on that link blocks with the latest blocking status.
+fn collapse_link(rows: Vec<Prior>) -> Vec<Prior> {
+    let strongest = rows.iter().rev().find(|p| status_block_reason(&p.status, false).is_some()).cloned();
+    let mut out: Vec<Prior> = vec![];
+    for p in rows {
+        let key = (dedupe_firm_key(&p.company), dedupe_title_key(&p.role));
+        let slot = out.iter().position(|o| (dedupe_firm_key(&o.company), dedupe_title_key(&o.role)) == key);
+        match slot {
+            Some(i) => out[i] = p,
+            None => out.push(p),
+        }
+    }
+    if let Some(s) = strongest {
+        for o in &mut out {
+            if status_block_reason(&o.status, false).is_none() {
+                if !same_pair(&o.company, &o.role, &s.company, &s.role) {
+                    o.source = format!("ledger (same link as {} / {})", s.company, s.role);
+                }
+                o.status = s.status.clone();
+                o.date = s.date.clone();
+            }
+        }
+    }
+    out
+}
+
+/// Link identity: `sweep::normalise_url` plus a dropped trailing `/application`.
 fn link_key(raw: &str) -> String {
     let raw = raw.trim();
     if raw.is_empty() {
         return String::new();
     }
-    let Some((scheme, rest)) = raw.split_once("://") else {
-        return raw.to_string();
-    };
-    let (authority, path_and_more) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => (rest, ""),
-    };
-    let (userinfo, hostport) = match authority.rsplit_once('@') {
-        Some((user, host)) => (Some(user), host),
-        None => (None, authority),
-    };
-    let (host, port) = split_host_port(hostport);
-    let (path, suffix) = match path_and_more.find(['?', '#']) {
-        Some(i) => (&path_and_more[..i], &path_and_more[i..]),
-        None => (path_and_more, ""),
+    let n = normalise_url(raw);
+    let (path, query) = match n.find('?') {
+        Some(i) => (&n[..i], &n[i..]),
+        None => (n.as_str(), ""),
     };
     let mut path = path.trim_end_matches('/').to_string();
     const APPLICATION: &str = "/application";
-    if path.len() >= APPLICATION.len() && path.to_ascii_lowercase().ends_with(APPLICATION) {
+    if path.to_ascii_lowercase().ends_with(APPLICATION) {
         path.truncate(path.len() - APPLICATION.len());
         while path.ends_with('/') {
             path.pop();
         }
     }
-    let user = userinfo.map(|u| format!("{u}@")).unwrap_or_default();
-    format!("{scheme}://{user}{host}{port}{path}{suffix}")
-}
-
-fn split_host_port(hostport: &str) -> (String, String) {
-    if hostport.starts_with('[') {
-        if let Some(end) = hostport.find(']') {
-            return (hostport[..=end].to_ascii_lowercase(), hostport[end + 1..].to_string());
-        }
-    }
-    if let Some((host, port)) = hostport.rsplit_once(':') {
-        if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) {
-            return (host.to_ascii_lowercase(), format!(":{port}"));
-        }
-    }
-    (hostport.to_ascii_lowercase(), String::new())
+    format!("{path}{query}")
 }
 
 const FORBIDDEN_EXACT: &[&str] = &["from", "to", "subject", "html", "text"];
