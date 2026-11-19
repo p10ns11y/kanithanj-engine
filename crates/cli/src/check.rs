@@ -4,6 +4,7 @@
 
 use serde_json::{json, Value};
 use std::path::Path;
+use url::{Host, Url};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadPlan {
@@ -30,27 +31,47 @@ pub fn read_plan(url: &str) -> Result<ReadPlan, String> {
     Ok(ReadPlan { ats: ats.into(), gets, post })
 }
 
+/// Parse a URL we may read from: https only, a DNS name (no IP, no localhost), no
+/// user or password, no explicit port.
+fn safe_url(url: &str) -> Option<(Url, String)> {
+    let u = Url::parse(url.trim()).ok()?;
+    if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
+        return None;
+    }
+    let host = match u.host()? {
+        Host::Domain(d) => d.to_ascii_lowercase(),
+        Host::Ipv4(_) | Host::Ipv6(_) => return None,
+    };
+    if host == "localhost" || host.ends_with(".localhost") || host.parse::<std::net::IpAddr>().is_ok() {
+        return None;
+    }
+    Some((u, host))
+}
+
+/// Board and posting id: letters, digits, `-` and `_` only.
+fn token_ok(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 fn split(url: &str) -> Result<(&'static str, String, String), String> {
-    let rest = url.trim().trim_end_matches('/');
     let err = "check: pass an Ashby, Greenhouse, Lever or Teamtailor posting URL";
-    let (host, path) = rest.split_once("://").and_then(|(_, h)| h.split_once('/')).ok_or(err)?;
-    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
-    if host == "jobs.ashbyhq.com" && parts.len() >= 2 {
-        return Ok(("ashby", parts[0].into(), parts[1].into()));
-    }
-    if (host == "boards.greenhouse.io" || host == "job-boards.greenhouse.io") && parts.len() >= 3 && parts[1] == "jobs"
-    {
-        return Ok(("greenhouse", parts[0].into(), parts[2].into()));
-    }
-    if host == "jobs.lever.co" && parts.len() >= 2 {
-        return Ok(("lever", parts[0].into(), parts[1].into()));
-    }
-    if let Some(board) = host.strip_suffix(".teamtailor.com") {
-        if parts.len() >= 2 && parts[0] == "jobs" && !board.is_empty() && !board.contains('.') {
-            return Ok(("teamtailor", board.into(), parts[1].into()));
+    let (u, host) = safe_url(url).ok_or(err)?;
+    let parts: Vec<&str> = u.path_segments().map(|s| s.filter(|p| !p.is_empty()).collect()).unwrap_or_default();
+    let found = match host.as_str() {
+        "jobs.ashbyhq.com" if parts.len() >= 2 => Some(("ashby", parts[0], parts[1])),
+        "boards.greenhouse.io" | "job-boards.greenhouse.io" if parts.len() >= 3 && parts[1] == "jobs" => {
+            Some(("greenhouse", parts[0], parts[2]))
         }
+        "jobs.lever.co" if parts.len() >= 2 => Some(("lever", parts[0], parts[1])),
+        h => match h.strip_suffix(".teamtailor.com") {
+            Some(board) if parts.len() >= 2 && parts[0] == "jobs" => Some(("teamtailor", board, parts[1])),
+            _ => None,
+        },
+    };
+    match found {
+        Some((ats, board, id)) if token_ok(board) && token_ok(id) => Ok((ats, board.into(), id.into())),
+        _ => Err(err.into()),
     }
-    Err(err.into())
 }
 
 pub fn evidence(url: &str, posting: &Value, form: &Value) -> Result<Value, String> {
@@ -277,10 +298,13 @@ fn plain(s: &str) -> String {
 
 const ASHBY_QUERY: &str = "query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) { jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName, jobPostingId: $jobPostingId) { applicationForm { sections { fieldEntries { ... on FormFieldEntry { isRequired field } } } } } }";
 
+/// Exact API hosts, or one `<board>.teamtailor.com` label.
 fn allow_host(url: &str) -> bool {
-    let host = url.split("://").nth(1).and_then(|h| h.split('/').next()).unwrap_or("");
-    matches!(host, "api.ashbyhq.com" | "jobs.ashbyhq.com" | "boards-api.greenhouse.io" | "api.lever.co")
-        || host.ends_with(".teamtailor.com")
+    let Some((_, host)) = safe_url(url) else {
+        return false;
+    };
+    matches!(host.as_str(), "api.ashbyhq.com" | "jobs.ashbyhq.com" | "boards-api.greenhouse.io" | "api.lever.co")
+        || host.strip_suffix(".teamtailor.com").is_some_and(token_ok)
 }
 
 fn curl(args: &[&str]) -> Result<String, String> {
@@ -426,5 +450,41 @@ mod tests {
             read_plan("https://job-boards.greenhouse.io/northwind/jobs/4242").unwrap().gets[0],
             "https://boards-api.greenhouse.io/v1/boards/northwind/jobs/4242?questions=true"
         );
+    }
+
+    #[test]
+    fn unsafe_urls_are_refused_before_any_network() {
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("ev.json");
+        let repro = "https://x@localhost:18999?.teamtailor.com/jobs/1";
+        assert!(read_plan(repro).is_err());
+        assert!(write_evidence(repro, None, None, &out).is_err());
+        assert!(!out.exists());
+        for bad in [
+            repro,
+            "http://jobs.lever.co/northwind/1",
+            // Synthetic userinfo, split so the privacy scan does not read it as an email address.
+            concat!("https://user:pw", "@", "jobs.lever.co/northwind/1"),
+            "https://jobs.lever.co:8443/northwind/1",
+            "https://127.0.0.1/jobs/1",
+            "https://[::1]/jobs/1",
+            "https://localhost/jobs/1",
+            "https://a.b.teamtailor.com/jobs/1",
+            "https://teamtailor.com.example.test/jobs/1",
+        ] {
+            assert!(read_plan(bad).is_err(), "{bad}");
+            assert!(!allow_host(bad), "{bad}");
+        }
+        for bad_token in [
+            "https://jobs.lever.co/north..wind/1",
+            "https://jobs.lever.co/northwind/1%2F..",
+            "https://northwind.teamtailor.com/jobs/1%40x",
+        ] {
+            assert!(read_plan(bad_token).is_err(), "{bad_token}");
+        }
+        assert!(allow_host("https://northwind.teamtailor.com/jobs/1.json"));
+        assert!(allow_host("https://api.lever.co/v0/postings/northwind/1"));
+        assert!(!allow_host("https://evil.example.test/?.teamtailor.com"));
+        assert!(read_plan("https://northwind.teamtailor.com/jobs/1234-backend-engineer?ref=x").is_ok());
     }
 }
