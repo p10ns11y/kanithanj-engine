@@ -123,29 +123,30 @@ fn remote_sensing_engineer_keeps_remote_in_the_title_key() {
 }
 
 #[test]
-fn later_row_wins_when_the_link_only_differs_by_host_slash_or_application() {
+fn links_that_differ_by_host_case_slash_or_application_are_one_link() {
     let rows = parse_ledger(
-        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://Jobs.Example.Test/n/1/application","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
-{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1/","status":"prepared","submit_time":"2026-10-02T00:00:00Z"}
+        r#"{"company":"Northwind","role":"Backend Engineer","link":"https://Jobs.Example.Test/n/1/application","status":"prepared","submit_time":"2026-10-01T00:00:00Z"}
+{"company":"Northwind","role":"Backend Engineer","link":"https://www.jobs.example.test/n/1/?utm_source=x","status":"submitted","submit_time":"2026-10-02T00:00:00Z"}
 {"company":"Northwind","role":"Platform Engineer","link":"https://jobs.example.test/n/2","status":"submitted","submit_time":"2026-10-03T00:00:00Z"}"#,
     )
     .unwrap();
     assert_eq!(rows.len(), 2, "{rows:?}");
     let backend = rows.iter().find(|r| r.role == "Backend Engineer").unwrap();
-    assert_eq!(backend.status, "prepared");
+    assert_eq!(backend.status, "submitted");
     assert_eq!(backend.date, "2026-10-02");
 }
 
 #[test]
-fn later_row_for_the_same_link_replaces_the_earlier_status() {
-    let corrected = judge_one(
+fn a_later_prepared_row_never_clears_an_earlier_submitted_row() {
+    let v = judge_one(
         "Northwind",
         "Backend Engineer",
         r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
 {"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"prepared","submit_time":"2026-10-02T00:00:00Z"}"#,
     );
-    assert!(corrected.blocks.is_empty(), "{corrected:?}");
-    assert!(corrected.warnings.iter().any(|w| w.contains("seen before")));
+    assert_eq!(v.blocks.len(), 1, "{v:?}");
+    assert_eq!(v.blocks[0].date, "2026-10-01");
+    assert_eq!(v.blocks[0].reason, "status submitted");
     let resubmitted = judge_one(
         "Northwind",
         "Backend Engineer",
@@ -154,6 +155,19 @@ fn later_row_for_the_same_link_replaces_the_earlier_status() {
     );
     assert_eq!(resubmitted.blocks.len(), 1, "{resubmitted:?}");
     assert_eq!(resubmitted.blocks[0].date, "2026-10-02");
+}
+
+#[test]
+fn a_later_row_with_another_role_on_the_same_link_blocks_both_roles() {
+    let ledger = r#"{"company":"Northwind","role":"Backend Engineer","link":"https://jobs.example.test/n/1","status":"submitted","submit_time":"2026-10-01T00:00:00Z"}
+{"company":"Northwind","role":"Data Engineer","link":"https://jobs.example.test/n/1","status":"prepared","submit_time":"2026-10-02T00:00:00Z"}"#;
+    let first = judge_one("Northwind", "Backend Engineer", ledger);
+    assert_eq!(first.blocks.len(), 1, "{first:?}");
+    assert_eq!(first.blocks[0].reason, "status submitted");
+    let second = judge_one("Northwind", "Data Engineer", ledger);
+    assert_eq!(second.blocks.len(), 1, "{second:?}");
+    assert_eq!(second.blocks[0].date, "2026-10-01");
+    assert!(second.blocks[0].source.contains("same link"), "{second:?}");
 }
 
 #[test]
