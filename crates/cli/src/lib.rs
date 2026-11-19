@@ -1466,9 +1466,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             cmd_select(&mut c, config, private, *top, general.as_deref())?
         }
         Cmd::Ingest { pull, source_rank, url, firm, evidence_dir, .. } => match (pull, url) {
-            (Some(pull), None) => {
-                cmd_ingest(&mut c, pull, source_rank.as_deref())?
-            }
+            (Some(pull), None) => cmd_ingest(&mut c, pull, source_rank.as_deref())?,
             (None, Some(url)) => cmd_ingest_scrape(
                 &mut c,
                 url,
