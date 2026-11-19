@@ -6,7 +6,7 @@ use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
-use kanithanj_core::select::ingest::{ingest, ingest_page};
+use kanithanj_core::select::ingest::{ats_board_of, ingest, ingest_page};
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::select::text_fit::components_markdown;
 use kanithanj_core::session::Session;
@@ -587,6 +587,13 @@ fn cmd_ingest_scrape(
     evidence_dir: &Path,
     html: Option<&Path>,
 ) -> Result<(), String> {
+    // Known ATS boards are pulled, not scraped. Refuse before any network call.
+    // --html still allows embedded job data from a saved page.
+    if html.is_none() {
+        if let Some(name) = ats_board_of(url) {
+            return Err(format!("URL is a known {name} board; use the ATS pull ingest, not Firecrawl scrape"));
+        }
+    }
     let page = read_page(url, html)?;
     let embedded = page.contains("JobPosting") || page.contains("applicationForm") || page.contains("questions");
     c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "embedded", "url": url})))?;
