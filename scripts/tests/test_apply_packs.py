@@ -1,6 +1,7 @@
 """apply_packs: start-date check, standing loader, and the redacting publish step. Synthetic data only."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ SCRIPTS = os.path.dirname(HERE)
 PKG = os.path.join(SCRIPTS, "apply_packs")
 sys.path.insert(0, PKG)
 
+import daily  # noqa: E402
 import pack_check as pc  # noqa: E402
 import publish as pub  # noqa: E402
 import standing  # noqa: E402
@@ -416,6 +418,36 @@ class PublishPaths(unittest.TestCase):
     def test_out_path_rejects_dotdot(self):
         with self.assertRaises(pub.PathError):
             pub.out_path(os.path.realpath(self.base), os.path.join("..", "x.md"))
+
+
+class DailyStartDate(unittest.TestCase):
+    def test_start_date_comes_only_from_the_standing_file(self):
+        with open(os.path.join(PKG, "daily.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIsNone(re.search(r"20\d{2}", src), "the writer must not carry a date")
+        first = tmp_json({"start_date": "by agreement"})
+        carried = "- Start date: early January 2027\n- Start date: 1 March 2027\n- Role: Engineer\n"
+        os.environ["STANDING_ANSWERS"] = first
+        try:
+            out = daily.write_pack(carried)
+        finally:
+            os.environ.pop("STANDING_ANSWERS", None)
+        self.assertEqual(out, "- Start date: by agreement\n- Role: Engineer\n")
+        self.assertNotIn("January", out)
+        self.assertNotIn("March", out)
+        second = tmp_json({"start_date": "within two weeks of an offer"})
+        os.environ["STANDING_ANSWERS"] = second
+        try:
+            again = daily.write_pack(out)
+        finally:
+            os.environ.pop("STANDING_ANSWERS", None)
+        self.assertEqual(again, "- Start date: within two weeks of an offer\n- Role: Engineer\n")
+        self.assertNotIn("by agreement", again)
+
+    def test_missing_standing_file_does_not_invent_a_date(self):
+        os.environ.pop("STANDING_ANSWERS", None)
+        with self.assertRaises(standing.StandingError):
+            daily.write_pack("- Role: Engineer\n", os.path.join(tempfile.mkdtemp(), "missing.json"))
 
 
 class LocalFileScan(unittest.TestCase):
