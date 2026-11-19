@@ -43,6 +43,15 @@ test("required checkbox (consent) is never auto-ticked", () => {
   assert.match(r.stops.join(), /consent|checkbox/);
 });
 
+test("linkedin and other url answers are written as https", () => {
+  const a = { fields: { linkedin: "http://linkedin.com/in/alex-sample", website: "http://jobs.example.test/a", name: "Alex Sample" } };
+  const r = plan([f("LinkedIn", true, "url"), f("Website", true, "url"), f("Name", true)], a, { cv: "/x.pdf" });
+  assert.equal(r.stops.length, 0);
+  assert.equal(r.steps.find((s) => s.label === "LinkedIn").value, "https://www.linkedin.com/in/alex-sample");
+  assert.equal(r.steps.find((s) => s.label === "Website").value, "https://jobs.example.test/a");
+  assert.equal(r.steps.find((s) => s.label === "Name").value, "Alex Sample");
+});
+
 test("missing CV for a file field stops", () => {
   const r = plan([f("Resume", true, "file")], { fields: {} }, {});
   assert.match(r.stops.join(), /CV/);
