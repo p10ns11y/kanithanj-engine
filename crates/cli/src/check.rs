@@ -32,9 +32,13 @@ pub fn read_plan(url: &str) -> Result<ReadPlan, String> {
 }
 
 /// Parse a URL we may read from: https only, a DNS name (no IP, no localhost), no
-/// user or password, no explicit port.
+/// user or password, no explicit port, no trailing dot, no punycode, no backslash.
 fn safe_url(url: &str) -> Option<(Url, String)> {
-    let u = Url::parse(url.trim()).ok()?;
+    let raw = url.trim();
+    if raw.contains('\\') {
+        return None;
+    }
+    let u = Url::parse(raw).ok()?;
     if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
         return None;
     }
@@ -42,7 +46,12 @@ fn safe_url(url: &str) -> Option<(Url, String)> {
         Host::Domain(d) => d.to_ascii_lowercase(),
         Host::Ipv4(_) | Host::Ipv6(_) => return None,
     };
-    if host == "localhost" || host.ends_with(".localhost") || host.parse::<std::net::IpAddr>().is_ok() {
+    if host.ends_with('.')
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host.parse::<std::net::IpAddr>().is_ok()
+        || host.split('.').any(|label| label.starts_with("xn--"))
+    {
         return None;
     }
     Some((u, host))
@@ -307,20 +316,82 @@ fn allow_host(url: &str) -> bool {
         || host.strip_suffix(".teamtailor.com").is_some_and(token_ok)
 }
 
-fn curl(args: &[&str]) -> Result<String, String> {
-    let url = args.iter().rev().find(|a| a.starts_with("https://")).copied().unwrap_or("");
-    if !allow_host(url) {
-        return Err(format!("check: refusing to fetch {url}"));
+/// https only, 20 second cap. Redirects are followed in `curl_fetch`, not by curl `-L`.
+pub(crate) const CURL_FETCH_LIMITS: &[&str] = &["--proto", "=https", "--max-time", "20"];
+const MAX_REDIRS: usize = 3;
+
+/// A public https DNS name: no IP, localhost, trailing dot, punycode, userinfo or backslash.
+pub(crate) fn public_https(url: &str) -> bool {
+    safe_url(url).is_some()
+}
+
+/// Resolve a redirect `Location` against the current URL and refuse it unless `allowed` says the hop may be fetched.
+pub(crate) fn redirect_hop(current: &str, location: &str, allowed: fn(&str) -> bool) -> Result<String, String> {
+    let location = location.trim();
+    if location.is_empty() {
+        return Err(format!("empty redirect from {current}"));
     }
-    let out = std::process::Command::new("curl").args(args).output().map_err(|e| format!("check: curl: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("check: curl failed for {url}"));
+    let base = Url::parse(current).map_err(|e| e.to_string())?;
+    let next = base.join(location).map_err(|e| e.to_string())?.to_string();
+    if !allowed(&next) {
+        return Err(format!("refusing to fetch {next}"));
     }
-    String::from_utf8(out.stdout).map_err(|e| format!("check: {e}"))
+    Ok(next)
+}
+
+fn curl_once(url: &str, extra: &[&str]) -> Result<(u16, String, String), String> {
+    let body_file = tempfile::NamedTempFile::new().map_err(|e| format!("curl: {e}"))?;
+    let out = std::process::Command::new("curl")
+        .args(CURL_FETCH_LIMITS)
+        .args(["-sS", "-o"])
+        .arg(body_file.path())
+        .args(["-w", "%{http_code}\n%{redirect_url}"])
+        .args(extra)
+        .args(["--", url])
+        .output()
+        .map_err(|e| format!("curl: {e}"))?;
+    let meta = String::from_utf8_lossy(&out.stdout);
+    let mut lines = meta.splitn(2, '\n');
+    let status: u16 = lines.next().unwrap_or("").trim().parse().unwrap_or(0);
+    let redirect = lines.next().unwrap_or("").trim().to_string();
+    if status == 0 || (!out.status.success() && !matches!(status, 301 | 302 | 303 | 307 | 308)) {
+        return Err(format!("curl failed for {url}"));
+    }
+    let body = std::fs::read_to_string(body_file.path()).map_err(|e| format!("curl: {e}"))?;
+    Ok((status, body, redirect))
+}
+
+/// Fetch `start` without curl `-L`. Each redirect hop is re-checked with `allowed` before it is fetched, at most three times.
+pub(crate) fn curl_fetch(start: &str, extra: &[&str], allowed: fn(&str) -> bool) -> Result<String, String> {
+    if !allowed(start) {
+        return Err(format!("refusing to fetch {start}"));
+    }
+    let mut url = start.to_string();
+    let mut extra = extra.to_vec();
+    for hop in 0..=MAX_REDIRS {
+        let (status, body, location) = curl_once(&url, &extra)?;
+        if (200..300).contains(&status) {
+            return Ok(body);
+        }
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if hop == MAX_REDIRS {
+                return Err(format!("too many redirects for {start}"));
+            }
+            let next = redirect_hop(&url, &location, allowed)?;
+            // 301/302/303 become GET, matching curl `-L`. 307/308 keep the method and body.
+            if matches!(status, 301..=303) {
+                extra.clear();
+            }
+            url = next;
+            continue;
+        }
+        return Err(format!("curl failed for {url}"));
+    }
+    Err(format!("too many redirects for {start}"))
 }
 
 fn fetch(plan: &ReadPlan, board: &str, id: &str) -> Result<(Value, Value), String> {
-    let posting: Value = serde_json::from_str(&curl(&["-fsSL", "--max-time", "20", &plan.gets[0]])?)
+    let posting: Value = serde_json::from_str(&curl_fetch(&plan.gets[0], &[], allow_host)?)
         .map_err(|e| format!("check: posting is not json: {e}"))?;
     if plan.post.is_empty() {
         return Ok((posting.clone(), posting));
@@ -334,18 +405,11 @@ fn fetch(plan: &ReadPlan, board: &str, id: &str) -> Result<(Value, Value), Strin
     if body.contains("submit") {
         return Err("check: the form read must not submit".into());
     }
-    let form = serde_json::from_str(&curl(&[
-        "-fsSL",
-        "--max-time",
-        "20",
-        "-X",
-        "POST",
-        "-H",
-        "content-type: application/json",
-        "--data",
-        &body,
+    let form = serde_json::from_str(&curl_fetch(
         &plan.post,
-    ])?)
+        &["-X", "POST", "-H", "content-type: application/json", "--data", &body],
+        allow_host,
+    )?)
     .map_err(|e| format!("check: form is not json: {e}"))?;
     Ok((posting, form))
 }
@@ -486,5 +550,51 @@ mod tests {
         assert!(allow_host("https://api.lever.co/v0/postings/northwind/1"));
         assert!(!allow_host("https://evil.example.test/?.teamtailor.com"));
         assert!(read_plan("https://northwind.teamtailor.com/jobs/1234-backend-engineer?ref=x").is_ok());
+    }
+
+    #[test]
+    fn bypass_probes_are_refused_before_any_network() {
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("ev.json");
+        let probes = [
+            "https://localhost./jobs/1",
+            "https://127.1/jobs/1",
+            "https://0x7f000001/jobs/1",
+            // Backslash between host and @, split so this is not read as an email address.
+            concat!("https://jobs.ashbyhq.com", r"\", "@127.0.0.1/northwind/1"),
+            // Cyrillic "а" look-alike of jobs.ashbyhq.com, and the same host in punycode.
+            concat!("https://jobs.", "\u{0430}", "shbyhq.com/northwind/aaaaaaaa-0000-4000-8000-000000000001"),
+            "https://jobs.xn--shbyhq-2nf.com/northwind/aaaaaaaa-0000-4000-8000-000000000001",
+            "https://jobs.lever.co/northwind/1%2F..",
+            "https://jobs.lever.co/northwind/1%3F",
+            "https://jobs.lever.co/northwind/1%00",
+        ];
+        for bad in probes {
+            assert!(read_plan(bad).is_err(), "{bad}");
+            assert!(!allow_host(bad), "{bad}");
+            assert!(write_evidence(bad, None, None, &out).is_err(), "{bad}");
+            assert!(!out.exists(), "{bad}");
+        }
+        assert_eq!(CURL_FETCH_LIMITS, ["--proto", "=https", "--max-time", "20"]);
+    }
+
+    #[test]
+    fn redirect_hops_to_internal_or_foreign_hosts_are_refused() {
+        let start = "https://api.lever.co/v0/postings/northwind/1";
+        for target in ["https://127.0.0.1/x", "https://localhost/x", "https://evil.example.test/x"] {
+            let err = redirect_hop(start, target, allow_host).unwrap_err();
+            assert!(err.contains("refusing to fetch"), "{target}: {err}");
+            assert!(err.contains(target), "{target}: {err}");
+        }
+        assert_eq!(
+            redirect_hop(start, "https://api.lever.co/v1/postings/northwind/1", allow_host).unwrap(),
+            "https://api.lever.co/v1/postings/northwind/1"
+        );
+        assert_eq!(
+            redirect_hop(start, "/v0/postings/northwind/2", allow_host).unwrap(),
+            "https://api.lever.co/v0/postings/northwind/2"
+        );
+        assert!(redirect_hop(start, "//127.0.0.1/x", allow_host).is_err());
+        assert!(redirect_hop(start, "//localhost/x", allow_host).is_err());
     }
 }
