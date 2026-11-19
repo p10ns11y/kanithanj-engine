@@ -4,6 +4,12 @@
 use serde_json::{json, Value};
 use std::path::Path;
 
+fn own_words(low: &str) -> bool {
+    ["essay", "why ", "why-", "cover letter", "tell us", "describe", "interested", "motivation", "in your own words"]
+        .iter()
+        .any(|k| low.contains(k))
+}
+
 fn is_multi(ty: &str) -> bool {
     matches!(
         ty.to_ascii_lowercase().as_str(),
@@ -45,6 +51,20 @@ fn one(field: &Value, cv: &Value) -> Value {
     if low.contains("phone") || low.contains("mobile") || low.contains("telephone") {
         return hand("no phone on the CV");
     }
+    if own_words(&low) {
+        let mut prompts = vec![];
+        if let Some(s) = cv.pointer("/person/name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+            prompts.push(json!({"fact": s, "source": "$.person.name"}));
+        }
+        for name in skills(cv) {
+            prompts.push(json!({"fact": name, "source": "$.skills"}));
+        }
+        return json!({
+            "label": label, "type": ty, "required": required,
+            "answer": Value::Null, "prose": "refused", "prompts": prompts,
+            "source": Value::Null, "hand": true, "hand_why": "his own words; no drafted prose"
+        });
+    }
     if low.contains("email") || low.contains("e-mail") {
         return match cv.pointer("/person/email").and_then(|v| v.as_str()) {
             Some(s) if !s.is_empty() => {
@@ -83,6 +103,18 @@ pub fn submit_sheet(mapped: &Value) -> String {
         let label = a["label"].as_str().unwrap_or("?");
         let ty = a["type"].as_str().unwrap_or("?");
         let req = if a["required"].as_bool() == Some(true) { "required" } else { "optional" };
+        if a["prose"].as_str() == Some("refused") {
+            s.push_str(&format!("- {label} ({ty}, {req}): prose refused\n"));
+            for p in a["prompts"].as_array().into_iter().flatten() {
+                s.push_str(&format!(
+                    "  prompt: {} (source: {})\n",
+                    p["fact"].as_str().unwrap_or("?"),
+                    p["source"].as_str().unwrap_or("?")
+                ));
+            }
+            hands.push(label.to_string());
+            continue;
+        }
         let answer = match &a["answer"] {
             Value::String(t) => t.clone(),
             Value::Array(xs) => xs.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", "),
@@ -176,5 +208,41 @@ mod tests {
         assert!(sheet.contains("## Type by hand\n- Phone\n"), "{sheet}");
         assert!(sheet.contains("Enter in a single-line field can submit the form."), "{sheet}");
         assert!(sheet.contains("Resume autofill overwrites fields you already typed."), "{sheet}");
+    }
+
+    #[test]
+    fn his_own_words_are_prompts_and_never_an_invented_limit() {
+        let form = json!({"fields":[
+            {"label":"Why are you interested in this role?","type":"LongText","required":true},
+            {"label":"Preferred name","type":"String","required":true}
+        ]});
+        let cv = cv("Alex Example");
+        let cv_bytes = serde_json::to_vec(&cv).unwrap();
+        let mapped = map_answers(&form, &cv, &cv_bytes);
+        let essay = &mapped["answers"][0];
+        assert_eq!(essay["prose"], "refused");
+        assert!(essay["answer"].is_null());
+        let prompts = essay["prompts"].as_array().unwrap();
+        assert!(prompts.iter().any(|p| p["source"] == "$.person.name" && p["fact"] == "Alex Example"));
+        assert!(prompts.iter().any(|p| p["source"] == "$.skills" && p["fact"] == "TypeScript"));
+        let sheet = submit_sheet(&mapped);
+        assert!(sheet.contains("prose refused"), "{sheet}");
+        assert!(sheet.contains("prompt: Alex Example (source: $.person.name)"), "{sheet}");
+        let banned = [
+            "I don't know",
+            "I have not",
+            "I haven't",
+            "no experience",
+            "limited experience",
+            "I cannot",
+            "I'm not",
+            "not familiar",
+        ];
+        let rendered = format!("{mapped}{sheet}");
+        let cv_text = serde_json::to_string(&cv).unwrap();
+        for phrase in banned {
+            assert!(!cv_text.to_lowercase().contains(&phrase.to_lowercase()), "fixture contains {phrase}");
+            assert!(!rendered.to_lowercase().contains(&phrase.to_lowercase()), "{phrase} in {rendered}");
+        }
     }
 }
