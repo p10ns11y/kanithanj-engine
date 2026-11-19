@@ -159,7 +159,8 @@ enum Cmd {
         run: String,
         #[arg(long, required_unless_present = "url")]
         pull: Option<PathBuf>,
-        #[arg(long, required_unless_present = "url")]
+        /// Source ranking CSV. Defaults to the bundled source_rank.csv.
+        #[arg(long)]
         source_rank: Option<PathBuf>,
         /// Public career-page URL with no Ashby, Greenhouse, Lever or Workable board.
         #[arg(long, conflicts_with = "pull", requires = "evidence_dir")]
@@ -532,8 +533,13 @@ struct TodayOpts<'a> {
     top: usize,
 }
 
-fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: &Path) -> Result<(), String> {
-    let csv = std::fs::read_to_string(rank).map_err(|e| format!("{}: {e}", rank.display()))?;
+const BUNDLED_SOURCE_RANK: &str = include_str!("../../../contract/fixtures/selection/source_rank.csv");
+
+fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: Option<&Path>) -> Result<(), String> {
+    let csv = match rank {
+        Some(p) => std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?,
+        None => BUNDLED_SOURCE_RANK.to_string(),
+    };
     c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "pull"})))?;
     let r = ingest(&read_json(pull)?, &csv)?;
     let sources: Vec<Value> = r
@@ -1460,9 +1466,7 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             cmd_select(&mut c, config, private, *top, general.as_deref())?
         }
         Cmd::Ingest { pull, source_rank, url, firm, evidence_dir, .. } => match (pull, url) {
-            (Some(pull), None) => {
-                cmd_ingest(&mut c, pull, source_rank.as_ref().ok_or("ingest: --source-rank is required with --pull")?)?
-            }
+            (Some(pull), None) => cmd_ingest(&mut c, pull, source_rank.as_deref())?,
             (None, Some(url)) => cmd_ingest_scrape(
                 &mut c,
                 url,
