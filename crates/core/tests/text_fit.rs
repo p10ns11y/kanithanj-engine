@@ -832,14 +832,8 @@ fn synonyms_of_a_possessed_skill_are_not_a_second_penalty() {
     assert!(tooling.score.unwrap() > 0.0, "{tooling:?}");
     assert_eq!(tooling.components["penalty_total"].as_f64().unwrap(), 0.0, "{tooling:?}");
 
-    let product = compute(
-        "Product Engineer",
-        Some("The work is TS, Node.js and React.js."),
-        Some(profile),
-        None,
-        &w,
-    )
-    .unwrap();
+    let product =
+        compute("Product Engineer", Some("The work is TS, Node.js and React.js."), Some(profile), None, &w).unwrap();
     let has = product.skills["required"]["has"].to_string();
     assert!(has.contains("typescript") && has.contains("react") && has.contains("node"), "{product:?}");
     assert_eq!(product.components["penalty_total"].as_f64().unwrap(), 0.0, "{product:?}");
