@@ -417,6 +417,7 @@ fn cmd_record(c: Cmd) -> Result<i32, String> {
             apply_url: p.apply_url.as_deref(),
             submit_time: &submit_time,
             cv_version: &p.cv_version,
+            run_id: None,
         },
     );
     release(&own);

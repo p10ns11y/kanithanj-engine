@@ -36,7 +36,7 @@ pub struct Outcome {
     pub notes: Vec<Note>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
     pub max_age_days: i64,

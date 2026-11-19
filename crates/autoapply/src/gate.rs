@@ -48,8 +48,12 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
     // try_exists: a path we cannot check (permissions, I/O error) counts as a kill file
     let killed = i.kill_files.iter().any(|k| k.try_exists().unwrap_or(true));
     let rows = ledger_rows(i.ledger, &mut notes)?;
-    if let Err(e) = ledger::check_not_duplicate(&rows, &p.link) {
-        stops.push(e);
+    match ledger::admit_pack(&rows, &p.link) {
+        Err(e) => stops.push(e),
+        Ok(ledger::Admit::Supersede) => {
+            notes.push(format!("supersedes the earlier live pack for {}", ledger::link_key(&p.link)))
+        }
+        Ok(ledger::Admit::New) => {}
     }
     if let rails::Verdict::Stop(m) = rails::check(&ledger::sent_history(&rows), &p.company, i.now, killed) {
         stops.push(m);
@@ -249,6 +253,17 @@ mod tests {
         let k = [f.kill.clone()];
         let o = check(&input(&f, &k, false, None)).unwrap();
         assert!(!o.ok && o.stops.iter().any(|s| s.contains("kill")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn a_second_prepared_pack_supersedes_instead_of_adding_another() {
+        let f = fx(
+            r#"{"company":"Acme","role":"Earlier","link":"https://jobs.ashbyhq.com/acme/0000-1111","status":"prepared","submit_time":null,"cv_version":"v1"}"#,
+            "approve",
+        );
+        let o = check(&input(&f, &[], false, None)).unwrap();
+        assert!(o.ok, "{:?}", o.stops);
+        assert!(o.notes.iter().any(|n| n.contains("supersedes")), "{:?}", o.notes);
     }
 
     #[test]
