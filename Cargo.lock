@@ -576,6 +576,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-normalization",
+ "url",
 ]
 
 [[package]]
