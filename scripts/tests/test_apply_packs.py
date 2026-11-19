@@ -68,6 +68,11 @@ class StartDateCheck(unittest.TestCase):
     def test_past_dates_are_history(self):
         self.assertEqual(self.hits("I started at Oneflow in January 2017 and joined the platform team in May 2019.\n", FREE), [])
 
+    def test_record_dates_are_not_start_dates(self):
+        line = f"- Start date wording: decided 30 Oct 2026 by the owner: '{FREE}'.\n"
+        self.assertEqual(self.hits(line, FREE), [])
+        self.assertEqual(self.hits("Availability updated on 2026-11-13; available from 1 March 2027\n", FREE), [1])
+
     def test_matching_concrete_date_passes(self):
         v = "early January 2027"
         self.assertEqual(self.hits("Start date: early January 2027\nAvailable from 1 March 2027\n", v), [2])
