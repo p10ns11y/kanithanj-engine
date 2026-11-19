@@ -48,8 +48,8 @@ const TOOLS: [Tool; 7] = [
     Tool {
         name: "prepare",
         cmd: "prepare",
-        args: &[("run", "--run", true)],
-        about: "Render PACK.md for the approved pick. Never submits (needs --allow prepare).",
+        args: &[("run", "--run", true), ("ledger", "--ledger", false)],
+        about: "Render PACK.md for the approved pick. Never submits (needs --allow prepare). Pass ledger or set KANITHANJ_LEDGER.",
     },
     Tool {
         name: "mark_submitted",

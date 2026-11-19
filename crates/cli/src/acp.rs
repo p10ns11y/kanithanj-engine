@@ -1,5 +1,5 @@
 //! `kanithanj acp`: Agent Client Protocol over stdio (newline JSON-RPC 2.0). Thin: a prompt is one command line
-//! ("why <run> <id>", "status <run>", "followups", "apply_url <run>", "approve <run> <id>", "prepare <run>"),
+//! ("why <run> <id>", "status <run>", "followups", "apply_url <run>", "approve <run> <id>", "prepare <run> <ledger>"),
 //! run through the same CLI. Deny by default like MCP: approve/prepare need --allow, and even then the agent asks
 //! the client first (session/request_permission = needs_user). Never submits.
 use crate::mcp::allow_set;
@@ -17,7 +17,7 @@ const CMDS: [(&str, &str, &[&str], bool); 6] = [
     ("followups", "followups", &[], false),
     ("apply_url", "apply", &["--run"], false),
     ("approve", "approve", &["--run", "--id"], true),
-    ("prepare", "prepare", &["--run"], true),
+    ("prepare", "prepare", &["--run", "--ledger"], true),
 ];
 
 pub struct Acp<'a> {

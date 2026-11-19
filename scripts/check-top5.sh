@@ -8,7 +8,8 @@ fx="$root/crates/core/tests/fixtures/top5-2026-10-17"
 bin="${KANITHANJ_BIN:-$root/target/debug/kanithanj}"
 home="$(mktemp -d)"; trap 'rm -rf "$home"' EXIT
 "$bin" --home "$home" --now 2026-10-17T19:47:00+00:00 today --run run-top5-check \
-  --profile "$fx/profile.json" --postings "$fx/postings.json" --scores "$fx/scores.json" >/dev/null
+  --profile "$fx/profile.json" --postings "$fx/postings.json" --scores "$fx/scores.json" \
+  --ledger "$fx/ledger.jsonl" >/dev/null
 python3 - "$home/runs/run-top5-check.jsonl" "$fx/reference.json" <<'PY'
 import json, sys
 ev = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]

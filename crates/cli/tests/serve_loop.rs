@@ -28,10 +28,11 @@ fn talk(home: &Path, input: &str) -> Vec<Value> {
 fn one_service_drives_today_to_followups() {
     let d = tempfile::tempdir().unwrap();
     let (p, ps, s) = (fx("profile.json"), fx("postings.json"), fx("scores.json"));
+    let ledger = fx("ledger.jsonl");
     let input = [
-        cmd(&["today", "--run", "run-s", "--profile", &p, "--postings", &ps, "--scores", &s]),
+        cmd(&["today", "--run", "run-s", "--profile", &p, "--postings", &ps, "--scores", &s, "--ledger", &ledger]),
         cmd(&["approve", "--run", "run-s", "--id", "resend"]),
-        cmd(&["prepare", "--run", "run-s"]),
+        cmd(&["prepare", "--run", "run-s", "--ledger", &ledger]),
         cmd(&["apply", "--run", "run-s"]),
         cmd(&["submitted", "--run", "run-s", "--followup-days", "5"]),
         cmd(&["followups"]),

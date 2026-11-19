@@ -6,9 +6,23 @@ use std::path::{Path, PathBuf};
 const NOW: &str = "2026-10-27T07:00:00+00:00";
 
 fn k(home: &Path, now: &str, args: &[&str]) -> Result<String, String> {
-    let mut a = vec!["kanithanj", "--home", home.to_str().unwrap(), "--now", now];
-    a.extend_from_slice(args);
-    run(&a)
+    let mut owned =
+        vec!["kanithanj".into(), "--home".into(), home.to_str().unwrap().into(), "--now".into(), now.into()];
+    owned.extend(args.iter().map(|s| (*s).to_string()));
+    let cmd = args.first().copied().unwrap_or("");
+    let needs = matches!(cmd, "today" | "pack" | "prepare");
+    let has = args.windows(2).any(|w| w[0] == "--ledger") || args.contains(&"--skip-dedupe");
+    let env = std::env::var_os("KANITHANJ_LEDGER").is_some_and(|s| !s.is_empty());
+    let ledger = home.join("empty-ledger.jsonl");
+    if needs && !has && !env {
+        if !ledger.exists() {
+            std::fs::write(&ledger, "").unwrap();
+        }
+        owned.push("--ledger".into());
+        owned.push(ledger.to_str().unwrap().into());
+    }
+    let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    run(&refs)
 }
 fn real() -> Option<String> {
     let d = std::env::var("KANITHANJ_DATA_DIR").ok().filter(|d| !d.is_empty());

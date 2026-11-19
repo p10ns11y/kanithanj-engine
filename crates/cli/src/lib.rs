@@ -2,10 +2,11 @@
 use chrono::{SecondsFormat, Utc};
 use clap::{Parser, Subcommand};
 use kanithanj_core::contract::{valid_run_id, validate_action, validate_event};
+use kanithanj_core::dedupe::{judge, parse_confirmations, parse_ledger, same_pair, Block, Prior, Query};
 use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
-use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
+use kanithanj_core::rules::{apply_hard_rules, Drop, DropReason, HistoryRow, Note, Profile};
 use kanithanj_core::select::ingest::{ats_board_of, ingest, ingest_page};
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::select::text_fit::components_markdown;
@@ -288,6 +289,24 @@ enum Cmd {
         scores: Option<PathBuf>,
         #[arg(long, default_value_t = 5)]
         top: usize,
+        /// Application ledger JSONL. Default: $KANITHANJ_LEDGER.
+        #[arg(long)]
+        ledger: Option<PathBuf>,
+        /// ATS confirmation mail metadata JSONL. Default: $KANITHANJ_CONFIRMATIONS. No bodies, no email addresses.
+        #[arg(long)]
+        confirmations: Option<PathBuf>,
+        /// Clear a dedupe block for this company only. Requires --force-role and --reason.
+        #[arg(long)]
+        force_company: Option<String>,
+        /// Clear a dedupe block for this role only. Requires --force-company and --reason.
+        #[arg(long)]
+        force_role: Option<String>,
+        /// Skip the ledger check. Requires --reason, which is recorded.
+        #[arg(long)]
+        skip_dedupe: bool,
+        /// Why one blocked pair is kept, or why the ledger check is skipped.
+        #[arg(long)]
+        reason: Option<String>,
     },
     /// Approve one posting for this run.
     Approve {
@@ -307,6 +326,21 @@ enum Cmd {
         /// Claims markdown for text_fit. See `prepare_fit::claims_path` for resolution order.
         #[arg(long)]
         claims: Option<PathBuf>,
+        /// Application ledger JSONL. Default: $KANITHANJ_LEDGER.
+        #[arg(long)]
+        ledger: Option<PathBuf>,
+        /// ATS confirmation mail metadata JSONL. Default: $KANITHANJ_CONFIRMATIONS.
+        #[arg(long)]
+        confirmations: Option<PathBuf>,
+        /// Override a dedupe block. Requires --reason, which is recorded.
+        #[arg(long)]
+        force: bool,
+        /// Skip the ledger check. Requires --reason, which is recorded.
+        #[arg(long)]
+        skip_dedupe: bool,
+        /// Why a blocked company and role is packed anyway, or why the ledger check is skipped.
+        #[arg(long)]
+        reason: Option<String>,
         /// Write a one-page submit sheet from --form and --cv. Does not need a run.
         #[arg(long)]
         submit_ready: bool,
@@ -316,6 +350,30 @@ enum Cmd {
         cv: Option<PathBuf>,
         #[arg(long, required_if_eq("submit_ready", "true"))]
         out: Option<PathBuf>,
+    },
+    /// Compare one company and role with the ledger and the confirmation index.
+    Dedupe {
+        #[arg(long)]
+        company: String,
+        #[arg(long)]
+        role: String,
+        /// Application ledger JSONL. Default: $KANITHANJ_LEDGER.
+        #[arg(long)]
+        ledger: Option<PathBuf>,
+        /// ATS confirmation mail metadata JSONL. Default: $KANITHANJ_CONFIRMATIONS.
+        #[arg(long)]
+        confirmations: Option<PathBuf>,
+        /// The posting is marked evergreen.
+        #[arg(long)]
+        evergreen: bool,
+        /// Override a block. Requires --reason, which is recorded.
+        #[arg(long)]
+        force: bool,
+        /// Skip the ledger check. Requires --reason, which is recorded.
+        #[arg(long)]
+        skip_dedupe: bool,
+        #[arg(long)]
+        reason: Option<String>,
     },
     /// Map each form field to a CV fact. Each answer names its source.
     Answers {
@@ -553,6 +611,139 @@ struct TodayOpts<'a> {
     postings: Option<&'a Path>,
     scores: Option<&'a Path>,
     top: usize,
+    ledger: Option<&'a Path>,
+    confirmations: Option<&'a Path>,
+    force_company: Option<&'a str>,
+    force_role: Option<&'a str>,
+    skip_dedupe: bool,
+    reason: Option<&'a str>,
+}
+
+fn env_path(key: &str) -> Option<PathBuf> {
+    std::env::var_os(key).filter(|s| !s.is_empty()).map(PathBuf::from)
+}
+
+const UNSET_LEDGER: &str = "dedupe: set --ledger or KANITHANJ_LEDGER, or pass --skip-dedupe --reason";
+
+fn ledger_path(ledger: Option<&Path>) -> Result<PathBuf, String> {
+    ledger.map(PathBuf::from).or_else(|| env_path("KANITHANJ_LEDGER")).ok_or_else(|| UNSET_LEDGER.into())
+}
+
+fn read_text(p: &Path) -> Result<String, String> {
+    std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+fn read_priors(ledger: Option<&Path>, confirmations: Option<&Path>) -> Result<(Vec<Prior>, Vec<Prior>), String> {
+    let ledger = parse_ledger(&read_text(&ledger_path(ledger)?)?)?;
+    let confirmations = match confirmations.map(PathBuf::from).or_else(|| env_path("KANITHANJ_CONFIRMATIONS")) {
+        Some(p) => parse_confirmations(&read_text(&p)?)?,
+        None => vec![],
+    };
+    Ok((ledger, confirmations))
+}
+
+/// A reason is required and must not carry an email address.
+fn clean_reason(reason: Option<&str>, missing: &str) -> Result<String, String> {
+    let reason = reason.map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| missing.to_string())?;
+    if reason.contains('@') {
+        return Err("dedupe: reason must not contain @".into());
+    }
+    Ok(reason.to_string())
+}
+
+fn dedupe_text(company: &str, role: &str, blocks: &[Block], warnings: &[String]) -> String {
+    let mut s = String::new();
+    for w in warnings {
+        let _ = writeln!(s, "dedupe warning: {w}");
+    }
+    for b in blocks {
+        let _ = writeln!(s, "dedupe block: {company} / {role} on {} from {} ({})", b.date, b.source, b.reason);
+    }
+    s
+}
+
+fn append_jsonl(home: &Path, line: &str) -> Result<(), String> {
+    let path = home.join("dedupe-force.jsonl");
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    writeln!(f, "{line}").map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn record_force(
+    home: &Path,
+    now: &str,
+    company: &str,
+    role: &str,
+    reason: &str,
+    blocks: &[Block],
+) -> Result<(), String> {
+    let line = serde_json::to_string(&json!({
+        "at": now,
+        "company": company,
+        "role": role,
+        "reason": reason,
+        "blocks": blocks.iter().map(|b| json!({"date": b.date, "source": b.source, "reason": b.reason})).collect::<Vec<_>>()
+    }))
+    .map_err(|e| e.to_string())?;
+    append_jsonl(home, &line)
+}
+
+fn record_skip(home: &Path, now: &str, company: &str, role: &str, reason: &str) -> Result<(), String> {
+    let line = serde_json::to_string(&json!({
+        "at": now,
+        "company": company,
+        "role": role,
+        "reason": reason,
+        "skip_dedupe": true,
+        "blocks": []
+    }))
+    .map_err(|e| e.to_string())?;
+    append_jsonl(home, &line)
+}
+
+struct Gate<'a> {
+    home: &'a Path,
+    now: &'a str,
+    company: &'a str,
+    role: &'a str,
+    evergreen: bool,
+    force: bool,
+    reason: Option<&'a str>,
+}
+
+/// Print warnings. A block stops the caller unless --force carries a reason, which is appended to dedupe-force.jsonl.
+fn enforce_dedupe(g: &Gate<'_>, ledger: &[Prior], confirmations: &[Prior]) -> Result<String, String> {
+    let v = judge(&Query { company: g.company, role: g.role, evergreen: g.evergreen, ledger, confirmations });
+    let text = dedupe_text(g.company, g.role, &v.blocks, &v.warnings);
+    if v.blocks.is_empty() {
+        return Ok(text);
+    }
+    if !g.force {
+        return Err(text);
+    }
+    let reason = clean_reason(g.reason, "dedupe: --force needs a reason")?;
+    record_force(g.home, g.now, g.company, g.role, &reason, &v.blocks)?;
+    Ok(format!("{text}dedupe force recorded: {reason}\n"))
+}
+
+fn cmd_dedupe(g: &Gate<'_>, ledger: Option<&Path>, confirmations: Option<&Path>, skip: bool) -> Result<String, String> {
+    if g.company.is_empty() || g.role.is_empty() {
+        return Err("dedupe: --company and --role are required".into());
+    }
+    if skip {
+        let reason = clean_reason(g.reason, "dedupe: --skip-dedupe needs a reason")?;
+        record_skip(g.home, g.now, g.company, g.role, &reason)?;
+        return Ok(format!("dedupe skipped: {reason}\n"));
+    }
+    let (ledger, confirmations) = read_priors(ledger, confirmations)?;
+    let mut text = enforce_dedupe(g, &ledger, &confirmations)?;
+    if !text.contains("dedupe ") {
+        text.push_str("dedupe clear\n");
+    }
+    Ok(text)
 }
 
 const BUNDLED_SOURCE_RANK: &str = include_str!("../../../contract/fixtures/selection/source_rank.csv");
@@ -713,7 +904,31 @@ fn cmd_select(c: &mut Ctx, dir: &Path, private: &Path, top: usize, general: Opti
     Ok(())
 }
 
+fn dedupe_drop_detail(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with("dedupe block:")).collect();
+    if lines.is_empty() {
+        text.trim().to_string()
+    } else {
+        lines.join("; ")
+    }
+}
+
 fn cmd_today(c: &mut Ctx, profile: Option<&Path>, t: &TodayOpts) -> Result<(), String> {
+    let skip_reason = if t.skip_dedupe {
+        Some(clean_reason(t.reason, "dedupe: --skip-dedupe needs a reason")?)
+    } else {
+        if t.force_company.is_some() != t.force_role.is_some() {
+            return Err("today: --force-company and --force-role are both required".into());
+        }
+        if t.force_company.is_some() {
+            let _ = clean_reason(t.reason, "dedupe: --force-company needs a reason")?;
+        } else if t.reason.map(str::trim).is_some_and(|s| !s.is_empty()) {
+            return Err("today: --reason needs --force-company and --force-role, or --skip-dedupe".into());
+        }
+        None
+    };
+    // A missing or unreadable ledger fails here, before any event is written.
+    let priors = if skip_reason.is_some() { None } else { Some(read_priors(t.ledger, t.confirmations)?) };
     let history = t.history;
     let posts: Vec<Posting> = match t.postings {
         Some(p) => {
@@ -745,13 +960,61 @@ fn cmd_today(c: &mut Ctx, profile: Option<&Path>, t: &TodayOpts) -> Result<(), S
         Some(h) => serde_json::from_value(read_json(h)?).map_err(|e| format!("{}: {e}", h.display()))?,
         None => vec![],
     };
+    if let Some(reason) = &skip_reason {
+        if posts.is_empty() {
+            record_skip(&c.home, &c.now, "all", "all", reason)?;
+        } else {
+            for p in &posts {
+                record_skip(&c.home, &c.now, &p.firm, &p.title, reason)?;
+            }
+        }
+        let _ = writeln!(c.out, "dedupe skipped: {reason}");
+    }
     c.emit(c.ev("pick", "running").model("det:rules@1").data(json!({
         "candidates_in": posts.len(),
         "history_source": t.history_source
     })))?;
-    // With scores, rank every passing posting first and cap after, so the cap keeps the best, not the newest.
+    // Dedupe before the hard rules, so a blocked row never takes a same-firm slot and keeps the dedupe reason.
+    // The daily cap runs after the guard, so a freed slot can still be filled.
+    let mut dedupe_drops = Vec::new();
+    let posts = if let Some((ledger, confirms)) = priors.as_ref() {
+        let mut kept = Vec::new();
+        for p in posts {
+            let forced =
+                t.force_company.zip(t.force_role).is_some_and(|(co, role)| same_pair(co, role, &p.firm, &p.title));
+            match enforce_dedupe(
+                &Gate {
+                    home: &c.home,
+                    now: &c.now,
+                    company: &p.firm,
+                    role: &p.title,
+                    evergreen: p.evergreen,
+                    force: forced,
+                    reason: t.reason,
+                },
+                ledger,
+                confirms,
+            ) {
+                Ok(text) => {
+                    if !text.is_empty() {
+                        let _ = write!(c.out, "{text}");
+                    }
+                    kept.push(p);
+                }
+                Err(text) => {
+                    let detail = dedupe_drop_detail(&text);
+                    let _ = write!(c.out, "{text}");
+                    dedupe_drops.push(Drop { posting_id: p.posting_id, reason: DropReason::Dedupe, detail });
+                }
+            }
+        }
+        kept
+    } else {
+        posts
+    };
     let uncapped = Profile { daily_cap: usize::MAX, ..prof.clone() };
-    let mut o = apply_hard_rules(&posts, if t.scores.is_some() { &uncapped } else { &prof }, &hist, &c.now)?;
+    let mut o = apply_hard_rules(&posts, &uncapped, &hist, &c.now)?;
+    o.drops.extend(dedupe_drops);
     let mut ranked = None;
     if let Some(sp) = t.scores {
         let r = rank_shortlist(&o.survivors, &read_json(sp)?, t.top.min(prof.daily_cap))?;
@@ -760,7 +1023,22 @@ fn cmd_today(c: &mut Ctx, profile: Option<&Path>, t: &TodayOpts) -> Result<(), S
         o.survivors = keep;
         ranked = Some(json!(r));
         c.save("ranked.json", &json!(r))?;
+    } else if o.survivors.len() > prof.daily_cap {
+        let rest = o.survivors.split_off(prof.daily_cap);
+        for p in rest {
+            o.drops.push(Drop {
+                posting_id: p.posting_id,
+                reason: DropReason::DailyCap,
+                detail: format!("cap={}", prof.daily_cap),
+            });
+        }
     }
+    o.notes = o
+        .survivors
+        .iter()
+        .filter(|p| p.work_permit.as_deref() == Some("unknown"))
+        .map(|p| Note { posting_id: p.posting_id.clone(), note: "eligibility unknown".into() })
+        .collect();
     c.save("survivors.json", &json!(o.survivors))?;
     c.save("drops.json", &json!(o.drops))?;
     if o.survivors.is_empty() {
@@ -887,12 +1165,42 @@ fn prepare_text_fit(c: &Ctx, p: &Posting, rank: Option<(usize, usize)>) -> Resul
     }
 }
 
-fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
+fn cmd_pack(
+    c: &mut Ctx,
+    ledger: Option<&Path>,
+    confirmations: Option<&Path>,
+    force: bool,
+    skip_dedupe: bool,
+    reason: Option<&str>,
+) -> Result<(), String> {
     let Some(pid) = c.load("picked.json")?.and_then(|v| v["id"].as_str().map(String::from)) else {
         c.emit(c.ev("pack", "running").model("det:pack@1").data(json!({"id": null})))?;
         return Err("nothing picked".into());
     };
     let p = survivors(c)?.into_iter().find(|p| p.posting_id == pid).ok_or("picked posting missing")?;
+    if skip_dedupe {
+        let reason = clean_reason(reason, "dedupe: --skip-dedupe needs a reason")?;
+        record_skip(&c.home, &c.now, &p.firm, &p.title, &reason)?;
+        let _ = writeln!(c.out, "dedupe skipped: {reason}");
+    } else {
+        let (ledger_rows, confirms) = read_priors(ledger, confirmations)?;
+        let gate = enforce_dedupe(
+            &Gate {
+                home: &c.home,
+                now: &c.now,
+                company: &p.firm,
+                role: &p.title,
+                evergreen: p.evergreen,
+                force,
+                reason,
+            },
+            &ledger_rows,
+            &confirms,
+        )?;
+        if !gate.is_empty() {
+            let _ = write!(c.out, "{gate}");
+        }
+    }
     c.emit(c.ev("pack", "running").model("det:pack@1").data(json!({"id": pid})))?;
     let out = c.home.join("packs").join(&c.run_id).join("PACK.md");
     std::fs::create_dir_all(out.parent().unwrap_or(&c.home)).map_err(|e| e.to_string())?;
@@ -1202,15 +1510,28 @@ fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, Strin
     let mut c = Ctx::open(home, now, run)?;
     cmd_sweep(&mut c, &f.join("sources.json"))?;
     let h = f.join("history.json");
+    let ledger = f.join("ledger.jsonl");
     cmd_today(
         &mut c,
         Some(&f.join("profile.json")),
-        &TodayOpts { history: Some(&h), history_source: "flag", postings: None, scores: None, top: 5 },
+        &TodayOpts {
+            history: Some(&h),
+            history_source: "flag",
+            postings: None,
+            scores: None,
+            top: 5,
+            ledger: Some(&ledger),
+            confirmations: None,
+            force_company: None,
+            force_role: None,
+            skip_dedupe: false,
+            reason: None,
+        },
     )?;
     let top = survivors(&c)?.first().map(|p| p.posting_id.clone()).ok_or("no survivors")?;
     cmd_steer(&mut c, "skip firms that rejected me in 90 days", "pick")?;
     cmd_approve(&mut c, &top)?;
-    cmd_pack(&mut c)?;
+    cmd_pack(&mut c, Some(&ledger), None, false, false, None)?;
     cmd_confirm(&mut c, true, 7)?;
     cmd_confirm(&mut c, false, 7)?;
     cmd_status(&mut c)?;
@@ -1276,7 +1597,24 @@ fn default_home() -> PathBuf {
 
 /// `today`: explicit files, else the data dir (`--data-dir` or $KANITHANJ_DATA_DIR).
 fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
-    let Cmd::Today { profile, data_dir, history, postings, scores, top, .. } = cmd else { unreachable!() };
+    let Cmd::Today {
+        profile,
+        data_dir,
+        history,
+        postings,
+        scores,
+        top,
+        ledger,
+        confirmations,
+        force_company,
+        force_role,
+        skip_dedupe,
+        reason,
+        ..
+    } = cmd
+    else {
+        unreachable!()
+    };
     // $KANITHANJ_DATA_DIR applies only when no explicit --profile is given (explicit files never mix).
     let dd = if data_dir.is_some() || profile.is_none() { data_dir_arg(data_dir.as_deref())? } else { None };
     let pick = |x: &Option<PathBuf>, n: &str| in_dir(x, dd.as_deref(), n);
@@ -1287,7 +1625,19 @@ fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
     };
     let (ps, sc) = (pick(postings, "postings.json"), pick(scores, "scores.json"));
     let prof = pick(profile, "profile.json");
-    let o = TodayOpts { history: h, history_source: source, postings: ps.as_deref(), scores: sc.as_deref(), top: *top };
+    let o = TodayOpts {
+        history: h,
+        history_source: source,
+        postings: ps.as_deref(),
+        scores: sc.as_deref(),
+        top: *top,
+        ledger: ledger.as_deref(),
+        confirmations: confirmations.as_deref(),
+        force_company: force_company.as_deref(),
+        force_role: force_role.as_deref(),
+        skip_dedupe: *skip_dedupe,
+        reason: reason.as_deref(),
+    };
     cmd_today(c, prof.as_deref(), &o)
 }
 
@@ -1440,6 +1790,22 @@ pub fn run(args: &[&str]) -> Result<String, String> {
             return Ok(String::new());
         }
         Cmd::Followups { due_by } => return cmd_followups(&home, due_by.as_deref()),
+        Cmd::Dedupe { company, role, ledger, confirmations, evergreen, force, skip_dedupe, reason } => {
+            return cmd_dedupe(
+                &Gate {
+                    home: &home,
+                    now: &now,
+                    company,
+                    role,
+                    evergreen: *evergreen,
+                    force: *force,
+                    reason: reason.as_deref(),
+                },
+                ledger.as_deref(),
+                confirmations.as_deref(),
+                *skip_dedupe,
+            );
+        }
         Cmd::Answers { form, cv, out } => return answers::write_answers(form, cv, out),
         Cmd::Pack { submit_ready: true, form, cv, out, .. } => {
             return answers::write_sheet(
@@ -1564,7 +1930,9 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         },
         Cmd::Today { .. } => dispatch_today(&mut c, &cli.cmd)?,
         Cmd::Approve { id, .. } => cmd_approve(&mut c, id)?,
-        Cmd::Pack { .. } => cmd_pack(&mut c)?,
+        Cmd::Pack { ledger, confirmations, force, skip_dedupe, reason, .. } => {
+            cmd_pack(&mut c, ledger.as_deref(), confirmations.as_deref(), *force, *skip_dedupe, reason.as_deref())?
+        }
         Cmd::Confirm { not_yet, followup_days, .. } => cmd_confirm(&mut c, *not_yet, *followup_days)?,
         Cmd::Steer { note, target, .. } => cmd_steer(&mut c, note, target)?,
         Cmd::Status { .. } => cmd_status(&mut c)?,
@@ -1585,7 +1953,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Finder { .. }
         | Cmd::Mcp { .. }
         | Cmd::Acp { .. }
-        | Cmd::Cv { .. } => {
+        | Cmd::Cv { .. }
+        | Cmd::Dedupe { .. } => {
             unreachable!("handled above")
         }
     }
