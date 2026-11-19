@@ -17,6 +17,7 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch } from "./lib/browser.mjs";
 import { plan } from "./lib/map.mjs";
+import { fetchFormDefinition, fieldsFromApi, mergeFields } from "./lib/ashby-form.mjs";
 import { loadCv } from "./lib/cvfile.mjs";
 import { applyBin, liveBin, liveBinProblem } from "./lib/targetdir.mjs";
 
@@ -217,14 +218,22 @@ try {
     return { fields, stray: strayEls.length, stray_labels, captcha: !!document.querySelector(CAPTCHA) };
   }, CAPTCHA);
 
-  const p = plan(read.fields, answers, { cv: cvFile });
+  // Posting API wins on type, required, and options. DOM fields remain only when the API lacks them.
+  // Inspect stays read-only: the posting query does not type, upload, or click.
+  let apiFields = [];
+  if (o["form-fixture"]) apiFields = fieldsFromApi(JSON.parse(readFileSync(resolve(o["form-fixture"]), "utf8")));
+  else if (o.inspect && !isLocal) {
+    try { apiFields = await fetchFormDefinition(url.href); } catch { apiFields = []; }
+  }
+  const fields = apiFields.length ? mergeFields(apiFields, read.fields) : read.fields;
+  const p = plan(o.inspect ? fields : read.fields, answers, { cv: cvFile });
   if (o.inspect) {
     const mapped = new Set(p.steps.map((x) => x.label));
     const blank = (answers.leave_blank || []).map((b) => ` ${b.toLowerCase()} `);
     const isBlank = (l) => blank.some((b) => ` ${l.toLowerCase().replace(/[^a-z0-9/ -]/g, " ").replace(/\s+/g, " ")} `.includes(b));
-    const un = read.fields.filter((f) => !mapped.has(f.label));
+    const un = fields.filter((f) => !mapped.has(f.label));
     delete report.filled;
-    report.fields = read.fields.map(({ label, kind, required, options }) => ({ label, kind, required, options }));
+    report.fields = fields.map(({ label, kind, required, options }) => ({ label, kind, required, options }));
     report.would_match = [...mapped];
     report.missing = un.filter((f) => f.required).map((f) => f.label);
     report.unexpected = un.filter((f) => !f.required && !isBlank(f.label)).map((f) => f.label);
