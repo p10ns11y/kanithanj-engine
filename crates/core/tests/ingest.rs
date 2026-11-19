@@ -105,6 +105,41 @@ fn ingest_keeps_description_text_without_html() {
 }
 
 #[test]
+fn a_raw_board_file_ingests_without_the_fixture_shape() {
+    let ashby = serde_json::json!({
+        "jobs": [{
+            "title": "Backend Engineer",
+            "jobUrl": "https://jobs.ashbyhq.com/northwind/aaaaaaaa-0000-4000-8000-000000000001",
+            "location": "Stockholm",
+            "isListed": true,
+            "isRemote": false,
+            "publishedAt": "2026-11-01T00:00:00Z",
+            "descriptionPlain": "<p>Build ledger services.</p>"
+        }]
+    });
+    let r = ingest(&ashby, &rank()).unwrap();
+    assert_eq!(r.postings.len(), 1);
+    assert_eq!(r.postings[0].firm, "northwind");
+    assert_eq!(r.postings[0].source, "ashby");
+    assert_eq!(r.postings[0].description.as_deref(), Some("Build ledger services."));
+    assert!(r.postings[0].open);
+
+    let greenhouse = serde_json::json!({
+        "jobs": [{
+            "title": "Backend Engineer",
+            "absolute_url": "https://boards.greenhouse.io/brightlend/jobs/4242",
+            "location": {"name": "Stockholm"},
+            "content": "<p>TypeScript and React.</p>",
+            "updated_at": "2026-11-02T00:00:00Z"
+        }]
+    });
+    let g = ingest(&greenhouse, &rank()).unwrap();
+    assert_eq!(g.postings[0].firm, "brightlend");
+    assert_eq!(g.postings[0].source, "greenhouse");
+    assert_eq!(g.postings[0].description.as_deref(), Some("TypeScript and React."));
+}
+
+#[test]
 fn strip_html_keeps_text_and_bare_angle_brackets() {
     use kanithanj_core::select::ingest::strip_html;
     assert_eq!(strip_html("<p>Rust</p><b>and</b>  Go"), "Rust and Go");
