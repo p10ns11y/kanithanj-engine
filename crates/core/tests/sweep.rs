@@ -1,5 +1,5 @@
 //! Ported from prototype tests/test_sweep.py (6 cases).
-use kanithanj_core::sweep::{normalise_url, sweep_config, title_family, Swept};
+use kanithanj_core::sweep::{dedupe_location, load_postings, normalise_url, sweep_config, title_family, Swept};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -60,4 +60,19 @@ fn old_posting_json_without_newer_fields_still_deserializes() {
     assert_eq!(p.description, None);
     let back = serde_json::to_value(&p).unwrap();
     assert!(back.get("published_at_source").is_none() && back.get("remote_from_se").is_none());
+}
+
+#[test]
+fn repeated_location_parts_collapse() {
+    assert_eq!(dedupe_location("Stockholm, Stockholm, Sweden"), "Stockholm, Sweden");
+    assert_eq!(dedupe_location("Stockholm, sweden, Stockholm"), "Stockholm, sweden");
+    assert_eq!(dedupe_location("Remote"), "Remote");
+    let raw = serde_json::json!([{
+        "url": "https://jobs.example.test/n/1",
+        "title": "Engineer",
+        "company": "Northwind",
+        "location": "Stockholm, Stockholm, Sweden"
+    }]);
+    let (posts, _) = load_postings(&raw, "2026-10-23T00:00:00Z").unwrap();
+    assert_eq!(posts[0].location.as_deref(), Some("Stockholm, Sweden"));
 }

@@ -10,7 +10,7 @@ use kanithanj_core::select::ingest::{ats_board_of, ingest, ingest_page};
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::select::text_fit::components_markdown;
 use kanithanj_core::session::Session;
-use kanithanj_core::sweep::{load_postings, sweep_config, Posting};
+use kanithanj_core::sweep::{dedupe_location, load_postings, sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
 use kanithanj_core::why::why_reasons;
 use kanithanj_s1::provider::{get, FieldType};
@@ -777,8 +777,14 @@ fn cmd_today(c: &mut Ctx, profile: Option<&Path>, t: &TodayOpts) -> Result<(), S
     }
     c.emit(c.ev("pick", "needs_user").model("det:rules@1").data(d))?;
     for p in &o.survivors {
-        let _ =
-            writeln!(c.out, "  {}  {} — {} ({})", p.posting_id, p.firm, p.title, p.location.as_deref().unwrap_or("-"));
+        let _ = writeln!(
+            c.out,
+            "  {}  {} — {} ({})",
+            p.posting_id,
+            p.firm,
+            p.title,
+            p.location.as_deref().map(dedupe_location).as_deref().unwrap_or("-")
+        );
     }
     if o.drops.len() <= 20 {
         for d in &o.drops {
@@ -895,7 +901,7 @@ fn cmd_pack(c: &mut Ctx) -> Result<(), String> {
         p.firm,
         p.title,
         p.url,
-        p.location.as_deref().unwrap_or("-"),
+        p.location.as_deref().map(dedupe_location).as_deref().unwrap_or("-"),
         p.source,
         p.published_at.as_deref().unwrap_or("-")
     );
