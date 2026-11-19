@@ -107,6 +107,34 @@ fn list_claim_item(line: &str) -> Option<String> {
 /// (id, lowercase aliases, possessed).
 pub type Skill = (String, Vec<String>, bool);
 
+/// Spellings of one skill. A possessed spelling covers the others, so a vocab
+/// copy of the same skill is not also a penalty.
+const SYNONYMS: &[&[&str]] = &[
+    &["postgres", "postgresql", "supabase"],
+    &["typescript", "ts"],
+    &["node", "node.js", "nodejs"],
+    &["react", "react.js", "reactjs"],
+];
+
+fn expand_aliases(al: &mut Vec<String>) {
+    let mut extra = vec![];
+    for group in SYNONYMS {
+        if al.iter().any(|a| group.contains(&a.as_str())) {
+            extra.extend(group.iter().map(|s| (*s).to_string()));
+        }
+    }
+    al.extend(extra);
+    al.sort();
+    al.dedup();
+}
+
+fn same_skill(a: &[String], b: &[String]) -> bool {
+    SYNONYMS.iter().any(|g| {
+        let hit = |xs: &[String]| xs.iter().any(|x| g.contains(&x.as_str()));
+        hit(a) && hit(b)
+    })
+}
+
 /// Same return as `Scorer::role_fit`: (value 0-1, basis, required/nice skill lists).
 pub fn role_fit_from_parts(
     title: &str,
@@ -192,6 +220,9 @@ pub fn lexicon(
             al.as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_lowercase)).collect();
         skills.push((id.clone(), al, false));
     }
+    for (_, al, _) in skills.iter_mut() {
+        expand_aliases(al);
+    }
     if let Some(claims) = claims {
         let hay = format!(" {} ", claim_entries(claims).to_lowercase());
         for (id, aliases, mine) in skills.iter_mut() {
@@ -199,6 +230,13 @@ pub fn lexicon(
                 *mine = true;
                 ids.insert(id.clone());
             }
+        }
+    }
+    let possessed: Vec<Vec<String>> = skills.iter().filter(|(_, _, mine)| *mine).map(|(_, al, _)| al.clone()).collect();
+    for (id, al, mine) in skills.iter_mut() {
+        if !*mine && possessed.iter().any(|p| same_skill(p, al)) {
+            *mine = true;
+            ids.insert(id.clone());
         }
     }
     Ok((skills, ids))

@@ -53,8 +53,8 @@ export function plan(fields, answers, opts = {}) {
       continue;
     }
     const raw = String(answers.fields[k]);
-    const value = f.kind === "radio" || f.kind === "select" ? raw : httpsUrl(raw);
-    if ((f.kind === "radio" || f.kind === "select") && !(f.options || []).some((o) => norm(o) === norm(raw))) {
+    const value = f.kind === "radio" || f.kind === "select" || f.kind === "multi" ? raw : httpsUrl(raw);
+    if ((f.kind === "radio" || f.kind === "select" || f.kind === "multi") && !(f.options || []).some((o) => norm(o) === norm(raw))) {
       stops.push(`answer for ${q} is not one of the form's option(s) [${(f.options || []).join(" / ")}]`);
       continue;
     }
