@@ -44,7 +44,7 @@ export function plan(fields, answers, opts = {}) {
       continue;
     }
     const value = String(answers.fields[k]);
-    if ((f.kind === "radio" || f.kind === "select") && !(f.options || []).some((o) => norm(o) === norm(value))) {
+    if ((f.kind === "radio" || f.kind === "select" || f.kind === "multi") && !(f.options || []).some((o) => norm(o) === norm(value))) {
       stops.push(`answer for ${q} is not one of the form's option(s) [${(f.options || []).join(" / ")}]`);
       continue;
     }
