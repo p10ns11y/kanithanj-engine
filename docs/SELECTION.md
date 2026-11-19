@@ -61,7 +61,7 @@ The history gate in this select lane still matches a case-folded firm name plus 
 
 When a URL is not an Ashby, Greenhouse, Lever or Workable board, ingest can scrape it with Firecrawl (`POST https://api.firecrawl.dev/v2/scrape`). This is a fallback, not a replacement for board APIs.
 
-- Key: `FIRECRAWL_API_KEY` from the environment only. Missing or empty fails; there is no keyless path. The key is never logged or written to disk.
+- Key: `FIRECRAWL_API_KEY` from the environment only, and only when the page has no embedded job data (JSON-LD JobPosting, or Teamtailor or Ashby page state). The key is never logged or written to disk.
 - Request body: the public posting URL, `formats` (markdown plus optional JSON), and a fixed extract prompt. No resume, profile, claims or history.
 - Title, location and description come from the markdown, deterministically (first useful heading; a labeled `Location:` line). The JSON extract is stored as `extract_hint` and is never used for fit scoring, eligibility, or the same-firm reject rule. An extract can answer a hiring-scope question with an equal-opportunity sentence, so it is not a fact source.
 - Raw markdown is written under `--evidence-dir` as `<sha256>.md`. The posting records that path and hash.
@@ -70,7 +70,8 @@ When a URL is not an Ashby, Greenhouse, Lever or Workable board, ingest can scra
 ## Commands
 
 ```
-kanithanj ingest --run <id> --pull <pull.json> --source-rank <source_rank.csv>
+kanithanj ingest --run <id> --pull <pull.json>
+`--source-rank` defaults to the bundled source_rank.csv. A `--pull` file may be the pull.py shape or a saved Ashby, Greenhouse or Lever `jobs[]` board.
 kanithanj ingest --run <id> --url <career-page-url> --evidence-dir <dir> [--firm Acme]
 kanithanj select --run <id> --config contract/fixtures/selection --private <box private.json> [--top 5]
 kanithanj select-eval --config contract/fixtures/selection --private <box private.json> --outcomes <box outcomes.json>

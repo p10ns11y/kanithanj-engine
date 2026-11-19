@@ -152,6 +152,22 @@ const COUNTRIES: [(&str, &str); 14] = [
     ("europe", "EU"),
 ];
 
+/// Drop a location part that repeats an earlier part. "Stockholm, Stockholm, Sweden" is "Stockholm, Sweden".
+pub fn dedupe_location(loc: &str) -> String {
+    let mut out: Vec<&str> = vec![];
+    for part in loc.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if out.iter().any(|p| p.eq_ignore_ascii_case(part)) {
+            continue;
+        }
+        out.push(part);
+    }
+    out.join(", ")
+}
+
 fn country(loc: Option<&str>) -> Option<String> {
     let l = loc?.to_lowercase();
     COUNTRIES.iter().find(|(k, _)| l.contains(k)).map(|(_, v)| v.to_string())
@@ -356,7 +372,7 @@ fn board_row(r: &Value, fetched_at: &str) -> Result<Posting, String> {
         Some(d) => Some(board_date(&d)?),
         None => None,
     };
-    let location = txt("location");
+    let location = txt("location").map(|l| dedupe_location(&l));
     let remote = location.as_deref().filter(|l| l.to_lowercase().contains("remote")).map(|_| true);
     let pid = format!("p-{}", &sha256_hex(&normalise_url(&url))[..12]);
     Ok(Posting {

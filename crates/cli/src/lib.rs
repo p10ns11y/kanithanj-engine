@@ -7,11 +7,11 @@ use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, Drop, DropReason, HistoryRow, Note, Profile};
-use kanithanj_core::select::ingest::{ingest, ingest_scrape};
+use kanithanj_core::select::ingest::{ats_board_of, ingest, ingest_page};
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::select::text_fit::components_markdown;
 use kanithanj_core::session::Session;
-use kanithanj_core::sweep::{load_postings, sweep_config, Posting};
+use kanithanj_core::sweep::{dedupe_location, load_postings, sweep_config, Posting};
 use kanithanj_core::time::parse_ts;
 use kanithanj_core::why::why_reasons;
 use kanithanj_s1::provider::{get, FieldType};
@@ -21,6 +21,8 @@ use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub mod answers;
+pub mod check;
 pub mod firecrawl;
 
 pub mod a2a;
@@ -159,7 +161,8 @@ enum Cmd {
         run: String,
         #[arg(long, required_unless_present = "url")]
         pull: Option<PathBuf>,
-        #[arg(long, required_unless_present = "url")]
+        /// Source ranking CSV. Defaults to the bundled source_rank.csv.
+        #[arg(long)]
         source_rank: Option<PathBuf>,
         /// Public career-page URL with no Ashby, Greenhouse, Lever or Workable board.
         #[arg(long, conflicts_with = "pull", requires = "evidence_dir")]
@@ -170,6 +173,9 @@ enum Cmd {
         /// Directory for the raw markdown evidence file.
         #[arg(long)]
         evidence_dir: Option<PathBuf>,
+        /// Saved page HTML. Embedded job data is read from it before any scrape.
+        #[arg(long)]
+        html: Option<PathBuf>,
     },
     /// Gate, score and explain the ingested postings. --private is a box path (work rights, history); config is public.
     Select {
@@ -267,7 +273,7 @@ enum Cmd {
     Today {
         #[arg(long)]
         run: String,
-        /// Hard-rule profile; default <data-dir>/profile.json.
+        /// Hard-rule profile. Default: <data-dir>/profile.json, else the built-in default (max_age_days 21, daily_cap 3).
         #[arg(long)]
         profile: Option<PathBuf>,
         /// Real-data dir outside the repo (or $KANITHANJ_DATA_DIR): postings/profile/history/scores.json.
@@ -315,8 +321,8 @@ enum Cmd {
     /// Prepare the application pack for the approved posting (alias: prepare).
     #[command(alias = "prepare")]
     Pack {
-        #[arg(long)]
-        run: String,
+        #[arg(long, required_unless_present = "submit_ready")]
+        run: Option<String>,
         /// Claims markdown for text_fit. See `prepare_fit::claims_path` for resolution order.
         #[arg(long)]
         claims: Option<PathBuf>,
@@ -335,6 +341,15 @@ enum Cmd {
         /// Why a blocked company and role is packed anyway, or why the ledger check is skipped.
         #[arg(long)]
         reason: Option<String>,
+        /// Write a one-page submit sheet from --form and --cv. Does not need a run.
+        #[arg(long)]
+        submit_ready: bool,
+        #[arg(long, required_if_eq("submit_ready", "true"))]
+        form: Option<PathBuf>,
+        #[arg(long)]
+        cv: Option<PathBuf>,
+        #[arg(long, required_if_eq("submit_ready", "true"))]
+        out: Option<PathBuf>,
     },
     /// Compare one company and role with the ledger and the confirmation index.
     Dedupe {
@@ -359,6 +374,15 @@ enum Cmd {
         skip_dedupe: bool,
         #[arg(long)]
         reason: Option<String>,
+    },
+    /// Map each form field to a CV fact. Each answer names its source.
+    Answers {
+        #[arg(long)]
+        form: PathBuf,
+        #[arg(long)]
+        cv: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Record that you submitted (alias: submitted); --not-yet sets a follow-up.
     #[command(alias = "submitted")]
@@ -417,6 +441,17 @@ enum Cmd {
     Followups {
         #[arg(long)]
         due_by: Option<String>,
+    },
+    /// Save one posting and its form definition. Read-only. Pass --posting and --form to skip the network.
+    Check {
+        #[arg(long)]
+        url: String,
+        #[arg(long)]
+        posting: Option<PathBuf>,
+        #[arg(long)]
+        form: Option<PathBuf>,
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Validate a JSONL file against the contract (events, or actions with --actions).
     Validate {
@@ -711,8 +746,13 @@ fn cmd_dedupe(g: &Gate<'_>, ledger: Option<&Path>, confirmations: Option<&Path>,
     Ok(text)
 }
 
-fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: &Path) -> Result<(), String> {
-    let csv = std::fs::read_to_string(rank).map_err(|e| format!("{}: {e}", rank.display()))?;
+const BUNDLED_SOURCE_RANK: &str = include_str!("../../../contract/fixtures/selection/source_rank.csv");
+
+fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: Option<&Path>) -> Result<(), String> {
+    let csv = match rank {
+        Some(p) => std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?,
+        None => BUNDLED_SOURCE_RANK.to_string(),
+    };
     c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "pull"})))?;
     let r = ingest(&read_json(pull)?, &csv)?;
     let sources: Vec<Value> = r
@@ -736,17 +776,47 @@ fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_ingest_scrape(c: &mut Ctx, url: &str, firm: Option<&str>, evidence_dir: &Path) -> Result<(), String> {
-    c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "firecrawl:scrape", "url": url})))?;
+fn read_page(url: &str, html: Option<&Path>) -> Result<String, String> {
+    if let Some(p) = html {
+        return std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    }
+    let out = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "20", url])
+        .output()
+        .map_err(|e| format!("page fetch: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("page fetch failed ({})", out.status));
+    }
+    String::from_utf8(out.stdout).map_err(|e| format!("page fetch: {e}"))
+}
+
+fn cmd_ingest_scrape(
+    c: &mut Ctx,
+    url: &str,
+    firm: Option<&str>,
+    evidence_dir: &Path,
+    html: Option<&Path>,
+) -> Result<(), String> {
+    // Known ATS boards are pulled, not scraped. Refuse before any network call.
+    // --html still allows embedded job data from a saved page.
+    if html.is_none() {
+        if let Some(name) = ats_board_of(url) {
+            return Err(format!("URL is a known {name} board; use the ATS pull ingest, not Firecrawl scrape"));
+        }
+    }
+    let page = read_page(url, html)?;
+    let embedded = page.contains("JobPosting") || page.contains("applicationForm") || page.contains("questions");
+    c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "embedded", "url": url})))?;
     let key = std::env::var("FIRECRAWL_API_KEY").unwrap_or_default();
-    let r = ingest_scrape(url, firm, &c.now, evidence_dir, &key, &crate::firecrawl::CurlScrape)?;
-    let d = json!({"accepted": r.postings.len(), "source": "firecrawl:scrape", "duplicates": r.duplicates.len()});
+    let r = ingest_page(url, firm, &c.now, evidence_dir, Some(&page), &key, &crate::firecrawl::CurlScrape)?;
+    let source = r.postings.first().map(|p| p.source.as_str()).unwrap_or("embedded");
+    let d = json!({"accepted": r.postings.len(), "source": source, "duplicates": r.duplicates.len(), "embedded_hint": embedded});
     c.emit(c.ev("find", "done").model("det:ingest@1").data(d))?;
     c.save("sources.json", &json!(r.sources))?;
     c.save("duplicates.json", &json!(r.duplicates))?;
     c.save("postings.json", &json!(r.postings))?;
     let ev = r.postings.first().and_then(|p| p.evidence_path.as_deref()).unwrap_or("-");
-    let _ = writeln!(c.out, "{} posting from firecrawl:scrape, evidence: {ev}", r.postings.len());
+    let _ = writeln!(c.out, "{} posting from {source}, evidence: {ev}", r.postings.len());
     Ok(())
 }
 
@@ -843,7 +913,7 @@ fn dedupe_drop_detail(text: &str) -> String {
     }
 }
 
-fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
+fn cmd_today(c: &mut Ctx, profile: Option<&Path>, t: &TodayOpts) -> Result<(), String> {
     let skip_reason = if t.skip_dedupe {
         Some(clean_reason(t.reason, "dedupe: --skip-dedupe needs a reason")?)
     } else {
@@ -870,7 +940,20 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
         }
         None => load_postings(&c.load("postings.json")?.unwrap_or(json!([])), &c.now)?.0,
     };
-    let prof_v = read_json(profile)?;
+    let (prof_v, label) = match profile {
+        Some(p) => (read_json(p)?, format!("profile: {}", p.display())),
+        None => {
+            let d = Profile::default();
+            (
+                serde_json::to_value(&d).map_err(|e| e.to_string())?,
+                format!(
+                    "profile: default (max_age_days {}, daily_cap {}, max_active_per_firm {}, reject_window_days {})",
+                    d.max_age_days, d.daily_cap, d.max_active_per_firm, d.reject_window_days
+                ),
+            )
+        }
+    };
+    let _ = writeln!(c.out, "{label}");
     let prof: Profile = serde_json::from_value(prof_v.clone()).map_err(|e| e.to_string())?;
     c.save("profile.json", &prof_v)?;
     let hist: Vec<HistoryRow> = match history {
@@ -972,8 +1055,14 @@ fn cmd_today(c: &mut Ctx, profile: &Path, t: &TodayOpts) -> Result<(), String> {
     }
     c.emit(c.ev("pick", "needs_user").model("det:rules@1").data(d))?;
     for p in &o.survivors {
-        let _ =
-            writeln!(c.out, "  {}  {} — {} ({})", p.posting_id, p.firm, p.title, p.location.as_deref().unwrap_or("-"));
+        let _ = writeln!(
+            c.out,
+            "  {}  {} — {} ({})",
+            p.posting_id,
+            p.firm,
+            p.title,
+            p.location.as_deref().map(dedupe_location).as_deref().unwrap_or("-")
+        );
     }
     if o.drops.len() <= 20 {
         for d in &o.drops {
@@ -1120,7 +1209,7 @@ fn cmd_pack(
         p.firm,
         p.title,
         p.url,
-        p.location.as_deref().unwrap_or("-"),
+        p.location.as_deref().map(dedupe_location).as_deref().unwrap_or("-"),
         p.source,
         p.published_at.as_deref().unwrap_or("-")
     );
@@ -1139,6 +1228,13 @@ fn cmd_pack(
     let form = if form_path.exists() { Some(read_json(&form_path)?) } else { None };
     let (form_text, n_fields) = pack_sections::form_section(&pid, form.as_ref());
     let mut files = vec![format!("packs/{}/PACK.md", c.run_id)];
+    if let Some(f) = form.as_ref() {
+        let stored = pack_sections::stored_form(f);
+        let form_out = out.with_file_name("form.json");
+        std::fs::write(&form_out, serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())? + "\n")
+            .map_err(|e| e.to_string())?;
+        files.push(format!("packs/{}/form.json", c.run_id));
+    }
     let (cv_text, cvj) = match cv_choose::chosen(&c.home) {
         cv_choose::ChosenCv::Ok(ch) => {
             std::fs::copy(&ch.pdf, out.with_file_name("cv.pdf")).map_err(|e| e.to_string())?;
@@ -1417,7 +1513,7 @@ fn cmd_demo(home: &Path, now: &str, run: &str, f: &Path) -> Result<String, Strin
     let ledger = f.join("ledger.jsonl");
     cmd_today(
         &mut c,
-        &f.join("profile.json"),
+        Some(&f.join("profile.json")),
         &TodayOpts {
             history: Some(&h),
             history_source: "flag",
@@ -1528,7 +1624,7 @@ fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
         None => (None, "none"),
     };
     let (ps, sc) = (pick(postings, "postings.json"), pick(scores, "scores.json"));
-    let prof = pick(profile, "profile.json").ok_or("today: --profile or --data-dir needed")?;
+    let prof = pick(profile, "profile.json");
     let o = TodayOpts {
         history: h,
         history_source: source,
@@ -1542,7 +1638,7 @@ fn dispatch_today(c: &mut Ctx, cmd: &Cmd) -> Result<(), String> {
         skip_dedupe: *skip_dedupe,
         reason: reason.as_deref(),
     };
-    cmd_today(c, &prof, &o)
+    cmd_today(c, prof.as_deref(), &o)
 }
 
 /// `why`: rules-only reasons when the id is in the data dir's queue, else the run store.
@@ -1710,6 +1806,17 @@ pub fn run(args: &[&str]) -> Result<String, String> {
                 *skip_dedupe,
             );
         }
+        Cmd::Answers { form, cv, out } => return answers::write_answers(form, cv, out),
+        Cmd::Pack { submit_ready: true, form, cv, out, .. } => {
+            return answers::write_sheet(
+                form.as_deref().ok_or("pack: --form is required")?,
+                cv.as_deref(),
+                out.as_deref().ok_or("pack: --out is required")?,
+            );
+        }
+        Cmd::Check { url, posting, form, out } => {
+            return check::write_evidence(url, posting.as_deref(), form.as_deref(), out);
+        }
         Cmd::Extract { file, schema, provider } => return cmd_extract(file, schema, provider),
         Cmd::Cv { cv } => match cv {
             CvCmd::Choose { pdf } => {
@@ -1794,12 +1901,12 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         | Cmd::Ingest { run, .. }
         | Cmd::Today { run, .. }
         | Cmd::Approve { run, .. }
-        | Cmd::Pack { run, .. }
         | Cmd::Confirm { run, .. }
         | Cmd::Steer { run, .. }
         | Cmd::Status { run }
         | Cmd::Why { run, .. }
         | Cmd::Apply { run } => open(run)?,
+        Cmd::Pack { run, .. } => open(run.as_deref().ok_or("pack: --run is required")?)?,
     };
     c.claims = match &cli.cmd {
         Cmd::Approve { claims, .. } | Cmd::Pack { claims, .. } | Cmd::Why { claims, .. } => claims.clone(),
@@ -1810,15 +1917,14 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Select { config, private, top, general, .. } => {
             cmd_select(&mut c, config, private, *top, general.as_deref())?
         }
-        Cmd::Ingest { pull, source_rank, url, firm, evidence_dir, .. } => match (pull, url) {
-            (Some(pull), None) => {
-                cmd_ingest(&mut c, pull, source_rank.as_ref().ok_or("ingest: --source-rank is required with --pull")?)?
-            }
+        Cmd::Ingest { pull, source_rank, url, firm, evidence_dir, html, .. } => match (pull, url) {
+            (Some(pull), None) => cmd_ingest(&mut c, pull, source_rank.as_deref())?,
             (None, Some(url)) => cmd_ingest_scrape(
                 &mut c,
                 url,
                 firm.as_deref(),
                 evidence_dir.as_ref().ok_or("ingest: --evidence-dir is required with --url")?,
+                html.as_deref(),
             )?,
             _ => return Err("ingest: pass --pull and --source-rank, or --url and --evidence-dir".into()),
         },
@@ -1835,6 +1941,8 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Demo { .. }
         | Cmd::Serve { .. }
         | Cmd::Followups { .. }
+        | Cmd::Answers { .. }
+        | Cmd::Check { .. }
         | Cmd::SelectEval { .. }
         | Cmd::Score { .. }
         | Cmd::Validate { .. }
