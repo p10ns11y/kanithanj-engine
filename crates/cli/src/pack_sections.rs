@@ -59,8 +59,44 @@ pub fn fit_section(row: Option<(usize, usize, &Value)>) -> (String, Value) {
     }
 }
 
-/// `form` = captured `forms/<posting_id>.json`: {source, fetched_at, fields:[{label,type,required}]}.
+/// Ashby posting API (`applicationForm`) -> the form file `pack` reads.
+pub fn capture_ashby(def: &Value, fetched_at: &str) -> Option<Value> {
+    let root = def.pointer("/data/jobPosting/applicationForm").or_else(|| def.get("applicationForm"))?;
+    let mut fields = vec![];
+    for section in root["sections"].as_array().into_iter().flatten() {
+        for entry in section["fieldEntries"].as_array().into_iter().flatten() {
+            let f = &entry["field"];
+            let label = f["title"].as_str().unwrap_or("").trim();
+            if label.is_empty() {
+                continue;
+            }
+            let options: Vec<&str> = f["selectableValues"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v["label"].as_str().or_else(|| v["value"].as_str()))
+                .collect();
+            fields.push(serde_json::json!({
+                "label": label,
+                "type": f["type"].as_str().unwrap_or("String"),
+                "required": entry["isRequired"].as_bool().unwrap_or(false),
+                "options": options,
+            }));
+        }
+    }
+    if fields.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({"source": "ashby", "fetched_at": fetched_at, "fields": fields}))
+}
+
+/// `form` = captured `forms/<posting_id>.json`: {source, fetched_at, fields:[{label,type,required}]},
+/// or the Ashby posting API form definition.
 pub fn form_section(posting_id: &str, form: Option<&Value>) -> (String, usize) {
+    let captured = form
+        .filter(|f| f.get("fields").is_none())
+        .and_then(|f| capture_ashby(f, f["fetched_at"].as_str().unwrap_or("unknown time")));
+    let form = captured.as_ref().or(form);
     let fields = form.and_then(|f| f["fields"].as_array());
     let Some((f, fields)) = form.zip(fields) else {
         return (format!("## Form fields to fill\n\n- Unknown: no form capture at forms/{posting_id}.json\n"), 0);
@@ -76,4 +112,30 @@ pub fn form_section(posting_id: &str, form: Option<&Value>) -> (String, usize) {
             writeln!(s, "- [ ] {} ({}, {req})", x["label"].as_str().unwrap_or("?"), x["type"].as_str().unwrap_or("?"));
     }
     (s, fields.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ashby_api_form_is_the_file_pack_reads() {
+        let api = serde_json::json!({
+            "data": {"jobPosting": {"applicationForm": {"sections": [{"fieldEntries": [
+                {"isRequired": true, "field": {"type": "ValueSelect", "title": "Authorized to work here?", "selectableValues": [{"label": "Yes"}, {"label": "No"}]}},
+                {"isRequired": false, "field": {"type": "MultiValueSelect", "title": "Languages", "selectableValues": [{"label": "Rust"}, {"label": "Go"}]}},
+                {"isRequired": true, "field": {"type": "String", "title": "Preferred name"}}
+            ]}]}}}
+        });
+        let (text, n) = form_section("northwind", Some(&api));
+        assert_eq!(n, 3, "{text}");
+        assert!(!text.contains("no form capture"), "{text}");
+        assert!(
+            text.contains("Preferred name") && text.contains("ValueSelect") && text.contains("MultiValueSelect"),
+            "{text}"
+        );
+        let file = capture_ashby(&api, "2026-11-18T12:00:00+00:00").unwrap();
+        assert_eq!(file["source"], "ashby");
+        assert_eq!(file["fields"][0]["options"], serde_json::json!(["Yes", "No"]));
+    }
 }
