@@ -3,6 +3,7 @@
 //! an approved, signed, unchanged manifest entry for this pack. Default is dry-run.
 use crate::{ledger, manifest, pack, rails};
 use chrono::{DateTime, FixedOffset};
+use kanithanj_core::dedupe;
 use std::path::{Path, PathBuf};
 
 pub const LIVE_ENV: &str = "KANITHANJ_LIVE_SUBMIT";
@@ -20,6 +21,8 @@ pub struct Input<'a> {
     pub audit: &'a dyn crate::audit::AuditSource,
     /// Live: token of the submit lock on the ledger (see lock.rs).
     pub lock_token: Option<&'a str>,
+    /// ATS confirmation mail metadata (JSONL). A given file that cannot be read stops the gate.
+    pub confirmations: Option<&'a Path>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -55,6 +58,7 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         }
         Ok(ledger::Admit::New) => {}
     }
+    stops.extend(pair_stops(i, &p)?);
     if let rails::Verdict::Stop(m) = rails::check(&ledger::sent_history(&rows), &p.company, i.now, killed) {
         stops.push(m);
     }
@@ -83,6 +87,31 @@ pub fn check(i: &Input) -> Result<Outcome, String> {
         approved_link,
         live_blockers,
     })
+}
+
+/// Same company + role check as the pack gate (core `dedupe::judge`): a repost or another
+/// board's link for a pair already applied to stops here too.
+fn pair_stops(i: &Input, p: &pack::Pack) -> Result<Vec<String>, String> {
+    let read = |path: &Path| std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()));
+    let ledger = match i.ledger {
+        Some(l) if l.is_file() => dedupe::parse_ledger(&read(l)?)?,
+        _ => vec![],
+    };
+    let confirmations = match i.confirmations {
+        Some(c) => dedupe::parse_confirmations(&read(c)?)?,
+        None => vec![],
+    };
+    let v = dedupe::judge(&dedupe::Query {
+        company: &p.company,
+        role: &p.role,
+        evergreen: false,
+        ledger: &ledger,
+        confirmations: &confirmations,
+    });
+    Ok(v.blocks
+        .iter()
+        .map(|b| format!("already applied: {} / {} ({}, {} on {})", p.company, p.role, b.reason, b.source, b.date))
+        .collect())
 }
 
 fn ledger_rows(l: Option<&Path>, notes: &mut Vec<String>) -> Result<Vec<ledger::Row>, String> {
@@ -235,6 +264,7 @@ mod tests {
             live_env: env,
             audit: &f.audit,
             lock_token: Some(&f.token),
+            confirmations: None,
         }
     }
 
@@ -274,6 +304,27 @@ mod tests {
         );
         let o = check(&input(&f, &[], false, None)).unwrap();
         assert!(!o.ok && o.stops.iter().any(|s| s.contains("duplicate")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn same_company_and_role_on_another_link_stops() {
+        let f = fx(
+            r#"{"company":"Acme","role":"Senior Product Engineer","link":"https://jobs.example.test/acme/repost-1","status":"submitted","submit_time":"2026-10-20T10:00:00+02:00","cv_version":"v1"}"#,
+            "approve",
+        );
+        let o = check(&input(&f, &[], false, None)).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("already applied")), "{:?}", o.stops);
+    }
+
+    #[test]
+    fn a_confirmation_for_the_same_pair_stops() {
+        let f = fx("", "approve");
+        let c = f.ledger.with_file_name("confirmations.jsonl");
+        std::fs::write(&c, r#"{"company":"Acme","role":"Senior Product Engineer","ats":"ashby","received":"2026-10-20","message_id":"msg-synthetic-1"}"#).unwrap();
+        let mut i = input(&f, &[], false, None);
+        i.confirmations = Some(&c);
+        let o = check(&i).unwrap();
+        assert!(!o.ok && o.stops.iter().any(|s| s.contains("already applied")), "{:?}", o.stops);
     }
 
     #[test]

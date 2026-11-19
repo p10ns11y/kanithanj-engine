@@ -239,6 +239,7 @@ fn run() -> Result<i32, String> {
             };
             let kills = kill_files(kill);
             let env = std::env::var(gate::LIVE_ENV).ok();
+            let confirmations = confirmations_path();
             let o = gate::check(&gate::Input {
                 pack_dir: &pack,
                 ledger: ledger.as_deref(),
@@ -249,6 +250,7 @@ fn run() -> Result<i32, String> {
                 live_env: env.as_deref(),
                 audit: src.as_ref(),
                 lock_token: lock_token.as_deref(),
+                confirmations: confirmations.as_deref(),
             })?;
             let mut o = o;
             o.audit_store = store_label;
@@ -283,6 +285,11 @@ fn run() -> Result<i32, String> {
     }
 }
 
+/// ATS confirmation metadata from $KANITHANJ_CONFIRMATIONS, as the pack gate reads it.
+fn confirmations_path() -> Option<PathBuf> {
+    std::env::var_os("KANITHANJ_CONFIRMATIONS").filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
 fn cmd_preview(c: Cmd) -> Result<i32, String> {
     let Cmd::Preview { roots, order, ledger, out, audits, manifest: prior } = c else { unreachable!() };
     let prior = prior.as_deref().map(read_manifest).transpose()?;
@@ -296,6 +303,7 @@ fn cmd_preview(c: Cmd) -> Result<i32, String> {
     };
     let (packs, missing) = preview::apply_order(packs, &order);
     let kills = kill_files(vec![]);
+    let confirmations = confirmations_path();
     let t = now();
     let mut cards = Vec::new();
     for p in packs {
@@ -309,6 +317,7 @@ fn cmd_preview(c: Cmd) -> Result<i32, String> {
             live_env: None,
             audit: src.as_ref(),
             lock_token: None,
+            confirmations: confirmations.as_deref(),
         })?;
         let (audit, audit_error) = match src.status(&p.audit_key(), t) {
             Ok(i) => (i, None),
