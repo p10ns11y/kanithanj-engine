@@ -291,12 +291,230 @@ pub trait ScrapeTransport {
     fn post_scrape(&self, endpoint: &str, api_key: &str, body: &Value) -> Result<Value, String>;
 }
 
-/// Accept a non-empty `FIRECRAWL_API_KEY` value. Missing or blank fails; there is no keyless path.
+/// Accept a non-empty `FIRECRAWL_API_KEY` value. Missing or blank fails.
+/// Call this only after [`ingest_embedded`] found no job on the page.
 pub fn require_firecrawl_key(raw: Option<&str>) -> Result<String, String> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
         Some(k) => Ok(k.to_string()),
-        None => Err("FIRECRAWL_API_KEY is not set; scrape fallback needs a key (no keyless path)".into()),
+        None => {
+            Err("FIRECRAWL_API_KEY is not set; scrape fallback needs a key (no embedded job data on the page)".into())
+        }
     }
+}
+
+const EMBEDDED_SOURCE: &str = "embedded";
+
+/// Read a job from page HTML: JSON-LD JobPosting, or Ashby or Teamtailor state embedded in a script.
+/// `Ok(None)` means the page has no such job, so the caller may fall back to Firecrawl.
+pub fn ingest_embedded(
+    url: &str,
+    html: &str,
+    firm: Option<&str>,
+    fetched_at: &str,
+    evidence_dir: &Path,
+) -> Result<Option<IngestReport>, String> {
+    let Some(job) = embedded_job(html) else { return Ok(None) };
+    let url = url.trim();
+    let firm = match firm.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(f) => f.to_string(),
+        None => job.firm.clone().filter(|s| !s.is_empty()).unwrap_or(firm_from_url(url)?),
+    };
+    std::fs::create_dir_all(evidence_dir).map_err(|e| format!("{}: {e}", evidence_dir.display()))?;
+    let body = if job.description.is_empty() { job.title.clone() } else { job.description.clone() };
+    let evidence_sha256 = sha256_hex(&body);
+    let evidence_path = evidence_dir.join(format!("{evidence_sha256}.md"));
+    std::fs::write(&evidence_path, &body).map_err(|e| format!("{}: {e}", evidence_path.display()))?;
+    let nurl = normalise_url(url);
+    let tail: String = sha256_hex(&nurl).chars().take(10).collect();
+    let posting = Posting {
+        posting_id: format!("{firm}-{tail}"),
+        url: nurl,
+        firm,
+        title: job.title,
+        source: EMBEDDED_SOURCE.into(),
+        fetched_at: fetched_at.into(),
+        content_hash: sha256_hex(&body),
+        open: true,
+        published_at: None,
+        location: None,
+        country: None,
+        remote: None,
+        work_permit: None,
+        description: Some(body),
+        published_at_source: None,
+        remote_from_se: None,
+        evidence_path: Some(evidence_path.to_string_lossy().into_owned()),
+        evidence_sha256: Some(evidence_sha256),
+        extract_hint: job.hint,
+    };
+    Ok(Some(IngestReport {
+        postings: vec![posting],
+        sources: vec![SourceStat {
+            name: "Embedded job data".into(),
+            kind: "page".into(),
+            tier: "official".into(),
+            boards_ok: 1,
+            boards_total: 1,
+            roles: 1,
+            reliability: None,
+            reliability_basis: "job data embedded in the page, not a scrape".into(),
+            yield_estimate: "n/a".into(),
+            yield_is_estimate: false,
+            yield_basis: "JSON-LD JobPosting or ATS page state".into(),
+        }],
+        ..IngestReport::default()
+    }))
+}
+
+struct EmbeddedJob {
+    title: String,
+    description: String,
+    firm: Option<String>,
+    hint: Option<Value>,
+}
+
+fn embedded_job(html: &str) -> Option<EmbeddedJob> {
+    for body in script_bodies(html) {
+        let trimmed = json_slice(body);
+        let Ok(v) = serde_json::from_str::<Value>(trimmed) else { continue };
+        if let Some(job) = job_in(&v) {
+            return Some(job);
+        }
+    }
+    None
+}
+
+fn script_bodies(html: &str) -> Vec<&str> {
+    let mut out = vec![];
+    let mut rest = html;
+    loop {
+        let lower = rest.to_ascii_lowercase();
+        let Some(start) = lower.find("<script") else { break };
+        let after = &rest[start..];
+        let Some(gt) = after.find('>') else { break };
+        let body = &after[gt + 1..];
+        let lower_body = body.to_ascii_lowercase();
+        let Some(end) = lower_body.find("</script>") else { break };
+        out.push(&body[..end]);
+        rest = &body[end + "</script>".len()..];
+    }
+    out
+}
+
+fn json_slice(body: &str) -> &str {
+    let t = body.trim().trim_end_matches(';').trim();
+    let start = t.find(['{', '[']).unwrap_or(0);
+    let end = t.rfind(['}', ']']).map(|i| i + 1).unwrap_or(t.len());
+    if start < end {
+        &t[start..end]
+    } else {
+        t
+    }
+}
+
+fn job_in(v: &Value) -> Option<EmbeddedJob> {
+    match v {
+        Value::Array(a) => a.iter().find_map(job_in),
+        Value::Object(o) => {
+            if let Some(graph) = o.get("@graph") {
+                if let Some(job) = job_in(graph) {
+                    return Some(job);
+                }
+            }
+            let typ = o.get("@type").and_then(|t| t.as_str()).unwrap_or("");
+            let is_job = typ == "JobPosting" || o.contains_key("applicationForm") || o.contains_key("questions");
+            let title = o.get("title").and_then(|t| t.as_str()).map(str::trim).filter(|s| !s.is_empty());
+            if is_job {
+                if let Some(title) = title {
+                    let description = o
+                        .get("description")
+                        .or_else(|| o.get("descriptionHtml"))
+                        .or_else(|| o.get("descriptionPlain"))
+                        .and_then(|d| d.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let firm = o
+                        .get("hiringOrganization")
+                        .and_then(|h| h.get("name"))
+                        .and_then(|n| n.as_str())
+                        .map(str::to_string);
+                    let fields = classified_fields(v);
+                    let hint = if fields.is_empty() { None } else { Some(json!({"fields": fields})) };
+                    return Some(EmbeddedJob { title: title.to_string(), description, firm, hint });
+                }
+            }
+            o.values().find_map(job_in)
+        }
+        _ => None,
+    }
+}
+
+fn classified_fields(v: &Value) -> Vec<Value> {
+    let mut out = vec![];
+    collect_fields(v, &mut out);
+    out.sort_by(|a, b| a["label"].as_str().unwrap_or("").cmp(b["label"].as_str().unwrap_or("")));
+    out.dedup_by(|a, b| a["label"] == b["label"]);
+    out
+}
+
+fn collect_fields(v: &Value, out: &mut Vec<Value>) {
+    match v {
+        Value::Array(a) => {
+            for x in a {
+                collect_fields(x, out);
+            }
+        }
+        Value::Object(o) => {
+            let kind = o.get("type").or_else(|| o.get("kind")).and_then(|k| k.as_str()).unwrap_or("");
+            let label = o
+                .get("label")
+                .or_else(|| o.get("question"))
+                .or_else(|| o.get("title"))
+                .or_else(|| o.get("field").and_then(|f| f.get("title")))
+                .and_then(|s| s.as_str())
+                .unwrap_or("")
+                .trim();
+            if !kind.is_empty() && !label.is_empty() {
+                if let Some(class) = field_class(label, kind) {
+                    out.push(json!({"label": label, "type": kind, "class": class}));
+                }
+            }
+            for x in o.values() {
+                collect_fields(x, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Teamtailor phone fields are typed by him. Consent fields are his decision.
+fn field_class(label: &str, kind: &str) -> Option<&'static str> {
+    let s = format!("{label} {kind}").to_lowercase();
+    if s.contains("phone") || s.contains("telephone") || kind.eq_ignore_ascii_case("tel") {
+        Some("he types")
+    } else if s.contains("consent") || s.contains("privacy") || s.contains("agree") {
+        Some("he decides")
+    } else {
+        None
+    }
+}
+
+/// Embedded job data first. Firecrawl, and its key, only when the page has none.
+pub fn ingest_page(
+    url: &str,
+    firm: Option<&str>,
+    fetched_at: &str,
+    evidence_dir: &Path,
+    html: Option<&str>,
+    api_key: &str,
+    transport: &dyn ScrapeTransport,
+) -> Result<IngestReport, String> {
+    if let Some(html) = html {
+        if let Some(r) = ingest_embedded(url, html, firm, fetched_at, evidence_dir)? {
+            return Ok(r);
+        }
+    }
+    ingest_scrape(url, firm, fetched_at, evidence_dir, api_key, transport)
 }
 
 /// If `url` is an Ashby, Greenhouse, Lever or Workable board, return that board name.

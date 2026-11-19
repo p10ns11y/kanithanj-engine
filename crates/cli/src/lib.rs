@@ -6,7 +6,7 @@ use kanithanj_core::log::{append, event, read_run, EventBuilder};
 use kanithanj_core::machine::{apply_event, replay, Run};
 use kanithanj_core::rank::rank_shortlist;
 use kanithanj_core::rules::{apply_hard_rules, HistoryRow, Profile};
-use kanithanj_core::select::ingest::{ingest, ingest_scrape};
+use kanithanj_core::select::ingest::{ats_board_of, ingest, ingest_page};
 use kanithanj_core::select::score::{eval_outcomes, migrate_outcome, ordering_violations, Config, Scorer};
 use kanithanj_core::select::text_fit::components_markdown;
 use kanithanj_core::session::Session;
@@ -171,6 +171,9 @@ enum Cmd {
         /// Directory for the raw markdown evidence file.
         #[arg(long)]
         evidence_dir: Option<PathBuf>,
+        /// Saved page HTML. Embedded job data is read from it before any scrape.
+        #[arg(long)]
+        html: Option<PathBuf>,
     },
     /// Gate, score and explain the ingested postings. --private is a box path (work rights, history); config is public.
     Select {
@@ -563,17 +566,47 @@ fn cmd_ingest(c: &mut Ctx, pull: &Path, rank: Option<&Path>) -> Result<(), Strin
     Ok(())
 }
 
-fn cmd_ingest_scrape(c: &mut Ctx, url: &str, firm: Option<&str>, evidence_dir: &Path) -> Result<(), String> {
-    c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "firecrawl:scrape", "url": url})))?;
+fn read_page(url: &str, html: Option<&Path>) -> Result<String, String> {
+    if let Some(p) = html {
+        return std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    }
+    let out = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "20", url])
+        .output()
+        .map_err(|e| format!("page fetch: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("page fetch failed ({})", out.status));
+    }
+    String::from_utf8(out.stdout).map_err(|e| format!("page fetch: {e}"))
+}
+
+fn cmd_ingest_scrape(
+    c: &mut Ctx,
+    url: &str,
+    firm: Option<&str>,
+    evidence_dir: &Path,
+    html: Option<&Path>,
+) -> Result<(), String> {
+    // Known ATS boards are pulled, not scraped. Refuse before any network call.
+    // --html still allows embedded job data from a saved page.
+    if html.is_none() {
+        if let Some(name) = ats_board_of(url) {
+            return Err(format!("URL is a known {name} board; use the ATS pull ingest, not Firecrawl scrape"));
+        }
+    }
+    let page = read_page(url, html)?;
+    let embedded = page.contains("JobPosting") || page.contains("applicationForm") || page.contains("questions");
+    c.emit(c.ev("find", "running").model("det:ingest@1").data(json!({"source": "embedded", "url": url})))?;
     let key = std::env::var("FIRECRAWL_API_KEY").unwrap_or_default();
-    let r = ingest_scrape(url, firm, &c.now, evidence_dir, &key, &crate::firecrawl::CurlScrape)?;
-    let d = json!({"accepted": r.postings.len(), "source": "firecrawl:scrape", "duplicates": r.duplicates.len()});
+    let r = ingest_page(url, firm, &c.now, evidence_dir, Some(&page), &key, &crate::firecrawl::CurlScrape)?;
+    let source = r.postings.first().map(|p| p.source.as_str()).unwrap_or("embedded");
+    let d = json!({"accepted": r.postings.len(), "source": source, "duplicates": r.duplicates.len(), "embedded_hint": embedded});
     c.emit(c.ev("find", "done").model("det:ingest@1").data(d))?;
     c.save("sources.json", &json!(r.sources))?;
     c.save("duplicates.json", &json!(r.duplicates))?;
     c.save("postings.json", &json!(r.postings))?;
     let ev = r.postings.first().and_then(|p| p.evidence_path.as_deref()).unwrap_or("-");
-    let _ = writeln!(c.out, "{} posting from firecrawl:scrape, evidence: {ev}", r.postings.len());
+    let _ = writeln!(c.out, "{} posting from {source}, evidence: {ev}", r.postings.len());
     Ok(())
 }
 
@@ -1465,13 +1498,14 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         Cmd::Select { config, private, top, general, .. } => {
             cmd_select(&mut c, config, private, *top, general.as_deref())?
         }
-        Cmd::Ingest { pull, source_rank, url, firm, evidence_dir, .. } => match (pull, url) {
+        Cmd::Ingest { pull, source_rank, url, firm, evidence_dir, html, .. } => match (pull, url) {
             (Some(pull), None) => cmd_ingest(&mut c, pull, source_rank.as_deref())?,
             (None, Some(url)) => cmd_ingest_scrape(
                 &mut c,
                 url,
                 firm.as_deref(),
                 evidence_dir.as_ref().ok_or("ingest: --evidence-dir is required with --url")?,
+                html.as_deref(),
             )?,
             _ => return Err("ingest: pass --pull and --source-rank, or --url and --evidence-dir".into()),
         },
