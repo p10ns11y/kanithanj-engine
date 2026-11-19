@@ -32,9 +32,13 @@ pub fn read_plan(url: &str) -> Result<ReadPlan, String> {
 }
 
 /// Parse a URL we may read from: https only, a DNS name (no IP, no localhost), no
-/// user or password, no explicit port.
+/// user or password, no explicit port, no trailing dot, no punycode, no backslash.
 fn safe_url(url: &str) -> Option<(Url, String)> {
-    let u = Url::parse(url.trim()).ok()?;
+    let raw = url.trim();
+    if raw.contains('\\') {
+        return None;
+    }
+    let u = Url::parse(raw).ok()?;
     if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
         return None;
     }
@@ -42,7 +46,12 @@ fn safe_url(url: &str) -> Option<(Url, String)> {
         Host::Domain(d) => d.to_ascii_lowercase(),
         Host::Ipv4(_) | Host::Ipv6(_) => return None,
     };
-    if host == "localhost" || host.ends_with(".localhost") || host.parse::<std::net::IpAddr>().is_ok() {
+    if host.ends_with('.')
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host.parse::<std::net::IpAddr>().is_ok()
+        || host.split('.').any(|label| label.starts_with("xn--"))
+    {
         return None;
     }
     Some((u, host))
@@ -307,12 +316,19 @@ fn allow_host(url: &str) -> bool {
         || host.strip_suffix(".teamtailor.com").is_some_and(token_ok)
 }
 
+/// Keep curl on https and cap redirects, so an allowed host cannot bounce to a local service.
+pub(crate) const CURL_FETCH_LIMITS: &[&str] = &["--proto", "=https", "--proto-redir", "=https", "--max-redirs", "3"];
+
 fn curl(args: &[&str]) -> Result<String, String> {
     let url = args.iter().rev().find(|a| a.starts_with("https://")).copied().unwrap_or("");
     if !allow_host(url) {
         return Err(format!("check: refusing to fetch {url}"));
     }
-    let out = std::process::Command::new("curl").args(args).output().map_err(|e| format!("check: curl: {e}"))?;
+    let out = std::process::Command::new("curl")
+        .args(CURL_FETCH_LIMITS)
+        .args(args)
+        .output()
+        .map_err(|e| format!("check: curl: {e}"))?;
     if !out.status.success() {
         return Err(format!("check: curl failed for {url}"));
     }
@@ -320,7 +336,7 @@ fn curl(args: &[&str]) -> Result<String, String> {
 }
 
 fn fetch(plan: &ReadPlan, board: &str, id: &str) -> Result<(Value, Value), String> {
-    let posting: Value = serde_json::from_str(&curl(&["-fsSL", "--max-time", "20", &plan.gets[0]])?)
+    let posting: Value = serde_json::from_str(&curl(&["-fsSL", "--max-time", "20", "--", &plan.gets[0]])?)
         .map_err(|e| format!("check: posting is not json: {e}"))?;
     if plan.post.is_empty() {
         return Ok((posting.clone(), posting));
@@ -344,6 +360,7 @@ fn fetch(plan: &ReadPlan, board: &str, id: &str) -> Result<(Value, Value), Strin
         "content-type: application/json",
         "--data",
         &body,
+        "--",
         &plan.post,
     ])?)
     .map_err(|e| format!("check: form is not json: {e}"))?;
@@ -486,5 +503,31 @@ mod tests {
         assert!(allow_host("https://api.lever.co/v0/postings/northwind/1"));
         assert!(!allow_host("https://evil.example.test/?.teamtailor.com"));
         assert!(read_plan("https://northwind.teamtailor.com/jobs/1234-backend-engineer?ref=x").is_ok());
+    }
+
+    #[test]
+    fn bypass_probes_are_refused_before_any_network() {
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("ev.json");
+        let probes = [
+            "https://localhost./jobs/1",
+            "https://127.1/jobs/1",
+            "https://0x7f000001/jobs/1",
+            // Backslash between host and @, split so this is not read as an email address.
+            concat!("https://jobs.ashbyhq.com", r"\", "@127.0.0.1/northwind/1"),
+            // Cyrillic "а" look-alike of jobs.ashbyhq.com, and the same host in punycode.
+            concat!("https://jobs.", "\u{0430}", "shbyhq.com/northwind/aaaaaaaa-0000-4000-8000-000000000001"),
+            "https://jobs.xn--shbyhq-2nf.com/northwind/aaaaaaaa-0000-4000-8000-000000000001",
+            "https://jobs.lever.co/northwind/1%2F..",
+            "https://jobs.lever.co/northwind/1%3F",
+            "https://jobs.lever.co/northwind/1%00",
+        ];
+        for bad in probes {
+            assert!(read_plan(bad).is_err(), "{bad}");
+            assert!(!allow_host(bad), "{bad}");
+            assert!(write_evidence(bad, None, None, &out).is_err(), "{bad}");
+            assert!(!out.exists(), "{bad}");
+        }
+        assert_eq!(CURL_FETCH_LIMITS, ["--proto", "=https", "--proto-redir", "=https", "--max-redirs", "3"]);
     }
 }

@@ -781,7 +781,8 @@ fn read_page(url: &str, html: Option<&Path>) -> Result<String, String> {
         return std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
     }
     let out = std::process::Command::new("curl")
-        .args(["-fsSL", "--max-time", "20", url])
+        .args(check::CURL_FETCH_LIMITS)
+        .args(["-fsSL", "--max-time", "20", "--", url])
         .output()
         .map_err(|e| format!("page fetch: {e}"))?;
     if !out.status.success() {
