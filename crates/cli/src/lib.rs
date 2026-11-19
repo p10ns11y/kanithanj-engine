@@ -780,15 +780,7 @@ fn read_page(url: &str, html: Option<&Path>) -> Result<String, String> {
     if let Some(p) = html {
         return std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
     }
-    let out = std::process::Command::new("curl")
-        .args(check::CURL_FETCH_LIMITS)
-        .args(["-fsSL", "--max-time", "20", "--", url])
-        .output()
-        .map_err(|e| format!("page fetch: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("page fetch failed ({})", out.status));
-    }
-    String::from_utf8(out.stdout).map_err(|e| format!("page fetch: {e}"))
+    check::curl_fetch(url, &[], check::public_https).map_err(|e| format!("page fetch: {e}"))
 }
 
 fn cmd_ingest_scrape(
