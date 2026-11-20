@@ -176,6 +176,23 @@ Posting: https://jobs.example.test/epsilon/9
             r.stderr,
         )
 
+    def test_tracker_without_ledger_exits_nonzero(self):
+        # A ledger-only duplicate must not pass just because TRACKER.md is present
+        # and KANITHANJ_LEDGER is unset.
+        pack = write(self.d, "ledger-only/PACK.md", """# Delta - Forward Deployed Engineer
+Posting: https://jobs.ashbyhq.com/delta/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
+""")
+        env = os.environ.copy()
+        env.pop("KANITHANJ_LEDGER", None)
+        env.pop("KANITHANJ_TRACKER", None)
+        r = subprocess.run(
+            [sys.executable, SCRIPT, "--tracker", self.tracker, pack],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ledger not found", r.stderr)
+        self.assertNotIn("already applied", r.stdout)
+
     def test_output_has_no_email_or_phone_shape(self):
         r, pack = self.run_script(DUP_ROLE)
         self.assertNotRegex(r.stdout + r.stderr, r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
@@ -203,8 +220,10 @@ class PackCheckFirst(unittest.TestCase):
         tracker = write(d, "TRACKER.md", TRACKER)
         pack = write(d, "PACK.md", NEW_PACK.replace("by agreement", "early January 2027"))
         standing = write(d, "standing.json", json.dumps({"start_date": "by agreement"}))
+        ledger = write(d, "ledger.jsonl", LEDGER)
         r = subprocess.run(
-            [sys.executable, PACK_CHECK, "--standing", standing, "--tracker", tracker, pack],
+            [sys.executable, PACK_CHECK, "--standing", standing,
+             "--tracker", tracker, "--ledger", ledger, pack],
             capture_output=True, text=True,
         )
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)

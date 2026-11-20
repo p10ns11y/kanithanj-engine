@@ -261,8 +261,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     tracker = args.tracker if args.tracker is not None else discover_tracker()
     ledger = args.ledger if args.ledger is not None else discover_ledger()
-    if not tracker and not ledger:
-        print("already_applied: no TRACKER.md or ledger; cannot check", file=sys.stderr)
+    if not ledger:
+        print("already_applied: ledger not found", file=sys.stderr)
+        return 1
+    if not tracker:
+        print("already_applied: no TRACKER.md; cannot check", file=sys.stderr)
         return 1
     try:
         applied = load_tracker(tracker) + load_ledger(ledger)
