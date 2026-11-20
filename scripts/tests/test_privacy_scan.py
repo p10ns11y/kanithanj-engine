@@ -74,3 +74,54 @@ class HostAliasScan(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def write_pdf(path, text):
+    payload = f"BT /F1 12 Tf 10 100 Td ({text}) Tj ET".encode()
+    pdf = (
+        b"%PDF-1.4\n"
+        b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R"
+        b"/Resources<</Font<</F1 5 0 R>>>>>>endobj\n"
+        + f"4 0 obj<</Length {len(payload)}>>stream\n".encode()
+        + payload
+        + b"\nendstream\nendobj\n"
+        b"5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n"
+        b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n0\n%%EOF\n"
+    )
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(pdf)
+
+
+class PrivacyScanPdf(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+
+    def test_allowlisted_public_cv_pdf_is_ignored(self):
+        rel = "data/distillation/pera" + "manathan-sathya" + "moorthy-cv.pdf"
+        write_pdf(os.path.join(self.d, rel), "call +" + "46 70 123 45 67")
+        allow = os.path.join(self.d, "allow")
+        with open(allow, "w", encoding="utf-8") as f:
+            f.write("*\tdata/distillation/pera" + "manathan-sathya" + "moorthy-cv.pdf\n")
+        r = subprocess.run(
+            [sys.executable, PRIV, "--root", self.d, "--allow", allow, rel],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("hits 0", r.stdout)
+        self.assertNotIn("123", r.stdout + r.stderr)
+        self.assertNotIn("+" + "46", r.stdout + r.stderr)
+
+    def test_non_allowlisted_pdf_flags_phone_without_printing_it(self):
+        rel = "secret.pdf"
+        write_pdf(os.path.join(self.d, rel), "call +" + "46 70 123 45 67")
+        r = subprocess.run(
+            [sys.executable, PRIV, "--root", self.d, "--allow", os.devnull, rel],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("phone", r.stdout)
+        self.assertNotIn("123", r.stdout + r.stderr)
+        self.assertNotIn("+" + "46", r.stdout + r.stderr)
