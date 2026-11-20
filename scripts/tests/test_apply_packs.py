@@ -90,7 +90,7 @@ class StartDateCheck(unittest.TestCase):
         bad = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False)
         bad.write("Start date: early January 2027\n")
         bad.close()
-        run = lambda f: subprocess.run([sys.executable, os.path.join(PKG, "pack_check.py"), "--standing", sa, f],
+        run = lambda f: subprocess.run([sys.executable, os.path.join(PKG, "pack_check.py"), "--standing", sa, "--skip-already-applied", f],
                                        capture_output=True, text=True)
         self.assertEqual(run(ok.name).returncode, 0)
         r = run(bad.name)

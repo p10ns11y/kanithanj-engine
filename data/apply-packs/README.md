@@ -50,6 +50,8 @@ flowchart LR
       --standing <standing-answers.local.json> --deny <host deny list> 2026-11-18-daily
     python3 scripts/apply_packs/pack_check.py --standing <standing-answers.local.json> data/apply-packs/2026-11-18-daily/*/PACK.md
 
+`already_applied.py` (called first by `pack_check.py`) blocks a pack when the same company+role or posting_id already appears as submitted, rejected, withdrawn, or another applied status in `TRACKER.md` or the kanithanj ledger (`KANITHANJ_LEDGER`). A prepared or ready row does not block. A non-zero exit stops the pack.
+
 `pack_check.py` accepts a free-text start date ("by agreement", "Available now; can start within two weeks of an offer"). It fails a line only when that line gives a concrete start date that the standing answers do not.
 
 ## Read on another machine
