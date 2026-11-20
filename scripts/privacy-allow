@@ -8,3 +8,4 @@ box-path	surfaces/auto-apply/ashby.mjs
 phone	crates/s1/tests/provider.rs
 phone	cv/verify/test_g9.py
 email	cv/verify/test_matrix.py
+*	data/distillation/peramanathan-sathyamoorthy-cv.pdf

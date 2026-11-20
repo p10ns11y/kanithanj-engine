@@ -138,7 +138,20 @@ def scan_file(root: str, rel: str, denials: list[str], allows: list[tuple[str, s
         return [f"{rel}: local-file"]
     if os.path.islink(full):
         return [f"{rel}: symlink"]
-    ext = os.path.splitext(rel)[1]
+    if allowed(rel, "*", allows):
+        return []
+    ext = os.path.splitext(rel)[1].lower()
+    if ext == ".pdf":
+        try:
+            r = subprocess.run(
+                ["pdftotext", "-q", "-layout", full, "-"],
+                capture_output=True, check=False,
+            )
+        except FileNotFoundError:
+            return [f"{rel}: unreadable-pdf"]
+        if r.returncode != 0:
+            return [f"{rel}: unreadable-pdf"]
+        return scan_text(rel, r.stdout.decode("utf-8", "replace"), denials, allows)
     if ext not in TEXT_EXT and not rel.endswith("Dockerfile"):
         return []
     try:
