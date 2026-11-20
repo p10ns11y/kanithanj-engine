@@ -54,6 +54,20 @@ class PrivacyScan(unittest.TestCase):
         r = run(PRIV, self.d, "ok.md", body, extra=["--allow", os.devnull])
         self.assertEqual(r.returncode, 0, r.stdout)
 
+    def test_unreadable_pdf_is_a_hit_without_printing_contents(self):
+        rel = "broken.pdf"
+        path = os.path.join(self.d, rel)
+        with open(path, "wb") as f:
+            f.write(b"%PDF-1.4\n% fictional stub, not a real PDF\n")
+        r = subprocess.run(
+            [sys.executable, PRIV, "--root", self.d, "--allow", os.devnull, rel],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("unreadable-pdf", r.stdout)
+        self.assertIn(rel + ":", r.stdout)
+        self.assertNotIn("fictional stub", r.stdout + r.stderr)
+
 
 class HostAliasScan(unittest.TestCase):
     def setUp(self):
@@ -70,6 +84,8 @@ class HostAliasScan(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("home-path", r.stdout)
         self.assertIn("cgnat-ip", r.stdout)
+
+
 
 
 if __name__ == "__main__":
@@ -101,7 +117,7 @@ class PrivacyScanPdf(unittest.TestCase):
 
     def test_allowlisted_public_cv_pdf_is_ignored(self):
         rel = "data/distillation/pera" + "manathan-sathya" + "moorthy-cv.pdf"
-        write_pdf(os.path.join(self.d, rel), "call +" + "46 70 123 45 67")
+        write_pdf(os.path.join(self.d, rel), "call +" + "46 " + "70 " + "123 " + "45 " + "67")
         allow = os.path.join(self.d, "allow")
         with open(allow, "w", encoding="utf-8") as f:
             f.write("*\tdata/distillation/pera" + "manathan-sathya" + "moorthy-cv.pdf\n")
@@ -116,7 +132,7 @@ class PrivacyScanPdf(unittest.TestCase):
 
     def test_non_allowlisted_pdf_flags_phone_without_printing_it(self):
         rel = "secret.pdf"
-        write_pdf(os.path.join(self.d, rel), "call +" + "46 70 123 45 67")
+        write_pdf(os.path.join(self.d, rel), "call +" + "46 " + "70 " + "123 " + "45 " + "67")
         r = subprocess.run(
             [sys.executable, PRIV, "--root", self.d, "--allow", os.devnull, rel],
             capture_output=True, text=True,
