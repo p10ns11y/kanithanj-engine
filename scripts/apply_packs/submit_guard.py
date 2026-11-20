@@ -114,17 +114,16 @@ def parse_approved(text: str) -> tuple[str, list[dict]]:
 
 
 def pack_lookup_keys(pack_arg: str, bundle: str | None) -> set[str]:
-    """Relative forms used to match a line in the approved list."""
+    """Bundle-relative paths used to match a line in the approved list.
+
+    Only exact relative paths (from the bundle root or its apply-packs/
+    directory) match. A shared folder name is not enough.
+    """
     keys = set()
     raw = pack_arg.rstrip("/")
-    keys.add(raw)
-    keys.add(os.path.basename(raw))
     abs_pack = os.path.abspath(raw)
-    keys.add(abs_pack)
     if os.path.isfile(abs_pack) and os.path.basename(abs_pack) == "PACK.md":
         abs_pack = os.path.dirname(abs_pack)
-        keys.add(abs_pack)
-        keys.add(os.path.basename(abs_pack))
         raw = abs_pack
     if bundle:
         bundle = os.path.abspath(bundle)
@@ -134,19 +133,17 @@ def pack_lookup_keys(pack_arg: str, bundle: str | None) -> set[str]:
             except ValueError:
                 continue
             if not rel.startswith(".."):
-                keys.add(rel)
                 keys.add(rel.replace(os.sep, "/"))
-    # Also the last two path segments (day/slug)
-    parts = os.path.normpath(raw).split(os.sep)
-    if len(parts) >= 2:
-        keys.add("/".join(parts[-2:]))
-    return {k.replace("\\", "/").rstrip("/") for k in keys if k and k != "."}
+    # If the caller already passed a relative pack path, keep it as written.
+    if not os.path.isabs(raw):
+        keys.add(raw.replace(os.sep, "/"))
+    return {k.rstrip("/") for k in keys if k and k != "."}
 
 
 def find_entry(keys: set[str], entries: list[dict]) -> dict | None:
     for e in entries:
         path = e["path"].replace("\\", "/").rstrip("/")
-        if path in keys or os.path.basename(path) in keys:
+        if path in keys:
             return e
     return None
 
@@ -158,6 +155,31 @@ def load_pack(pack_arg: str) -> tuple[str, dict]:
     with open(path, encoding="utf-8") as f:
         text = f.read()
     return path, parse_pack(text)
+
+
+
+PLACEHOLDER_RE = re.compile(r"\[PLACEHOLDER\]|\[QUESTION FOR HIM\]")
+
+
+def leftover_placeholders(pack_arg: str) -> bool:
+    path = pack_arg
+    names = ("PACK.md", "SUBMIT-READY.md", "CLAIMS.md")
+    files = []
+    if os.path.isdir(path):
+        files = [os.path.join(path, n) for n in names]
+    else:
+        files = [path]
+        parent = os.path.dirname(path)
+        files.extend(os.path.join(parent, n) for n in names if os.path.join(parent, n) != path)
+    seen = set()
+    for f in files:
+        if f in seen or not os.path.isfile(f):
+            continue
+        seen.add(f)
+        with open(f, encoding="utf-8") as fh:
+            if PLACEHOLDER_RE.search(fh.read()):
+                return True
+    return False
 
 
 def check(pack_arg: str, approved_text: str, current_posting: str | None, bundle: str | None) -> str | None:
@@ -191,6 +213,8 @@ def check(pack_arg: str, approved_text: str, current_posting: str | None, bundle
         # Listed fingerprint but no current posting was supplied: cannot confirm
         # it is unchanged, so refuse.
         return "posting changed (no current posting to compare)"
+    if leftover_placeholders(pack_arg):
+        return "leftover placeholder"
     return None
 
 

@@ -137,6 +137,32 @@ class Guard(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("no date", r.stdout)
 
+
+    def test_same_slug_different_day_refused(self):
+        other = write(
+            self.d,
+            "apply-packs/2026-11-20-daily/zeta-backend/PACK.md",
+            PACK,
+        )
+        r = self.run_guard(
+            "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n",
+            pack=os.path.dirname(other),
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("not on BATCH-APPROVED.md", r.stdout)
+
+    def test_leftover_placeholder_refused(self):
+        write(self.pack_dir, "PACK.md", PACK + "\n[PLACEHOLDER]\n")
+        r = self.run_guard("# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("leftover placeholder", r.stdout)
+
+    def test_leftover_question_for_him_refused(self):
+        write(self.pack_dir, "CLAIMS.md", "Open: [QUESTION FOR HIM]\n")
+        r = self.run_guard("# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("leftover placeholder", r.stdout)
+
     def test_output_has_no_email_or_phone_shape(self):
         r = self.run_guard("# Batch approved 2026-11-20\n2026-11-18-daily/other-role\n")
         self.assertNotRegex(r.stdout + r.stderr, r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
