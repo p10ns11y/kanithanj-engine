@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Flag pack lines whose start date contradicts the standing answers.
 
-    pack_check.py [--standing FILE] PACK.md [...]
+    pack_check.py [--standing FILE] [--tracker FILE] [--ledger FILE]
+                   [--skip-already-applied] PACK.md [...]
+
+The already-applied gate runs first (TRACKER.md + ledger). A non-zero
+exit blocks the pack. Use --skip-already-applied only in start-date tests.
 
 start_date may be a concrete date ("early January 2027") or free text with
 no date at all ("Available now; can start within two weeks of an offer",
@@ -75,16 +79,34 @@ def check(text, sa):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(); p.add_argument("--standing"); p.add_argument("packs", nargs="+")
+    p = argparse.ArgumentParser()
+    p.add_argument("--standing")
+    p.add_argument("--tracker")
+    p.add_argument("--ledger")
+    p.add_argument("--skip-already-applied", action="store_true")
+    p.add_argument("packs", nargs="+")
     a = p.parse_args(argv)
-    try: sa = standing.load(a.standing)
-    except standing.StandingError as e: sys.exit(f"pack_check: {e}")
+    if not a.skip_already_applied:
+        import already_applied as aa
+        aa_argv = []
+        if a.tracker:
+            aa_argv += ["--tracker", a.tracker]
+        if a.ledger:
+            aa_argv += ["--ledger", a.ledger]
+        rc = aa.main(aa_argv + a.packs)
+        if rc:
+            return rc
+    try:
+        sa = standing.load(a.standing)
+    except standing.StandingError as e:
+        sys.exit(f"pack_check: {e}")
     bad = 0
     for f in a.packs:
         with open(f, encoding="utf-8") as fh:
             hits = check(fh.read(), sa)
         bad += len(hits)
-        for k, n, _ in hits: print(f"{f}:{n}: contradicts standing key {k}")
+        for k, n, _ in hits:
+            print(f"{f}:{n}: contradicts standing key {k}")
     return 1 if bad else 0
 
 
