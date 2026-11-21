@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Refuse a submit that is not on the approved batch list, or whose posting changed.
 
-    submit_guard.py --bundle DIR --pack PACK [--current-posting FILE]
-    submit_guard.py --approved FILE --pack PACK [--current-posting FILE]
+    submit_guard.py --bundle DIR --pack PACK [--ledger FILE] [--current-posting FILE]
+    submit_guard.py --approved FILE --pack PACK [--ledger FILE] [--current-posting FILE]
 
 BATCH-APPROVED.md must be dated and list one pack path per line. An optional
 posting_id and fingerprint may follow on the same line. A non-zero exit
-stops before Submit. Prints the reason only, never posting bodies or
-personal data.
+stops before Submit. A passing run claims that pack beside the list; a later
+run, including after a crash, refuses it. Prints the reason only, never
+posting bodies or personal data.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import sys
@@ -182,6 +184,90 @@ def leftover_placeholders(pack_arg: str) -> bool:
     return False
 
 
+def norm_name(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def admit_submit(approved: set[str], attempted: set[str], recorded: set[str], role: str) -> str:
+    if role not in approved:
+        return "unapproved"
+    if role in recorded:
+        return "recorded"
+    if role in attempted:
+        return "attempted"
+    return "claim"
+
+
+def attempt_dir(approved_path: str) -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(approved_path)), "BATCH-ATTEMPTS")
+
+
+def attempt_file(approved_path: str, key: str) -> str:
+    name = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    return os.path.join(attempt_dir(approved_path), name)
+
+
+def load_attempts(approved_path: str) -> set[str]:
+    d = attempt_dir(approved_path)
+    if not os.path.isdir(d):
+        return set()
+    found = set()
+    for name in os.listdir(d):
+        path = os.path.join(d, name)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            key = f.read().strip()
+        if key:
+            found.add(key)
+    return found
+
+
+def claim_attempt(approved_path: str, key: str) -> bool:
+    if not key or any(ch.isspace() for ch in key):
+        raise ValueError("bad pack path")
+    os.makedirs(attempt_dir(approved_path), exist_ok=True)
+    try:
+        fd = os.open(attempt_file(approved_path, key), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+    except FileExistsError:
+        return False
+    try:
+        os.write(fd, (key + "\n").encode("utf-8"))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return True
+
+
+def role_recorded(ledger_path: str | None, pack: dict) -> bool:
+    if not ledger_path or not os.path.isfile(ledger_path):
+        return False
+    want_url = link_key(pack.get("url") or "")
+    want_id = pack.get("posting_id") or ""
+    want_names = f"{norm_name(pack.get('company') or '')}|{norm_name(pack.get('role') or '')}"
+    with open(ledger_path, encoding="utf-8") as f:
+        for i, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"ledger line {i} is not JSON") from e
+            status = str(rec.get("status") or "").strip().lower()
+            if not status or status == "prepared":
+                continue
+            link = link_key(str(rec.get("link") or rec.get("apply_url") or ""))
+            if want_url and link and want_url == link:
+                return True
+            if want_id and posting_id(link) == want_id:
+                return True
+            names = f"{norm_name(str(rec.get('company') or ''))}|{norm_name(str(rec.get('role') or ''))}"
+            if want_names != "|" and names == want_names:
+                return True
+    return False
+
+
 def check(pack_arg: str, approved_text: str, current_posting: str | None, bundle: str | None) -> str | None:
     """Return a refusal reason, or None if the submit may go ahead."""
     try:
@@ -224,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--approved")
     p.add_argument("--pack", required=True)
     p.add_argument("--current-posting", help="file with the live posting body, or a posting URL")
+    p.add_argument("--ledger", help="ledger JSONL; a non-prepared row for this role refuses")
     args = p.parse_args(argv)
     approved_path = args.approved
     if not approved_path:
@@ -249,11 +336,33 @@ def main(argv: list[str] | None = None) -> int:
             current = args.current_posting
     try:
         reason = check(pack_arg, approved_text, current, args.bundle)
-    except OSError as e:
+        if reason:
+            print(f"submit_guard: {reason}")
+            return 1
+        _date, entries = parse_approved(approved_text)
+        entry = find_entry(pack_lookup_keys(pack_arg, args.bundle), entries)
+        if entry is None:
+            print("submit_guard: pack not on BATCH-APPROVED.md")
+            return 1
+        _pack_path, pack = load_pack(pack_arg)
+        recorded = {entry["path"]} if role_recorded(args.ledger, pack) else set()
+        decision = admit_submit(
+            {e["path"] for e in entries},
+            load_attempts(approved_path),
+            recorded,
+            entry["path"],
+        )
+        if decision == "recorded":
+            print("submit_guard: already recorded")
+            return 1
+        if decision != "claim":
+            print("submit_guard: already attempted")
+            return 1
+        if not claim_attempt(approved_path, entry["path"]):
+            print("submit_guard: already attempted")
+            return 1
+    except (OSError, ValueError) as e:
         print(f"submit_guard: {e}")
-        return 1
-    if reason:
-        print(f"submit_guard: {reason}")
         return 1
     return 0
 

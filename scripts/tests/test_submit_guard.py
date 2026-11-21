@@ -79,12 +79,14 @@ class Guard(unittest.TestCase):
     def approved(self, body):
         return write(self.d, "BATCH-APPROVED.md", body)
 
-    def run_guard(self, approved_body, pack=None, current=None):
+    def run_guard(self, approved_body, pack=None, current=None, ledger=None):
         approved = self.approved(approved_body)
         cmd = [sys.executable, SCRIPT, "--bundle", self.d, "--pack", pack or self.pack_dir]
         if current is not None:
             cur = write(self.d, "live.txt", current)
             cmd += ["--current-posting", cur]
+        if ledger is not None:
+            cmd += ["--ledger", ledger]
         return subprocess.run(cmd, capture_output=True, text=True)
 
     def test_listed_pack_passes(self):
@@ -163,10 +165,111 @@ class Guard(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("leftover placeholder", r.stdout)
 
+    def test_second_run_is_refused_after_a_crash_window(self):
+        body = "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n"
+        r = self.run_guard(body)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.run_guard(body)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("already attempted", r.stdout)
+
+    def test_unapproved_does_not_claim(self):
+        other = write(self.d, "apply-packs/other/PACK.md", OTHER_PACK)
+        r = self.run_guard(
+            "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n",
+            pack=os.path.dirname(other),
+        )
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertFalse(os.path.isdir(os.path.join(self.d, "BATCH-ATTEMPTS")))
+
+    def test_recorded_role_is_refused_and_prepared_is_not(self):
+        body = "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n"
+        link = "https://career.zeta.example.test/jobs/8611111-backend-engineer"
+        prepared = write(
+            self.d,
+            "prepared.jsonl",
+            '{"company":"Zeta","role":"Backend Engineer","link":"%s","status":"prepared","cv_version":"v1"}\n' % link,
+        )
+        r = self.run_guard(body, ledger=prepared)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        submitted = write(
+            self.d,
+            "submitted.jsonl",
+            '{"company":"Zeta","role":"Backend Engineer","link":"%s/application","status":"submitted","cv_version":"v1"}\n'
+            % link,
+        )
+        approved = write(self.d, "recorded-case/BATCH-APPROVED.md", body)
+        r = subprocess.run(
+            [
+                sys.executable,
+                SCRIPT,
+                "--bundle",
+                self.d,
+                "--approved",
+                approved,
+                "--pack",
+                self.pack_dir,
+                "--ledger",
+                submitted,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("already recorded", r.stdout)
+        self.assertFalse(os.path.isdir(os.path.join(self.d, "recorded-case", "BATCH-ATTEMPTS")))
+
     def test_output_has_no_email_or_phone_shape(self):
         r = self.run_guard("# Batch approved 2026-11-20\n2026-11-18-daily/other-role\n")
         self.assertNotRegex(r.stdout + r.stderr, r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
         self.assertNotRegex(r.stdout + r.stderr, r"\+\d{6,}")
+
+
+class AdmitSubmit(unittest.TestCase):
+    def test_crash_after_claim_blocks_the_next_submit(self):
+        approved = {"r1"}
+        attempted = set()
+        self.assertEqual(sg.admit_submit(approved, attempted, set(), "r1"), "claim")
+        attempted.add("r1")
+        self.assertEqual(sg.admit_submit(approved, attempted, set(), "r1"), "attempted")
+        self.assertEqual(sg.admit_submit(approved, attempted, set(), "r2"), "unapproved")
+        self.assertEqual(sg.admit_submit(approved, attempted, {"r1"}, "r1"), "recorded")
+
+    def test_unapproved_and_replay_never_claim_twice(self):
+        roles = ["r1", "r2"]
+        for mask in range(1 << len(roles)):
+            approved = {roles[i] for i in range(len(roles)) if mask & (1 << i)}
+            attempted = set()
+            recorded = set()
+            submits = {r: 0 for r in roles}
+            records = {r: 0 for r in roles}
+            phase = "idle"
+            role = None
+            for r in list(roles) + list(roles):
+                if phase != "idle":
+                    if phase == "claimed":
+                        submits[role] += 1
+                        phase = "submitted"
+                    phase = "idle"
+                decision = sg.admit_submit(approved, attempted, recorded, r)
+                if decision == "claim":
+                    self.assertIn(r, approved)
+                    attempted.add(r)
+                    phase = "claimed"
+                    role = r
+                else:
+                    self.assertNotEqual(decision, "claim")
+                if role is not None and submits[role] >= 1 and role not in recorded:
+                    recorded.add(role)
+                    records[role] += 1
+                if role is not None and role in recorded:
+                    self.assertIn(role, recorded)
+            for r in roles:
+                self.assertLessEqual(submits[r], 1)
+                self.assertLessEqual(records[r], 1)
+                if submits[r]:
+                    self.assertIn(r, approved)
+                self.assertNotEqual(sg.admit_submit(approved, attempted, recorded, r), "claim")
 
 
 if __name__ == "__main__":

@@ -14,3 +14,4 @@ __pycache__/
 # local-only answers and overlays (phone, contact); see data/apply-packs/README.md
 standing-answers*.json
 *.local.*
+BATCH-ATTEMPTS/

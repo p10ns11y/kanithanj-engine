@@ -10,7 +10,7 @@ Times are Europe/Stockholm. You fill. He submits. Engine: `p10ns11y/kanithanj`. 
 
 ## Hard rules
 
-1. Submit only roles on his approved batch list (`$BUNDLE/BATCH-APPROVED.md`, dated, one pack path per line, written from his yes in chat). Before Submit, run `python3 scripts/apply_packs/submit_guard.py --bundle "$BUNDLE" --pack "$PACK"` from this repo. A non-zero exit stops before Submit; do not bypass. Anything not on the list, or a posting that changed: stop before Submit and ask.
+1. Submit only roles on his approved batch list (`$BUNDLE/BATCH-APPROVED.md`, dated, one pack path per line, written from his yes in chat). Before Submit, run `python3 scripts/apply_packs/submit_guard.py --bundle "$BUNDLE" --pack "$PACK" --ledger "$KANITHANJ_LEDGER"` from this repo. A non-zero exit stops before Submit; do not bypass. A pass claims the pack; a later run, including after a crash, exits non-zero. Anything not on the list, a posting that changed, or a role already claimed or recorded: stop before Submit and ask.
 2. Every answer comes from the verified pack and `CLAIMS.md`. Do not invent. Interview and application answers must be genuine.
 3. Check the posting is live first. Check the Ensembly ledger and TRACKER for duplicates. After he submits, record it in the ledger and in ensembly, idempotently.
 4. No phone number, email, or real data in git. The standing answers file never goes into git.
@@ -24,7 +24,7 @@ flowchart TD
   A[1 Pick next role] --> B[2 Live? Dedupe? No placeholders?]
   B -->|fail| X[Skip or ask him]
   B -->|ok| C[3 Fill from pack + CLAIMS]
-  C --> D{4 On approved batch list?}
+  C --> D{4 On the list, not claimed, not recorded?}
   D -->|yes, every field sourced| F[Submit]
   D -->|no, or a field has no source| E[STOP. Ask him]
   F --> G[5 Record ledger + ensembly]
@@ -157,7 +157,7 @@ node ashby.mjs --pack "$PACK" --url "$URL" --ledger "$KANITHANJ_LEDGER" --audits
 
 1. Before submitting, draft up to 20 roles through steps 1–3. Show him one list: company, role, link, FIT FLAGS, open fields. He approves once.
 2. Write the approved pack paths to `$BUNDLE/BATCH-APPROVED.md` with the date. Only his chat yes adds a line.
-3. For each listed role, run `python3 scripts/apply_packs/submit_guard.py --bundle "$BUNDLE" --pack "$PACK"` first. A non-zero exit stops that role (not on the list, or the posting changed). Then submit. No per-role ask when the guard passes.
+3. For each listed role, run `python3 scripts/apply_packs/submit_guard.py --bundle "$BUNDLE" --pack "$PACK" --ledger "$KANITHANJ_LEDGER"` first. A non-zero exit stops that role (not on the list, the posting changed, already recorded, or already claimed). A passing run claims the pack under `BATCH-ATTEMPTS/` next to `BATCH-APPROVED.md` before it exits 0. A later run, including after a crash, exits non-zero, so the role is not submitted again. Remove a claim only when the form was not submitted and the ledger has no row for it. Then submit. No per-role ask when the guard passes.
 4. Stop on that role and ask him only if: it is not on the list, the posting closed or changed, a form field has no source in `CLAIMS.md` or standing answers, or a captcha, SSO, sign-up or payment appears. Continue with the next role.
 5. A list is valid for that batch only. New roles need a new list.
 
