@@ -39,6 +39,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build:live
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - run: python3 -m unittest discover -s ../../scripts/tests
   schema:
     runs-on: ubuntu-latest
@@ -218,5 +219,6 @@ jobs:
       - run: python3 demo/opportunity-finder/scripts/build-demo.py
       - run: python3 -m unittest scripts/tests/test_opportunity_finder_demo.py scripts/tests/test_chart_license_guard.py -v
       - run: python3 scripts/chart-license-guard.py
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - run: python3 scripts/privacy-scan.py --all
       - run: python3 scripts/host-alias-scan.py --all
