@@ -7,6 +7,7 @@ use crate::time::parse_ts;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
 pub struct City {
     pub name: String,
@@ -204,6 +205,32 @@ enum Mode {
     Eval,
 }
 
+/// CET time-window wording that means a remote role can be done from Stockholm.
+/// `explicit_only` (description text) needs a window of at most 3 hours, "CET hours" or "CET overlap";
+/// in the location a bare "CET" also counts. A wider window ("CET ±5h") never counts.
+fn cet_window_ok(text: &str, explicit_only: bool) -> Option<bool> {
+    #![deny(dead_code, unused)]
+    static CET: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\bcet\b\s*(?:(±|\+/-|\+-|-\+/)\s*(\d+)\s*(?:h\b|hrs?\b|hours?\b))?").expect("static regex")
+    });
+    static PHRASE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\bcet\s+(?:hours|overlap)\b").expect("static regex"));
+    let mut seen = false;
+    let mut ok = false;
+    for c in CET.captures_iter(text) {
+        seen = true;
+        match c.get(2) {
+            Some(n) => ok |= n.as_str().parse::<u32>().is_ok_and(|h| h <= 3),
+            None => ok |= !explicit_only,
+        }
+    }
+    if explicit_only && PHRASE.is_match(text) {
+        seen = true;
+        ok = true;
+    }
+    seen.then_some(ok)
+}
+
 impl Scorer {
     pub fn new(cfg: Config) -> Self {
         Scorer { cfg }
@@ -231,9 +258,17 @@ impl Scorer {
         // "London, remote allowed" stays pending.
         let loc = format!(" {} ", p.location.as_deref().unwrap_or_default().to_lowercase());
         let scope = ["sweden", "emea", "europe", "eu"].iter().find(|k| has_word(&loc, k));
+        // Location first; only when the location names no CET does the description count, and only with an explicit phrase.
+        let cet = match cet_window_ok(p.location.as_deref().unwrap_or_default(), false) {
+            Some(v) => Some(v),
+            None => cet_window_ok(p.description.as_deref().unwrap_or_default(), true).filter(|v| *v),
+        };
         let (remote, basis) = match (p.remote_from_se, p.remote, scope) {
             (Some(v), _, _) => (Some(v), "stated remote scope (posting, pack or recruiter)".to_string()),
             (None, Some(true), Some(k)) => (Some(true), format!("remote location scoped to {}", k.to_uppercase())),
+            (None, Some(true), None) if cet == Some(true) => {
+                (Some(true), "remote within a CET window of Stockholm".to_string())
+            }
             (None, Some(false), _) => (Some(false), "posting is on-site".to_string()),
             _ => (None, "remote from Sweden not stated".to_string()),
         };
