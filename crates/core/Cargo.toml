@@ -15,3 +15,7 @@ kanithanj-s1 = { path = "../s1" }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints.rust]
+dead_code = "deny"
+unused = "deny"
