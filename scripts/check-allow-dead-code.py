@@ -12,7 +12,18 @@ from pathlib import Path
 
 SKIP_DIRS = {"target", "node_modules"}
 SILENCED = re.compile(r"^(?:dead_code|warnings|unused(?:_\w+)?)$")
-ATTR_START = re.compile(r"#!?\s*\[")
+ATTR_START = re.compile(r"#\s*!?(?![A-Za-z0-9_!/])\s*\[")
+
+
+IDENT = re.compile(r"[A-Za-z0-9_]")
+# 'x', '\'', '\\', '\n', '\x27', '\u{7d}'; a lifetime such as 'a has no closing quote.
+CHAR_LIT = re.compile(r"'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f_]+\}|.)|[^\\'\n])'", re.DOTALL)
+BYTE_CHAR_LIT = re.compile(r"b'(?:\\(?:x[0-9A-Fa-f]{2}|.)|[^\\'\n])'")
+RAW_START = re.compile(r'(?:br|cr|r)(#*)"')
+
+
+def blank(text: str) -> str:
+    return "".join(ch if ch == "\n" else " " for ch in text)
 
 
 def strip_comments_and_strings(src: str) -> str:
@@ -20,6 +31,7 @@ def strip_comments_and_strings(src: str) -> str:
     i, n = 0, len(src)
     while i < n:
         c = src[i]
+        prev_ident = i > 0 and (IDENT.match(src[i - 1]) is not None or src[i - 1] == "#")
         if src.startswith("//", i):
             j = src.find("\n", i)
             j = n if j < 0 else j
@@ -36,23 +48,29 @@ def strip_comments_and_strings(src: str) -> str:
                     j += 2
                 else:
                     j += 1
-            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            out.append(blank(src[i:j]))
             i = j
-        elif c == "r" and re.match(r'r#*"', src[i:]):
-            m = re.match(r'r(#*)"', src[i:])
+        elif c in "bcr" and not prev_ident and (m := RAW_START.match(src, i)):
             close = '"' + m.group(1)
-            j = src.find(close, i + m.end())
+            j = src.find(close, m.end())
             j = n if j < 0 else j + len(close)
-            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            out.append(blank(src[i:j]))
             i = j
-        elif c == '"':
-            j = i + 1
+        elif c == '"' or (c in "bc" and not prev_ident and src.startswith(c + '"', i)):
+            j = i + 1 if c == '"' else i + 2
             while j < n and src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
             j = min(j + 1, n)
-            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            out.append(blank(src[i:j]))
             i = j
+        elif c == "b" and not prev_ident and (m := BYTE_CHAR_LIT.match(src, i)):
+            out.append(blank(m.group(0)))
+            i = m.end()
+        elif c == "'" and (m := CHAR_LIT.match(src, i)):
+            out.append(blank(m.group(0)))
+            i = m.end()
         else:
+            # Lifetimes and labels such as 'a and 'static land here unchanged.
             out.append(c)
             i += 1
     return "".join(out)
@@ -88,6 +106,7 @@ def lint_names(args: str):
     args = re.sub(r'reason\s*=\s*"[^"]*"', "", args)
     for part in args.split(","):
         name = part.strip().split("::")[-1].strip()
+        name = name.removeprefix("r#")
         if name:
             yield name
 
