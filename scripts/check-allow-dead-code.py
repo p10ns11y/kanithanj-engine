@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Fail if any Rust source silences dead_code or an unused lint with allow.
+"""Fail if any Rust source silences dead_code, an unused lint or warnings.
 
-Catches #[allow(...)], #![allow(...)], multi-line attributes, and
-#[cfg_attr(..., allow(...))]. Reports file and line only.
+Catches allow(...) and expect(...) in #[...] and #![...] attributes,
+including multi-line attributes, whitespace variants, and
+cfg_attr(..., allow(...)) or cfg_attr(..., expect(...)). Reports file
+and line only.
 """
 import re
 import sys
 from pathlib import Path
 
 SKIP_DIRS = {"target", "node_modules"}
-SILENCED = re.compile(r"^(?:dead_code|unused(?:_\w+)?)$")
+SILENCED = re.compile(r"^(?:dead_code|warnings|unused(?:_\w+)?)$")
 ATTR_START = re.compile(r"#!?\s*\[")
 
 
@@ -69,8 +71,8 @@ def attribute_bodies(src: str):
 
 
 def allow_lists(body: str):
-    """Yield the argument text of every allow(...) in an attribute body."""
-    for m in re.finditer(r"\ballow\s*\(", body):
+    """Yield the argument text of every allow(...) or expect(...) in an attribute body."""
+    for m in re.finditer(r"\b(?:allow|expect)\s*\(", body):
         depth, j = 1, m.end()
         while j < len(body) and depth:
             if body[j] == "(":
@@ -93,9 +95,6 @@ def lint_names(args: str):
 def scan(path: Path):
     src = strip_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
     for start, body in attribute_bodies(src):
-        head = body.lstrip()
-        if not (head.startswith("allow") or head.startswith("cfg_attr")):
-            continue
         for args in allow_lists(body):
             if any(SILENCED.match(n) for n in lint_names(args)):
                 yield src.count("\n", 0, start) + 1
@@ -112,7 +111,7 @@ def main(argv):
     hits = 0
     for p in rust_files(root):
         for line in scan(p):
-            print(f"{p.relative_to(root)}:{line}: allow of dead_code or unused")
+            print(f"{p.relative_to(root)}:{line}: allow or expect of dead_code, unused or warnings")
             hits += 1
     print(f"allow check: {hits} hit(s)")
     return 1 if hits else 0
