@@ -30,7 +30,7 @@
       "firm": "Quillmark",
       "url": "https://example.test/jobs/quillmark-devtools",
       "score": 96.0,
-      "why": "score 96 (text_fit) — Skills: 50/50 — required has skill:typescript, skill:react, skill:mcp, lacks ; nice has skill:rust, lacks  (required-section core weighted); Seniority: 21/25 — title unspecified vs profile senior, 8 years; required years None; Domain: 25/25 — posting devtools; matched devtools; Penalties: none",
+      "why": "score 96 (text_fit) — Skills: 50/50 — required has skill:typescript, skill:react, skill:mcp, lacks ; nice has skill:rust, lacks  (required-section core weighted); Seniority: 21/25 — title unspecified vs profile senior, 8 years; required years None; Domain: 25/25 — posting devtools, agentic; matched devtools, agentic; Penalties: none",
       "gaps": [],
       "band": "strong"
     },

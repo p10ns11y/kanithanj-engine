@@ -920,6 +920,21 @@ fn domain_rules() -> Vec<(&'static str, Vec<&'static str>, f64)> {
     ]
 }
 
+/// Agentic domain phrases from the hiring-study fold. Whole words only, so "storage" is not RAG.
+/// RAG and MCP match in any case; "Temporal" only capitalised, since lowercase "temporal" is ordinary prose.
+fn agentic_phrase_hit(title: &str, description: &str) -> bool {
+    #![deny(dead_code, unused)]
+    static PHRASES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\b(?:agent execution infrastructure|durable execution|idempotent retr(?:y|ies)|production llm agents|rag|mcp|vercel ai sdk)\b",
+        )
+        .expect("static regex")
+    });
+    static TEMPORAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bTemporal\b").expect("static regex"));
+    let text = format!("{title} {description}");
+    PHRASES.is_match(&text) || TEMPORAL.is_match(&text)
+}
+
 fn posting_domains(title: &str, description: &str, ctx: &FitContext, family: Option<&str>) -> Vec<(String, f64)> {
     let hay = format!("{} {} {}", title, description, ctx.firm.as_deref().unwrap_or("")).to_lowercase();
     let mut out = vec![];
@@ -936,6 +951,9 @@ fn posting_domains(title: &str, description: &str, ctx: &FitContext, family: Opt
         if (has_word(&f, "bank") || has_word(&f, "pay")) && !out.iter().any(|(n, _)| n == "fintech") {
             out.push(("fintech".into(), 1.0));
         }
+    }
+    if agentic_phrase_hit(title, description) && !out.iter().any(|(n, _)| n == "agentic") {
+        out.push(("agentic".into(), 2.0));
     }
     if out.is_empty() {
         if let Some(fam) = family {
