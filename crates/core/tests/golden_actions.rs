@@ -6,6 +6,12 @@ use kanithanj_core::golden::run_scenario;
 use kanithanj_core::session::Session;
 use serde_json::{json, Value};
 
+/// Read one JSON fixture from contract/fixtures.
+fn json(name: &str) -> Value {
+    let path = common::contract_dir().join("fixtures").join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
 const TOP: [&str; 6] = ["system", "si_used", "confidence", "model", "escalated_from", "cache"];
 
 #[test]

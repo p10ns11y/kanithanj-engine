@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Fail if any Rust source silences dead_code or an unused lint with allow.
+
+Catches #[allow(...)], #![allow(...)], multi-line attributes, and
+#[cfg_attr(..., allow(...))]. Reports file and line only.
+"""
+import re
+import sys
+from pathlib import Path
+
+SKIP_DIRS = {"target", "node_modules"}
+SILENCED = re.compile(r"^(?:dead_code|unused(?:_\w+)?)$")
+ATTR_START = re.compile(r"#!?\s*\[")
+
+
+def strip_comments_and_strings(src: str) -> str:
+    out = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif src.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if src.startswith("/*", j):
+                    depth += 1
+                    j += 2
+                elif src.startswith("*/", j):
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            i = j
+        elif c == "r" and re.match(r'r#*"', src[i:]):
+            m = re.match(r'r(#*)"', src[i:])
+            close = '"' + m.group(1)
+            j = src.find(close, i + m.end())
+            j = n if j < 0 else j + len(close)
+            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            i = j
+        elif c == '"':
+            j = i + 1
+            while j < n and src[j] != '"':
+                j += 2 if src[j] == "\\" else 1
+            j = min(j + 1, n)
+            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def attribute_bodies(src: str):
+    for m in ATTR_START.finditer(src):
+        depth, j = 1, m.end()
+        while j < len(src) and depth:
+            if src[j] == "[":
+                depth += 1
+            elif src[j] == "]":
+                depth -= 1
+            j += 1
+        yield m.start(), src[m.end() : j - 1]
+
+
+def allow_lists(body: str):
+    """Yield the argument text of every allow(...) in an attribute body."""
+    for m in re.finditer(r"\ballow\s*\(", body):
+        depth, j = 1, m.end()
+        while j < len(body) and depth:
+            if body[j] == "(":
+                depth += 1
+            elif body[j] == ")":
+                depth -= 1
+            j += 1
+        yield body[m.end() : j - 1]
+
+
+def lint_names(args: str):
+    # Drop reason = "..." values and split the lint list.
+    args = re.sub(r'reason\s*=\s*"[^"]*"', "", args)
+    for part in args.split(","):
+        name = part.strip().split("::")[-1].strip()
+        if name:
+            yield name
+
+
+def scan(path: Path):
+    src = strip_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
+    for start, body in attribute_bodies(src):
+        head = body.lstrip()
+        if not (head.startswith("allow") or head.startswith("cfg_attr")):
+            continue
+        for args in allow_lists(body):
+            if any(SILENCED.match(n) for n in lint_names(args)):
+                yield src.count("\n", 0, start) + 1
+
+
+def rust_files(root: Path):
+    for p in sorted(root.rglob("*.rs")):
+        if not SKIP_DIRS.intersection(p.relative_to(root).parts):
+            yield p
+
+
+def main(argv):
+    root = Path(argv[1] if len(argv) > 1 else ".").resolve()
+    hits = 0
+    for p in rust_files(root):
+        for line in scan(p):
+            print(f"{p.relative_to(root)}:{line}: allow of dead_code or unused")
+            hits += 1
+    print(f"allow check: {hits} hit(s)")
+    return 1 if hits else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
