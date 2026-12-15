@@ -1,16 +1,29 @@
 #!/usr/bin/env python3
-"""Fail if any Rust source silences dead_code or an unused lint with allow.
+"""Fail if any Rust source silences dead_code, an unused lint or warnings.
 
-Catches #[allow(...)], #![allow(...)], multi-line attributes, and
-#[cfg_attr(..., allow(...))]. Reports file and line only.
+Catches allow(...) and expect(...) in #[...] and #![...] attributes,
+including multi-line attributes, whitespace variants, and
+cfg_attr(..., allow(...)) or cfg_attr(..., expect(...)). Reports file
+and line only.
 """
 import re
 import sys
 from pathlib import Path
 
 SKIP_DIRS = {"target", "node_modules"}
-SILENCED = re.compile(r"^(?:dead_code|unused(?:_\w+)?)$")
-ATTR_START = re.compile(r"#!?\s*\[")
+SILENCED = re.compile(r"^(?:dead_code|warnings|unused(?:_\w+)?)$")
+ATTR_START = re.compile(r"#\s*!?(?![A-Za-z0-9_!/])\s*\[")
+
+
+IDENT = re.compile(r"[A-Za-z0-9_]")
+# 'x', '\'', '\\', '\n', '\x27', '\u{7d}'; a lifetime such as 'a has no closing quote.
+CHAR_LIT = re.compile(r"'(?:\\(?:x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f_]+\}|.)|[^\\'\n])'", re.DOTALL)
+BYTE_CHAR_LIT = re.compile(r"b'(?:\\(?:x[0-9A-Fa-f]{2}|.)|[^\\'\n])'")
+RAW_START = re.compile(r'(?:br|cr|r)(#*)"')
+
+
+def blank(text: str) -> str:
+    return "".join(ch if ch == "\n" else " " for ch in text)
 
 
 def strip_comments_and_strings(src: str) -> str:
@@ -18,6 +31,7 @@ def strip_comments_and_strings(src: str) -> str:
     i, n = 0, len(src)
     while i < n:
         c = src[i]
+        prev_ident = i > 0 and (IDENT.match(src[i - 1]) is not None or src[i - 1] == "#")
         if src.startswith("//", i):
             j = src.find("\n", i)
             j = n if j < 0 else j
@@ -34,23 +48,29 @@ def strip_comments_and_strings(src: str) -> str:
                     j += 2
                 else:
                     j += 1
-            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            out.append(blank(src[i:j]))
             i = j
-        elif c == "r" and re.match(r'r#*"', src[i:]):
-            m = re.match(r'r(#*)"', src[i:])
+        elif c in "bcr" and not prev_ident and (m := RAW_START.match(src, i)):
             close = '"' + m.group(1)
-            j = src.find(close, i + m.end())
+            j = src.find(close, m.end())
             j = n if j < 0 else j + len(close)
-            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            out.append(blank(src[i:j]))
             i = j
-        elif c == '"':
-            j = i + 1
+        elif c == '"' or (c in "bc" and not prev_ident and src.startswith(c + '"', i)):
+            j = i + 1 if c == '"' else i + 2
             while j < n and src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
             j = min(j + 1, n)
-            out.append("".join(ch if ch == "\n" else " " for ch in src[i:j]))
+            out.append(blank(src[i:j]))
             i = j
+        elif c == "b" and not prev_ident and (m := BYTE_CHAR_LIT.match(src, i)):
+            out.append(blank(m.group(0)))
+            i = m.end()
+        elif c == "'" and (m := CHAR_LIT.match(src, i)):
+            out.append(blank(m.group(0)))
+            i = m.end()
         else:
+            # Lifetimes and labels such as 'a and 'static land here unchanged.
             out.append(c)
             i += 1
     return "".join(out)
@@ -69,8 +89,8 @@ def attribute_bodies(src: str):
 
 
 def allow_lists(body: str):
-    """Yield the argument text of every allow(...) in an attribute body."""
-    for m in re.finditer(r"\ballow\s*\(", body):
+    """Yield the argument text of every allow(...) or expect(...) in an attribute body."""
+    for m in re.finditer(r"\b(?:allow|expect)\s*\(", body):
         depth, j = 1, m.end()
         while j < len(body) and depth:
             if body[j] == "(":
@@ -86,6 +106,7 @@ def lint_names(args: str):
     args = re.sub(r'reason\s*=\s*"[^"]*"', "", args)
     for part in args.split(","):
         name = part.strip().split("::")[-1].strip()
+        name = name.removeprefix("r#")
         if name:
             yield name
 
@@ -93,9 +114,6 @@ def lint_names(args: str):
 def scan(path: Path):
     src = strip_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
     for start, body in attribute_bodies(src):
-        head = body.lstrip()
-        if not (head.startswith("allow") or head.startswith("cfg_attr")):
-            continue
         for args in allow_lists(body):
             if any(SILENCED.match(n) for n in lint_names(args)):
                 yield src.count("\n", 0, start) + 1
@@ -112,7 +130,7 @@ def main(argv):
     hits = 0
     for p in rust_files(root):
         for line in scan(p):
-            print(f"{p.relative_to(root)}:{line}: allow of dead_code or unused")
+            print(f"{p.relative_to(root)}:{line}: allow or expect of dead_code, unused or warnings")
             hits += 1
     print(f"allow check: {hits} hit(s)")
     return 1 if hits else 0
