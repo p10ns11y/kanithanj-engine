@@ -14,6 +14,7 @@ posting. Prints the reason only, never posting bodies or personal data.
 from __future__ import annotations
 
 import argparse
+import errno
 import fcntl
 import hashlib
 import json
@@ -21,39 +22,70 @@ import os
 import re
 import sys
 
-# Reuse posting_id / parse_pack from the already-applied gate when present
+# Reuse posting_id / parse_pack from already_applied when present
 # (same folder in this repo). Fall back to a local copy so this script can
 # land on its own branch.
 try:
     from already_applied import parse_pack, posting_id, link_key  # type: ignore
 except ImportError:
+    from urllib.parse import parse_qsl, urlencode
+
     UUID_RE = re.compile(
         r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
         re.I,
     )
     JOB_NUM_RE = re.compile(r"/jobs/(\d+)")
 
+    JOB_QUERY_KEYS = (
+        "ashby_jid",
+        "career_job_req_id",
+        "gh_jid",
+        "jid",
+        "job_id",
+        "jobid",
+        "req",
+        "reqid",
+        "requisitionid",
+    )
+
     def link_key(link: str) -> str:
         s = (link or "").strip()
         if not s:
             return ""
-        if any(ch in s for ch in "?#"):
-            s = re.split(r"[?#]", s, maxsplit=1)[0]
+        s = s.split("#", 1)[0]
+        query = ""
+        if "?" in s:
+            s, query = s.split("?", 1)
         s = s.rstrip("/")
         if s.endswith("/application"):
             s = s[: -len("/application")].rstrip("/")
+        kept = []
+        seen = set()
+        for raw_key, value in parse_qsl(query, keep_blank_values=True):
+            key = raw_key.lower()
+            if key in JOB_QUERY_KEYS and value and key not in seen:
+                kept.append((key, value))
+                seen.add(key)
+        kept.sort()
+        if kept:
+            return s + "?" + urlencode(kept)
         return s
 
     def posting_id(url: str) -> str:
         key = link_key(url)
         if not key:
             return ""
-        m = UUID_RE.search(key)
+        path = key.split("?", 1)[0]
+        m = UUID_RE.search(path)
         if m:
             return m.group(0).lower()
-        m = JOB_NUM_RE.search(key)
+        m = JOB_NUM_RE.search(path)
         if m:
             return m.group(1)
+        if "?" in key:
+            for _name, value in parse_qsl(key.split("?", 1)[1]):
+                if value:
+                    return value
         return key
 
     def parse_pack(text: str) -> dict:
@@ -209,6 +241,22 @@ def posting_key(pack: dict) -> str:
     return f"{company}|{ident}"
 
 
+def claim_aliases(pack: dict) -> list[str]:
+    """Company key plus company-independent posting id and canonical URL."""
+    keys = [posting_key(pack)]
+    pid = pack.get("posting_id") or posting_id(pack.get("url") or "")
+    url = link_key(pack.get("url") or "")
+    if pid:
+        keys.append(f"id|{pid}")
+    if url:
+        keys.append(f"url|{url}")
+    out = []
+    for key in keys:
+        if key not in out:
+            out.append(key)
+    return out
+
+
 def attempt_dir(approved_path: str) -> str:
     return os.path.join(os.path.dirname(os.path.abspath(approved_path)), "BATCH-ATTEMPTS")
 
@@ -245,14 +293,23 @@ def load_attempts(approved_path: str, ledger_path: str) -> set[str]:
     return found
 
 
+_FULLFSYNC_UNSUPPORTED = {
+    errno.EINVAL,
+    errno.ENOTTY,
+    errno.EOPNOTSUPP,
+    getattr(errno, "ENOTSUP", errno.EOPNOTSUPP),
+}
+
+
 def durable_sync(fd: int) -> None:
     full = getattr(fcntl, "F_FULLFSYNC", None)
     if full is not None:
         try:
             fcntl.fcntl(fd, full)
             return
-        except OSError:
-            pass
+        except OSError as e:
+            if e.errno not in _FULLFSYNC_UNSUPPORTED:
+                raise
     os.fsync(fd)
 
 
@@ -267,7 +324,6 @@ def fsync_dir(path: str) -> None:
 def claim_attempt(directory: str, key: str) -> bool:
     if not key or "\n" in key:
         raise ValueError("bad claim key")
-    created = not os.path.isdir(directory)
     os.makedirs(directory, exist_ok=True)
     try:
         fd = os.open(attempt_file(directory, key), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
@@ -279,8 +335,7 @@ def claim_attempt(directory: str, key: str) -> bool:
     finally:
         os.close(fd)
     fsync_dir(directory)
-    if created:
-        fsync_dir(os.path.dirname(directory))
+    fsync_dir(os.path.dirname(directory))
     return True
 
 
@@ -401,34 +456,39 @@ def main(argv: list[str] | None = None) -> int:
         _pack_path, pack = load_pack(pack_arg)
         ledger_path = resolve_ledger(args.ledger)
         key = posting_key(pack)
+        aliases = claim_aliases(pack)
         recorded = {key} if role_recorded(ledger_path, pack) else set()
+        attempted = load_attempts(approved_path, ledger_path)
         decision = admit_submit(
             {key} if entry is not None else set(),
-            load_attempts(approved_path, ledger_path),
+            attempted,
             recorded,
             key,
         )
         if decision == "recorded":
             print("submit_guard: already recorded")
             return 1
-        if decision != "claim":
+        if decision != "claim" or any(alias in attempted for alias in aliases):
             print("submit_guard: already attempted")
             return 1
         pack_claim = f"pack|{entry['path']}"
-        if pack_claim in load_attempts(approved_path, ledger_path):
+        if pack_claim in attempted:
             print("submit_guard: already attempted")
             return 1
-        if not claim_attempt(attempt_dir(approved_path), pack_claim):
+        batch_dir = attempt_dir(approved_path)
+        if not claim_attempt(batch_dir, pack_claim):
             print("submit_guard: already attempted")
             return 1
-        if not claim_attempt(attempt_dir(approved_path), key):
-            print("submit_guard: already attempted")
-            return 1
-        ledger_dir = ledger_attempt_dir(ledger_path)
-        if ledger_dir != attempt_dir(approved_path):
-            if not claim_attempt(ledger_dir, key):
+        for alias in aliases:
+            if not claim_attempt(batch_dir, alias):
                 print("submit_guard: already attempted")
                 return 1
+        ledger_dir = ledger_attempt_dir(ledger_path)
+        if ledger_dir != batch_dir:
+            for alias in aliases:
+                if not claim_attempt(ledger_dir, alias):
+                    print("submit_guard: already attempted")
+                    return 1
     except (OSError, ValueError) as e:
         print(f"submit_guard: {e}")
         return 1

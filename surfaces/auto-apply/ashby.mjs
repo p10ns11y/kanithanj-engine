@@ -51,11 +51,23 @@ const emit = async (r, code) => {
   releaseLock();
   process.exit(code);
 };
-// Canonical posting key, same rule as the Rust ledger::link_key (query, fragment, trailing / and /application dropped).
+// Canonical posting key, same rule as the Rust ledger::link_key: keep job query
+// keys, drop tracking and fragment, trailing / and /application.
+const JOB_QUERY_KEYS = ["ashby_jid", "career_job_req_id", "gh_jid", "jid", "job_id", "jobid", "req", "reqid", "requisitionid"];
 export function linkKey(u) {
   const x = new URL(u);
   const path = x.pathname.replace(/\/+$/, "").replace(/\/application$/, "").replace(/\/+$/, "");
-  return `${x.protocol}//${x.host.toLowerCase()}${path}`;
+  const kept = [];
+  const seen = new Set();
+  for (const [raw, value] of x.searchParams.entries()) {
+    const key = raw.toLowerCase();
+    if (!JOB_QUERY_KEYS.includes(key) || !value || seen.has(key)) continue;
+    kept.push([key, value]);
+    seen.add(key);
+  }
+  kept.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const query = kept.map(([k, v]) => `${k}=${v}`).join("&");
+  return `${x.protocol}//${x.host.toLowerCase()}${path}${query ? `?${query}` : ""}`;
 }
 const die = (m) => { console.error(m); releaseLock(); process.exit(1); };
 

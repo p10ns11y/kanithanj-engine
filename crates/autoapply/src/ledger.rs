@@ -37,17 +37,45 @@ pub fn tracker_table(rows: &[Row]) -> String {
     s
 }
 
-/// Canonical key: drop query/fragment, trailing slash and an Ashby-style `/application` suffix.
+/// Query keys that name a job. Tracking keys and any other key are dropped.
+/// Kept keys are lowercased and sorted.
+const JOB_QUERY_KEYS: &[&str] =
+    &["ashby_jid", "career_job_req_id", "gh_jid", "jid", "job_id", "jobid", "req", "reqid", "requisitionid"];
+
+/// Canonical key: keep job query keys, drop tracking and fragment, trailing slash
+/// and an Ashby-style `/application` suffix.
 pub fn link_key(link: &str) -> String {
-    let mut s = link.trim();
-    if let Some(i) = s.find(['?', '#']) {
-        s = &s[..i];
+    let s = link.trim();
+    let s = s.split('#').next().unwrap_or("");
+    let (path_part, query) = match s.split_once('?') {
+        Some((path, query)) => (path, query),
+        None => (s, ""),
+    };
+    let mut path = path_part.trim_end_matches('/').to_string();
+    if let Some(stripped) = path.strip_suffix("/application") {
+        path = stripped.trim_end_matches('/').to_string();
     }
-    let mut s = s.trim_end_matches('/');
-    if let Some(stripped) = s.strip_suffix("/application") {
-        s = stripped.trim_end_matches('/');
+    let mut kept: Vec<(String, String)> = Vec::new();
+    for pair in query.split('&') {
+        let Some((raw_key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        let key = raw_key.to_ascii_lowercase();
+        if value.is_empty() || !JOB_QUERY_KEYS.iter().any(|known| *known == key) {
+            continue;
+        }
+        if kept.iter().any(|(seen, _)| seen == &key) {
+            continue;
+        }
+        kept.push((key, value.to_string()));
     }
-    s.to_string()
+    kept.sort();
+    if kept.is_empty() {
+        path
+    } else {
+        let q = kept.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
+        format!("{path}?{q}")
+    }
 }
 
 pub fn parse(text: &str) -> Result<Vec<Row>, String> {
@@ -191,6 +219,14 @@ mod tests {
         assert_eq!(link_key("https://jobs.ashbyhq.com/x/abc/application"), "https://jobs.ashbyhq.com/x/abc");
         assert_eq!(link_key("https://jobs.ashbyhq.com/x/abc/application/?utm=1#top"), "https://jobs.ashbyhq.com/x/abc");
         assert_eq!(link_key("https://jobs.ashbyhq.com/x/abc/"), "https://jobs.ashbyhq.com/x/abc");
+        assert_eq!(
+            link_key("https://careers.example.test/jobs?utm_source=board&gh_jid=111&gh_src=list"),
+            "https://careers.example.test/jobs?gh_jid=111"
+        );
+        assert_ne!(
+            link_key("https://careers.example.test/jobs?gh_jid=111"),
+            link_key("https://careers.example.test/jobs?gh_jid=222")
+        );
     }
 
     #[test]

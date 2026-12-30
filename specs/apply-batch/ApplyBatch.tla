@@ -1,7 +1,8 @@
 ---- MODULE ApplyBatch ----
 \* Claim: submit_guard.admit_submit then claim_attempt (scripts/apply_packs/submit_guard.py).
-\* One role is one posting identity: normalized company plus posting id or URL.
-\* Two approved packs for the same posting share that role.
+\* One role is one posting identity: the posting id or canonical URL, also claimed
+\* with the normalized company. Two approved packs for the same posting share that role,
+\* including when the company name differs.
 \* Submit: the click that follows exit 0. Crash: that process dies. Resume is the next Claim.
 \* Record: ledger::check_not_duplicate then append_submitted (crates/autoapply).
 \* A missing ledger is outside this model: the guard refuses before Claim.

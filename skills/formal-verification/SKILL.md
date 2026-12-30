@@ -20,7 +20,7 @@ OnlyApproved: a submit happens only for a role in the batch-approved set, includ
 
 Idempotent: a crash and a later run never submit or record the same role twice. Harm: the same role is sent twice, or the ledger gains a second row.
 
-The batch-approved set is the pack paths in `BATCH-APPROVED.md`. `r1` is on that list. `r2` is not. One role in the model is one posting identity in the guard: normalized company plus posting id or URL. Two approved packs for the same posting share that role.
+The batch-approved set is the pack paths in `BATCH-APPROVED.md`. `r1` is on that list. `r2` is not. One role in the model is one posting identity in the guard: the posting id or canonical URL, also claimed with the normalized company. Two approved packs for the same posting share that role, including when the company name differs.
 
 ## Tool
 
