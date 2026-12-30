@@ -10,6 +10,8 @@ Status and plan: see [ROADMAP.md](ROADMAP.md).
 
 Daily application packs are in [`data/apply-packs/`](data/apply-packs/README.md), redacted markdown only. Any machine reads them with `git pull`. CV PDFs, raw scrapes and the standing answers stay local.
 
+Before a submit, run [`scripts/apply_packs/submit_guard.py`](scripts/apply_packs/submit_guard.py). The ledger and claim rules, including posting-id and URL aliases, are in [docs/DEDUPE.md](docs/DEDUPE.md) and [docs/apply-guide/CLAUDE-APPLY-GUIDE.md](docs/apply-guide/CLAUDE-APPLY-GUIDE.md).
+
 ```mermaid
 flowchart LR
   classDef box fill:#713f12,stroke:#fbbf24,color:#fffbeb

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+from urllib.parse import parse_qsl, urlencode
 
 # Ledger/tracker statuses that mean an application already went out, or a
 # later outcome of one (rejected, withdrawn, interview, offer).
@@ -51,30 +52,62 @@ def norm_text(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 
 
+# Query keys that name a job. Tracking keys (utm_*, gh_src, ref, source,
+# lever-source, and any other key) are dropped. Kept keys are lowercased and sorted.
+JOB_QUERY_KEYS = (
+    "ashby_jid",
+    "career_job_req_id",
+    "gh_jid",
+    "jid",
+    "job_id",
+    "jobid",
+    "req",
+    "reqid",
+    "requisitionid",
+)
+
+
 def link_key(link: str) -> str:
-    """Canonical posting URL: drop query, hash, trailing slash, /application."""
+    """Canonical posting URL: keep job query keys, drop tracking, hash, slash, /application."""
     s = (link or "").strip()
     if not s:
         return ""
-    if any(ch in s for ch in "?#"):
-        s = re.split(r"[?#]", s, maxsplit=1)[0]
+    s = s.split("#", 1)[0]
+    query = ""
+    if "?" in s:
+        s, query = s.split("?", 1)
     s = s.rstrip("/")
     if s.endswith("/application"):
         s = s[: -len("/application")].rstrip("/")
+    kept = []
+    seen = set()
+    for raw_key, value in parse_qsl(query, keep_blank_values=True):
+        key = raw_key.lower()
+        if key in JOB_QUERY_KEYS and value and key not in seen:
+            kept.append((key, value))
+            seen.add(key)
+    kept.sort()
+    if kept:
+        return s + "?" + urlencode(kept)
     return s
 
 
 def posting_id(url: str) -> str:
-    """Stable id: UUID, /jobs/<n>, or the canonical URL."""
+    """Stable id: UUID, /jobs/<n>, a kept job query value, or the canonical URL."""
     key = link_key(url)
     if not key:
         return ""
-    m = UUID_RE.search(key)
+    path = key.split("?", 1)[0]
+    m = UUID_RE.search(path)
     if m:
         return m.group(0).lower()
-    m = JOB_NUM_RE.search(key)
+    m = JOB_NUM_RE.search(path)
     if m:
         return m.group(1)
+    if "?" in key:
+        for _name, value in parse_qsl(key.split("?", 1)[1]):
+            if value:
+                return value
     return key
 
 

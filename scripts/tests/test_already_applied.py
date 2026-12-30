@@ -95,6 +95,19 @@ class Helpers(unittest.TestCase):
         )
         self.assertEqual(aa.posting_id(url), "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
+    def test_link_key_keeps_job_query_and_drops_tracking(self):
+        kept = aa.link_key(
+            "https://careers.toast.example.test/jobs?utm_source=board&gh_jid=111&gh_src=list"
+        )
+        self.assertEqual(kept, "https://careers.toast.example.test/jobs?gh_jid=111")
+        other = aa.link_key("https://careers.toast.example.test/jobs?gh_jid=222")
+        self.assertNotEqual(kept, other)
+        self.assertEqual(aa.posting_id(kept), "111")
+        self.assertEqual(
+            aa.link_key("https://careers.toast.example.test/jobs?job_id=9&gh_jid=111"),
+            "https://careers.toast.example.test/jobs?gh_jid=111&job_id=9",
+        )
+
     def test_posting_id_from_jobs_number(self):
         self.assertEqual(
             aa.posting_id("https://career.zeta.example.test/jobs/8611111-backend-engineer"),
