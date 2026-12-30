@@ -20,7 +20,7 @@ OnlyApproved: a submit happens only for a role in the batch-approved set, includ
 
 Idempotent: a crash and a later run never submit or record the same role twice. Harm: the same role is sent twice, or the ledger gains a second row.
 
-The batch-approved set is the pack paths in `BATCH-APPROVED.md`. `r1` is on that list. `r2` is not. One role in the model is one pack path in the guard.
+The batch-approved set is the pack paths in `BATCH-APPROVED.md`. `r1` is on that list. `r2` is not. One role in the model is one posting identity in the guard: normalized company plus posting id or URL. Two approved packs for the same posting share that role.
 
 ## Tool
 
@@ -54,7 +54,7 @@ The passing run explores 6 distinct states, depth 4. Bounds: two roles, each sub
 
 | Check | Code | What one step is |
 |---|---|---|
-| Claim | `admit_submit` then `claim_attempt` in `scripts/apply_packs/submit_guard.py` | guard exits 0 only after the attempt file is fsynced |
+| Claim | `admit_submit` then `claim_attempt` in `scripts/apply_packs/submit_guard.py` | guard exits 0 only after the attempt file and `BATCH-ATTEMPTS/` are fsynced |
 | Submit | the click that the guide allows only after that exit 0 | not a second click in the same exit |
 | Crash | process death | memory is gone; `BATCH-ATTEMPTS/` and the ledger stay |
 | Resume | the next `Claim` | exit non-zero, so no click |

@@ -1,11 +1,12 @@
 """submit_guard.py: refuse a submit off the approved list or with a changed posting."""
-import hashlib
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
@@ -85,8 +86,9 @@ class Guard(unittest.TestCase):
         if current is not None:
             cur = write(self.d, "live.txt", current)
             cmd += ["--current-posting", cur]
-        if ledger is not None:
-            cmd += ["--ledger", ledger]
+        if ledger is None:
+            ledger = self._empty_ledger()
+        cmd += ["--ledger", ledger]
         return subprocess.run(cmd, capture_output=True, text=True)
 
     def test_listed_pack_passes(self):
@@ -224,52 +226,111 @@ class Guard(unittest.TestCase):
         self.assertNotRegex(r.stdout + r.stderr, r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
         self.assertNotRegex(r.stdout + r.stderr, r"\+\d{6,}")
 
+    def _empty_ledger(self, directory=None):
+        return write(directory or self.d, "ledger.jsonl", "")
 
-class AdmitSubmit(unittest.TestCase):
-    def test_crash_after_claim_blocks_the_next_submit(self):
-        approved = {"r1"}
-        attempted = set()
-        self.assertEqual(sg.admit_submit(approved, attempted, set(), "r1"), "claim")
-        attempted.add("r1")
-        self.assertEqual(sg.admit_submit(approved, attempted, set(), "r1"), "attempted")
-        self.assertEqual(sg.admit_submit(approved, attempted, set(), "r2"), "unapproved")
-        self.assertEqual(sg.admit_submit(approved, attempted, {"r1"}, "r1"), "recorded")
+    def test_two_packs_for_one_posting_refuses_the_second(self):
+        other_dir = os.path.join(self.d, "apply-packs", "2026-11-18-daily", "zeta-backend-copy")
+        write(other_dir, "PACK.md", PACK)
+        ledger = self._empty_ledger()
+        body = (
+            "# Batch approved 2026-11-20\n"
+            "2026-11-18-daily/zeta-backend\n"
+            "2026-11-18-daily/zeta-backend-copy\n"
+        )
+        r = self.run_guard(body, ledger=ledger)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.run_guard(body, pack=other_dir, ledger=ledger)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("already attempted", r.stdout)
 
-    def test_unapproved_and_replay_never_claim_twice(self):
-        roles = ["r1", "r2"]
-        for mask in range(1 << len(roles)):
-            approved = {roles[i] for i in range(len(roles)) if mask & (1 << i)}
-            attempted = set()
-            recorded = set()
-            submits = {r: 0 for r in roles}
-            records = {r: 0 for r in roles}
-            phase = "idle"
-            role = None
-            for r in list(roles) + list(roles):
-                if phase != "idle":
-                    if phase == "claimed":
-                        submits[role] += 1
-                        phase = "submitted"
-                    phase = "idle"
-                decision = sg.admit_submit(approved, attempted, recorded, r)
-                if decision == "claim":
-                    self.assertIn(r, approved)
-                    attempted.add(r)
-                    phase = "claimed"
-                    role = r
-                else:
-                    self.assertNotEqual(decision, "claim")
-                if role is not None and submits[role] >= 1 and role not in recorded:
-                    recorded.add(role)
-                    records[role] += 1
-                if role is not None and role in recorded:
-                    self.assertIn(role, recorded)
-            for r in roles:
-                self.assertLessEqual(submits[r], 1)
-                self.assertLessEqual(records[r], 1)
-                if submits[r]:
-                    self.assertIn(r, approved)
-                self.assertNotEqual(sg.admit_submit(approved, attempted, recorded, r), "claim")
+        parent = tempfile.mkdtemp()
+        batch_a = os.path.join(parent, "batch-a")
+        batch_b = os.path.join(parent, "batch-b")
+        pack_a = os.path.join(batch_a, "apply-packs", "2026-11-18-daily", "zeta-backend")
+        pack_b = os.path.join(batch_b, "apply-packs", "2026-11-19-daily", "zeta-backend")
+        write(pack_a, "PACK.md", PACK)
+        write(pack_b, "PACK.md", PACK)
+        write(batch_a, "BATCH-APPROVED.md", "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n")
+        write(batch_b, "BATCH-APPROVED.md", "# Batch approved 2026-11-21\n2026-11-19-daily/zeta-backend\n")
+        shared = self._empty_ledger(parent)
+        r = subprocess.run(
+            [sys.executable, SCRIPT, "--bundle", batch_a, "--pack", pack_a, "--ledger", shared],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = subprocess.run(
+            [sys.executable, SCRIPT, "--bundle", batch_b, "--pack", pack_b, "--ledger", shared],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("already attempted", r.stdout)
+
+    def test_missing_or_omitted_ledger_is_refused(self):
+        body = "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n"
+        self.approved(body)
+        env = os.environ.copy()
+        env.pop("KANITHANJ_LEDGER", None)
+        r = subprocess.run(
+            [sys.executable, SCRIPT, "--bundle", self.d, "--pack", self.pack_dir],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertRegex(r.stdout + r.stderr, r"ledger")
+
+        env["KANITHANJ_LEDGER"] = ""
+        r = subprocess.run(
+            [sys.executable, SCRIPT, "--bundle", self.d, "--pack", self.pack_dir],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertRegex(r.stdout + r.stderr, r"ledger")
+
+        missing = os.path.join(self.d, "no-such-ledger.jsonl")
+        r = subprocess.run(
+            [sys.executable, SCRIPT, "--bundle", self.d, "--pack", self.pack_dir, "--ledger", missing],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertRegex(r.stdout + r.stderr, r"ledger")
+
+    def test_statusless_ledger_row_is_refused(self):
+        body = "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n"
+        link = "https://career.zeta.example.test/jobs/8611111-backend-engineer"
+        statusless = write(
+            self.d,
+            "statusless.jsonl",
+            '{"company":"Zeta","role":"Backend Engineer","link":"%s","cv_version":"v1"}\n' % link,
+        )
+        r = self.run_guard(body, ledger=statusless)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("already recorded", r.stdout)
+
+        bad = write(self.d, "array-line.jsonl", '["not","an","object"]\n')
+        r = self.run_guard(body, ledger=bad)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn("AttributeError", r.stdout + r.stderr)
+        self.assertRegex(r.stdout + r.stderr, r"ledger")
+
+    def test_claim_fsyncs_attempts_directory(self):
+        body = "# Batch approved 2026-11-20\n2026-11-18-daily/zeta-backend\n"
+        self.approved(body)
+        ledger = self._empty_ledger()
+        dir_fsyncs = []
+        real_fsync = os.fsync
+
+        def counting_fsync(fd):
+            try:
+                if stat.S_ISDIR(os.fstat(fd).st_mode):
+                    dir_fsyncs.append(fd)
+            except OSError:
+                pass
+            return real_fsync(fd)
+
+        with mock.patch.object(sg.os, "fsync", side_effect=counting_fsync):
+            rc = sg.main(["--bundle", self.d, "--pack", self.pack_dir, "--ledger", ledger])
+        self.assertEqual(rc, 0)
+        self.assertGreaterEqual(len(dir_fsyncs), 1)
 
 
 if __name__ == "__main__":

@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Refuse a submit that is not on the approved batch list, or whose posting changed.
 
-    submit_guard.py --bundle DIR --pack PACK [--ledger FILE] [--current-posting FILE]
-    submit_guard.py --approved FILE --pack PACK [--ledger FILE] [--current-posting FILE]
+    submit_guard.py --bundle DIR --pack PACK --ledger FILE [--current-posting FILE]
+    submit_guard.py --approved FILE --pack PACK --ledger FILE [--current-posting FILE]
 
 BATCH-APPROVED.md must be dated and list one pack path per line. An optional
 posting_id and fingerprint may follow on the same line. A non-zero exit
-stops before Submit. A passing run claims that pack beside the list; a later
-run, including after a crash, refuses it. Prints the reason only, never
-posting bodies or personal data.
+stops before Submit. The ledger is required (`--ledger` or KANITHANJ_LEDGER)
+and must exist. A passing run claims the posting identity beside the list
+and beside the ledger; a later run, including after a crash, refuses that
+posting. Prints the reason only, never posting bodies or personal data.
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -198,22 +200,34 @@ def admit_submit(approved: set[str], attempted: set[str], recorded: set[str], ro
     return "claim"
 
 
+def posting_key(pack: dict) -> str:
+    """Claim identity: normalized company plus posting id or canonical URL."""
+    company = norm_name(pack.get("company") or "")
+    ident = pack.get("posting_id") or posting_id(pack.get("url") or "") or link_key(pack.get("url") or "")
+    if not company or not ident:
+        raise ValueError("pack has no posting identity")
+    return f"{company}|{ident}"
+
+
 def attempt_dir(approved_path: str) -> str:
     return os.path.join(os.path.dirname(os.path.abspath(approved_path)), "BATCH-ATTEMPTS")
 
 
-def attempt_file(approved_path: str, key: str) -> str:
+def ledger_attempt_dir(ledger_path: str) -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(ledger_path)), "BATCH-ATTEMPTS")
+
+
+def attempt_file(directory: str, key: str) -> str:
     name = hashlib.sha256(key.encode("utf-8")).hexdigest()
-    return os.path.join(attempt_dir(approved_path), name)
+    return os.path.join(directory, name)
 
 
-def load_attempts(approved_path: str) -> set[str]:
-    d = attempt_dir(approved_path)
-    if not os.path.isdir(d):
+def load_attempt_dir(directory: str) -> set[str]:
+    if not os.path.isdir(directory):
         return set()
     found = set()
-    for name in os.listdir(d):
-        path = os.path.join(d, name)
+    for name in os.listdir(directory):
+        path = os.path.join(directory, name)
         if not os.path.isfile(path):
             continue
         with open(path, encoding="utf-8") as f:
@@ -223,25 +237,63 @@ def load_attempts(approved_path: str) -> set[str]:
     return found
 
 
-def claim_attempt(approved_path: str, key: str) -> bool:
-    if not key or any(ch.isspace() for ch in key):
-        raise ValueError("bad pack path")
-    os.makedirs(attempt_dir(approved_path), exist_ok=True)
+def load_attempts(approved_path: str, ledger_path: str) -> set[str]:
+    found = load_attempt_dir(attempt_dir(approved_path))
+    ledger_dir = ledger_attempt_dir(ledger_path)
+    if ledger_dir != attempt_dir(approved_path):
+        found.update(load_attempt_dir(ledger_dir))
+    return found
+
+
+def durable_sync(fd: int) -> None:
+    full = getattr(fcntl, "F_FULLFSYNC", None)
+    if full is not None:
+        try:
+            fcntl.fcntl(fd, full)
+            return
+        except OSError:
+            pass
+    os.fsync(fd)
+
+
+def fsync_dir(path: str) -> None:
+    fd = os.open(path, os.O_RDONLY)
     try:
-        fd = os.open(attempt_file(approved_path, key), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        durable_sync(fd)
+    finally:
+        os.close(fd)
+
+
+def claim_attempt(directory: str, key: str) -> bool:
+    if not key or "\n" in key:
+        raise ValueError("bad claim key")
+    created = not os.path.isdir(directory)
+    os.makedirs(directory, exist_ok=True)
+    try:
+        fd = os.open(attempt_file(directory, key), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError:
         return False
     try:
         os.write(fd, (key + "\n").encode("utf-8"))
-        os.fsync(fd)
+        durable_sync(fd)
     finally:
         os.close(fd)
+    fsync_dir(directory)
+    if created:
+        fsync_dir(os.path.dirname(directory))
     return True
 
 
-def role_recorded(ledger_path: str | None, pack: dict) -> bool:
-    if not ledger_path or not os.path.isfile(ledger_path):
-        return False
+def resolve_ledger(cli_ledger: str | None) -> str:
+    path = cli_ledger if cli_ledger is not None else os.environ.get("KANITHANJ_LEDGER")
+    if not path:
+        raise ValueError("ledger required: set --ledger or KANITHANJ_LEDGER")
+    if not os.path.isfile(path):
+        raise ValueError("ledger not found")
+    return path
+
+
+def role_recorded(ledger_path: str, pack: dict) -> bool:
     want_url = link_key(pack.get("url") or "")
     want_id = pack.get("posting_id") or ""
     want_names = f"{norm_name(pack.get('company') or '')}|{norm_name(pack.get('role') or '')}"
@@ -254,8 +306,10 @@ def role_recorded(ledger_path: str | None, pack: dict) -> bool:
                 rec = json.loads(line)
             except json.JSONDecodeError as e:
                 raise ValueError(f"ledger line {i} is not JSON") from e
+            if not isinstance(rec, dict):
+                raise ValueError(f"ledger line {i} is not an object")
             status = str(rec.get("status") or "").strip().lower()
-            if not status or status == "prepared":
+            if status == "prepared":
                 continue
             link = link_key(str(rec.get("link") or rec.get("apply_url") or ""))
             if want_url and link and want_url == link:
@@ -310,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--approved")
     p.add_argument("--pack", required=True)
     p.add_argument("--current-posting", help="file with the live posting body, or a posting URL")
-    p.add_argument("--ledger", help="ledger JSONL; a non-prepared row for this role refuses")
+    p.add_argument("--ledger", help="ledger JSONL; required unless KANITHANJ_LEDGER is set")
     args = p.parse_args(argv)
     approved_path = args.approved
     if not approved_path:
@@ -345,12 +399,14 @@ def main(argv: list[str] | None = None) -> int:
             print("submit_guard: pack not on BATCH-APPROVED.md")
             return 1
         _pack_path, pack = load_pack(pack_arg)
-        recorded = {entry["path"]} if role_recorded(args.ledger, pack) else set()
+        ledger_path = resolve_ledger(args.ledger)
+        key = posting_key(pack)
+        recorded = {key} if role_recorded(ledger_path, pack) else set()
         decision = admit_submit(
-            {e["path"] for e in entries},
-            load_attempts(approved_path),
+            {key} if entry is not None else set(),
+            load_attempts(approved_path, ledger_path),
             recorded,
-            entry["path"],
+            key,
         )
         if decision == "recorded":
             print("submit_guard: already recorded")
@@ -358,9 +414,21 @@ def main(argv: list[str] | None = None) -> int:
         if decision != "claim":
             print("submit_guard: already attempted")
             return 1
-        if not claim_attempt(approved_path, entry["path"]):
+        pack_claim = f"pack|{entry['path']}"
+        if pack_claim in load_attempts(approved_path, ledger_path):
             print("submit_guard: already attempted")
             return 1
+        if not claim_attempt(attempt_dir(approved_path), pack_claim):
+            print("submit_guard: already attempted")
+            return 1
+        if not claim_attempt(attempt_dir(approved_path), key):
+            print("submit_guard: already attempted")
+            return 1
+        ledger_dir = ledger_attempt_dir(ledger_path)
+        if ledger_dir != attempt_dir(approved_path):
+            if not claim_attempt(ledger_dir, key):
+                print("submit_guard: already attempted")
+                return 1
     except (OSError, ValueError) as e:
         print(f"submit_guard: {e}")
         return 1

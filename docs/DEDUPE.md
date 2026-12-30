@@ -2,6 +2,8 @@
 
 `kanithanj dedupe --company <name> --role <title>` compares one company and role with the application ledger and with an ATS confirmation index. `today` runs that check before the hard rules and the daily cap, so a blocked row never takes the same-firm slot and the next role at that company can still be picked. `pack` runs the same check before it writes.
 
+Before Submit, `scripts/apply_packs/submit_guard.py` uses the same ledger rule. Set `--ledger` or `$KANITHANJ_LEDGER`. If neither is set, or the file does not exist, the guard exits non-zero. An empty file is a valid empty ledger. Only a `prepared` row is skipped. A missing status, or any other status, blocks when the company and posting match. The claim is the normalized company plus the posting id or canonical URL, using the same `link_key` and `posting_id` as `scripts/apply_packs/already_applied.py`. A second pack for that posting is refused, including from another batch directory that shares the ledger.
+
 The ledger is required. Set `--ledger` or `$KANITHANJ_LEDGER`. If neither is set, the path is missing, or a line is not JSON, `dedupe`, `today`, and `pack` exit non-zero. An empty file is a valid empty ledger. `--skip-dedupe --reason <text>` is the only way past a missing ledger. The reason is appended to `<home>/dedupe-force.jsonl` and must not contain `@`. `today --skip-dedupe` writes one line per posting, with that company and role. A day with no postings writes `all` for both.
 
 A match on an application blocks and names the date, the source, and the status. `--force` on `dedupe` and `pack` is accepted only with `--reason`. `today` does not take a global `--force`. It clears one pair only: `--force-company <name> --force-role <title> --reason <text>`.
