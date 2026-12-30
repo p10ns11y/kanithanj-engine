@@ -60,7 +60,7 @@ The passing run explores 6 distinct states, depth 4. Bounds: two roles, each sub
 | Resume | the next `Claim` | exit non-zero, so no click |
 | Record | `check_not_duplicate` then `append_submitted`, called from `cmd_record` in `crates/autoapply/src/main.rs` | one sequential record call |
 
-Confirmed against commit `1d97d2012479d0bebe3a4bcf533e1fa508172d61`. Move that commit forward only after the model still matches the code at the new commit: same steps, same files, same functions. A change to those functions that is not yet in the model is a stale check, not a pass.
+Confirmed against commit `48a88c7e7b49acf61f5f75eeac0673f9e4fa2467`. Move that commit forward only after the model still matches the code at the new commit: same steps, same files, same functions. A change to those functions that is not yet in the model is a stale check, not a pass.
 
 ## When a check fails
 
